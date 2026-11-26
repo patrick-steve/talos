@@ -1,0 +1,7 @@
+# Public HTTPS in front of the keeper; deploy-keeper.sh replaces the site placeholder with the host name.
+# flush_interval -1 turns off response buffering so the SSE event stream reaches the browser live.
+{{HOST}} {
+	reverse_proxy 127.0.0.1:8787 {
+		flush_interval -1
+	}
+}
