@@ -92,7 +92,7 @@ test("init_reserve stores the owner's rules and creates an empty vault", () => {
   const s = setup({ init: false });
   ok(s.init());
   const acc = s.h.svm.getAccount(s.reserve)!;
-  assert.equal(acc.data.length, 248);
+  assert.equal(acc.data.length, 264);
   assert.ok(acc.owner.equals(PROGRAM_ID));
   const r = s.state();
   assert.ok(r.owner.equals(s.owner.publicKey));
@@ -105,6 +105,7 @@ test("init_reserve stores the owner's rules and creates an empty vault", () => {
   assert.equal(r.paused, false);
   assert.deepEqual([r.windowStart, r.windowSpent, r.lastRescueTs, r.rescueCount, r.totalRescued], [0n, 0n, 0n, 0, 0n]);
   assert.equal(r.lastAlarmUpdateTs, s.h.now());
+  assert.deepEqual([r.alarmAnchorE8, r.alarmWindowStart], [E8(70), s.h.now()]);
   const vault = s.h.svm.getAccount(s.vault)!;
   assert.ok(vault.owner.equals(TOKEN_PROGRAM_ID));
   assert.ok(AccountLayout.decode(Buffer.from(vault.data)).owner.equals(s.reserve));
@@ -244,10 +245,12 @@ test("update_params and set_paused: owner only, params validated", () => {
   assert.equal(s.state().params.maxPerRescue, USDC(20));
 });
 
-test("update_alarm: keeper moves within the step and interval; owner sets any alarm", () => {
+const alarmer = (s: ReturnType<typeof setup>) => (signer: Keypair, price: number) =>
+  s.h.send([updateAlarmIx({ signer: signer.publicKey, reserve: s.reserve, alarmPriceE8: E8(price) })], [signer]);
+
+test("update_alarm: keeper stays within the band and interval; owner sets any alarm", () => {
   const s = setup();
-  const alarm = (signer: Keypair, price: number) =>
-    s.h.send([updateAlarmIx({ signer: signer.publicKey, reserve: s.reserve, alarmPriceE8: E8(price) })], [signer]);
+  const alarm = alarmer(s);
 
   expectErrorCode(alarm(s.keeper, 66.5), ERR.AlarmMoveTooLarge); // within 30 s of init
   s.h.advance(30);
@@ -259,8 +262,8 @@ test("update_alarm: keeper moves within the step and interval; owner sets any al
   s.h.advance(5);
   expectErrorCode(alarm(s.keeper, 67), ERR.AlarmMoveTooLarge); // 5 s after the last move
   s.h.advance(25);
-  ok(alarm(s.keeper, 59.85)); // exactly 10% of 66.5
-  assert.equal(s.state().params.alarmPriceE8, E8(59.85));
+  ok(alarm(s.keeper, 63)); // exactly 10% from the anchor, 70
+  assert.equal(s.state().params.alarmPriceE8, E8(63));
 
   expectErrorCode(alarm(s.stranger, 60), ERR.NotOwnerOrKeeper);
   expectErrorCode(alarm(s.owner, 0), ERR.InvalidParams);
@@ -269,11 +272,71 @@ test("update_alarm: keeper moves within the step and interval; owner sets any al
 
   const o = alarm(s.owner, 50); // no step limit and no interval for the owner
   ok(o);
-  assert.deepEqual(alarmEvents(o.logs), [{ byKeeper: false, old: E8(59.85), new: E8(50) }]);
+  assert.deepEqual(alarmEvents(o.logs), [{ byKeeper: false, old: E8(63), new: E8(50) }]);
   ok(alarm(s.owner, 120));
   s.h.advance(30);
   expectErrorCode(alarm(s.keeper, 132.1), ERR.AlarmMoveTooLarge); // over 10% upward
   const st = s.state();
   assert.equal(st.params.alarmPriceE8, E8(120));
   assert.equal(st.hlRecipient, HL);
+});
+
+test("keeper drift is bounded per hour from the anchor", () => {
+  const s = setup();
+  const alarm = alarmer(s);
+  const start = s.h.now();
+  // Alarm 70 at 10%: the band is [63, 77] for the whole first hour, however the steps chain.
+  s.h.advance(30);
+  ok(alarm(s.keeper, 66.5));
+  s.h.advance(30);
+  ok(alarm(s.keeper, 63)); // exactly on the bound
+  s.h.advance(30);
+  expectErrorCode(alarm(s.keeper, 62.99), ERR.AlarmMoveTooLarge); // a 0.02% step, but past the band
+  ok(alarm(s.keeper, 77)); // a 22% step, still inside the band
+  assert.deepEqual([s.state().alarmAnchorE8, s.state().alarmWindowStart], [E8(70), start]);
+
+  // The window expires an hour after it started; the next keeper step re-anchors to the alarm then, 77.
+  s.h.advance(Number(start - s.h.now()) + 3_599);
+  expectErrorCode(alarm(s.keeper, 84), ERR.AlarmMoveTooLarge);
+  s.h.advance(1);
+  ok(alarm(s.keeper, 84));
+  assert.deepEqual([s.state().alarmAnchorE8, s.state().alarmWindowStart], [E8(77), s.h.now()]);
+  s.h.advance(30);
+  ok(alarm(s.keeper, 84.7)); // exactly 10% above 77
+  s.h.advance(30);
+  expectErrorCode(alarm(s.keeper, 69.29), ERR.AlarmMoveTooLarge); // just past 10% below 77
+  assert.equal(s.state().params.alarmPriceE8, E8(84.7));
+});
+
+test("owner alarm writes are unrestricted and re-anchor the keeper's band", () => {
+  const s = setup();
+  const alarm = alarmer(s);
+  s.h.advance(30);
+  ok(alarm(s.keeper, 66.5));
+  ok(alarm(s.owner, 100)); // no interval, 43% away
+  assert.deepEqual([s.state().alarmAnchorE8, s.state().alarmWindowStart], [E8(100), s.h.now()]);
+  s.h.advance(30);
+  ok(alarm(s.keeper, 110));
+  s.h.advance(30);
+  expectErrorCode(alarm(s.keeper, 110.01), ERR.AlarmMoveTooLarge);
+
+  ok(
+    s.h.send(
+      [updateParamsIx({ owner: s.owner.publicKey, reserve: s.reserve, params: s.params({ alarmPriceE8: E8(50) }) })],
+      [s.owner],
+    ),
+  );
+  assert.deepEqual([s.state().alarmAnchorE8, s.state().alarmWindowStart], [E8(50), s.h.now()]);
+  s.h.advance(30);
+  ok(alarm(s.keeper, 45));
+  s.h.advance(30);
+  expectErrorCode(alarm(s.keeper, 44.99), ERR.AlarmMoveTooLarge);
+
+  // A params write that keeps the alarm (45) doesn't re-anchor, so it gives a stolen keeper no fresh band.
+  const anchored = s.state().alarmWindowStart;
+  const params = s.params({ alarmPriceE8: E8(45) });
+  ok(s.h.send([updateParamsIx({ owner: s.owner.publicKey, reserve: s.reserve, params })], [s.owner]));
+  assert.deepEqual([s.state().alarmAnchorE8, s.state().alarmWindowStart], [E8(50), anchored]);
+  s.h.advance(30);
+  expectErrorCode(alarm(s.keeper, 44.99), ERR.AlarmMoveTooLarge);
 });

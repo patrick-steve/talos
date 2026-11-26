@@ -203,6 +203,8 @@ test("status prints the reserve read-only, or 'no reserve' when absent", async (
     u64(4n),
     Buffer.from([2, 0, 0, 0]),
     u64(30_000_000n),
+    u64(0n),
+    u64(0n),
   ]);
   const vault = Buffer.alloc(AccountLayout.span);
   vault.writeBigUInt64LE(12_500_000n, 64); // amount follows mint and owner

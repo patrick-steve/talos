@@ -49,9 +49,11 @@ pub mod talos {
         r.window_start = 0;
         r.window_spent = 0;
         r.last_rescue_ts = 0;
-        r.last_alarm_update_ts = Clock::get()?.unix_timestamp;
+        let now = Clock::get()?.unix_timestamp;
+        r.last_alarm_update_ts = now;
         r.rescue_count = 0;
         r.total_rescued = 0;
+        r.reanchor(now);
         Ok(())
     }
 
@@ -103,8 +105,11 @@ pub mod talos {
         let r = &mut ctx.accounts.reserve;
         let old = r.params.alarm_price_e8;
         r.params = params;
-        r.last_alarm_update_ts = Clock::get()?.unix_timestamp;
+        let now = Clock::get()?.unix_timestamp;
+        r.last_alarm_update_ts = now;
+        // Only a new alarm re-anchors, so an unrelated params write doesn't hand a stolen keeper a fresh band.
         if old != params.alarm_price_e8 {
+            r.reanchor(now);
             emit!(AlarmUpdated {
                 reserve: r.key(),
                 by_keeper: false,
@@ -121,8 +126,9 @@ pub mod talos {
     }
 
     /// The position's liquidation price moves when it's resized, funded or rescued, so the keeper
-    /// may move the alarm, but only by `keeper_alarm_move_bps` per update and not more often than
-    /// every 30 s. The owner can set any valid alarm, here or through `update_params`.
+    /// may move the alarm, but at most every 30 s and only within `keeper_alarm_move_bps` of the anchor: the
+    /// alarm at the start of its current one-hour window, so chained steps can't add up. The owner can set any
+    /// valid alarm, here or through `update_params`, and doing so re-anchors.
     pub fn update_alarm(ctx: Context<UpdateAlarm>, alarm_price_e8: u64) -> Result<()> {
         require!(alarm_price_e8 > 0, ReserveError::InvalidParams);
         let now = Clock::get()?.unix_timestamp;
@@ -135,18 +141,23 @@ pub mod talos {
                 now - r.last_alarm_update_ts >= KEEPER_ALARM_UPDATE_INTERVAL_SECS,
                 ReserveError::AlarmMoveTooLarge
             );
+            if now - r.alarm_window_start >= ALARM_WINDOW_SECS {
+                r.reanchor(now);
+            }
             // Products of a u64 and at most 10_000 fit in u128, so no overflow check is needed.
-            let old = r.params.alarm_price_e8 as u128;
+            let anchor = r.alarm_anchor_e8 as u128;
             let new = alarm_price_e8 as u128;
-            let diff = old.abs_diff(new);
             require!(
-                diff * 10_000 <= old * r.params.keeper_alarm_move_bps as u128,
+                anchor.abs_diff(new) * 10_000 <= anchor * r.params.keeper_alarm_move_bps as u128,
                 ReserveError::AlarmMoveTooLarge
             );
         }
         let old = r.params.alarm_price_e8;
         r.params.alarm_price_e8 = alarm_price_e8;
         r.last_alarm_update_ts = now;
+        if !by_keeper {
+            r.reanchor(now);
+        }
         emit!(AlarmUpdated {
             reserve: r.key(),
             by_keeper,
