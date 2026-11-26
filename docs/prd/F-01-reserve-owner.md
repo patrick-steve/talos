@@ -1,6 +1,6 @@
 # F-01: Reserve account and owner instructions
 
-**Task:** F-01 (B-10, B-11, B-13 owner guards) in `tasks/01-implementation.md` · **Depends on:** F-00 · **PR:** <#>
+**Task:** F-01 (B-10, B-11, B-13 owner guards) in `tasks/01-implementation.md` · **Depends on:** F-00 · **PR:** [#3](https://github.com/patrick-steve/talos/pull/3)
 
 ## What it is
 
