@@ -1,7 +1,9 @@
-// Client for the talos program: PDAs, Borsh encoding, instruction builders and account decoding.
+// Client for the talos program: PDAs, Borsh encoding, instruction builders, account and event decoding.
 // Hand-written against target/idl/talos.json (discriminators copied from it), so it needs no Anchor TS package.
 import { PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
 import { ASSOCIATED_TOKEN_PROGRAM_ID, TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
+// cctp.ts imports evmBytes and the mint from here; the cycle is safe because both sides only use them inside functions.
+import { MESSAGE_TRANSMITTER_V2, TOKEN_MESSENGER_MINTER_V2, cctpPdas } from "./cctp.js";
 
 export const PROGRAM_ID = new PublicKey("G1mvfq7VmbYgbNZnceTptk5VJSpFJa3Pj9NQQx8r1JPY");
 /** Circle USDC mints: https://developers.circle.com/stablecoins/usdc-contract-addresses */
@@ -34,7 +36,7 @@ export const ERR = {
   Overflow: 6019,
 } as const;
 
-/** Anchor discriminators: sha256("global:<ix>")[..8] and sha256("account:Reserve")[..8]. */
+/** Anchor discriminators: sha256("global:<ix>"), sha256("account:Reserve") and sha256("event:RescueSent"), [..8]. */
 export const DISC = {
   initReserve: [138, 245, 71, 225, 153, 4, 3, 43],
   deposit: [242, 35, 198, 137, 82, 225, 242, 182],
@@ -42,7 +44,9 @@ export const DISC = {
   updateParams: [108, 178, 190, 95, 94, 203, 116, 20],
   setPaused: [91, 60, 125, 192, 176, 225, 166, 218],
   updateAlarm: [54, 159, 40, 138, 119, 122, 202, 92],
+  rescue: [42, 111, 16, 88, 147, 101, 209, 62],
   reserveAccount: [43, 242, 204, 202, 26, 247, 59, 127],
+  rescueSentEvent: [185, 213, 33, 104, 227, 198, 176, 186],
 } as const;
 
 export interface ReserveParams {
@@ -278,4 +282,78 @@ export function decodeReserve(data: Buffer): ReserveAccount {
     rescueCount: r.u32(),
     totalRescued: r.u64(),
   };
+}
+
+/** Keeper only. `messageSentEventData` must be a fresh keypair that also signs the transaction. */
+export function rescueIx(a: {
+  keeper: PublicKey;
+  reserve: PublicKey;
+  priceUpdate: PublicKey;
+  messageSentEventData: PublicKey;
+  amount: bigint;
+  maxFee: bigint;
+  mint?: PublicKey;
+  programId?: PublicKey;
+}) {
+  const mint = a.mint ?? USDC_MINT_MAINNET;
+  const c = cctpPdas(a.reserve, mint);
+  return new TransactionInstruction({
+    programId: a.programId ?? PROGRAM_ID,
+    data: new W().raw(DISC.rescue).u64(a.amount).u64(a.maxFee).done(),
+    keys: [
+      meta(a.keeper, true, true),
+      meta(a.reserve, true),
+      meta(vaultAta(a.reserve, mint), true),
+      meta(mint, true),
+      meta(a.priceUpdate),
+      meta(a.messageSentEventData, true, true),
+      meta(c.senderAuthorityPda),
+      meta(c.denylistAccount),
+      meta(c.messageTransmitter, true),
+      meta(c.tokenMessenger),
+      meta(c.remoteTokenMessenger),
+      meta(c.tokenMinter),
+      meta(c.localToken, true),
+      meta(c.eventAuthority),
+      meta(MESSAGE_TRANSMITTER_V2),
+      meta(TOKEN_MESSENGER_MINTER_V2),
+      meta(TOKEN_PROGRAM_ID),
+      meta(SystemProgram.programId),
+    ],
+  });
+}
+
+export interface RescueSent {
+  reserve: PublicKey;
+  owner: PublicKey;
+  hlRecipient: string;
+  amount: bigint;
+  maxFee: bigint;
+  pythPriceE8: bigint;
+  pythPublishTime: bigint;
+  alarmPriceE8: bigint;
+  rescueCount: number;
+}
+
+/** Finds and decodes RescueSent events in transaction logs ("Program data: <base64>"). */
+export function parseRescueSent(logs: string[]): RescueSent[] {
+  return logs.flatMap((l) => {
+    const m = /^Program data: (.+)$/.exec(l);
+    const b = m ? Buffer.from(m[1], "base64") : Buffer.alloc(0);
+    if (!b.subarray(0, 8).equals(Buffer.from(DISC.rescueSentEvent))) return [];
+    const r = new R(b, 8);
+    return [
+      {
+        reserve: r.pubkey(),
+        owner: r.pubkey(),
+        hlRecipient: "0x" + r.bytes(20).toString("hex"),
+        amount: r.u64(),
+        maxFee: r.u64(),
+        pythPriceE8: r.u64(),
+        pythPublishTime: r.i64(),
+        alarmPriceE8: r.u64(),
+        rescueCount: r.u32(),
+      },
+    ];
+  });
 }

@@ -1,10 +1,11 @@
-// SDK encoding for the talos program: discriminators, Borsh arg layout, PDAs, decoder, error codes. Any OS.
+// SDK encoding for the talos program: discriminators, Borsh arg layout, PDAs, decoders, error codes. Any OS.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { Keypair, PublicKey } from "@solana/web3.js";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
+import { TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { MESSAGE_TRANSMITTER_V2, TOKEN_MESSENGER_MINTER_V2, cctpPdas } from "../../sdk/src/cctp.js";
 import {
   DISC,
   ERR,
@@ -17,6 +18,8 @@ import {
   evmBytes,
   feedIdBytes,
   initReserveIx,
+  parseRescueSent,
+  rescueIx,
   reservePda,
   setPausedIx,
   updateAlarmIx,
@@ -52,6 +55,14 @@ const u64 = (v: bigint) => {
   b.writeBigUInt64LE(v);
   return b;
 };
+const rescueArgs = {
+  keeper: params.keeper,
+  reserve,
+  priceUpdate: Keypair.generate().publicKey,
+  messageSentEventData: Keypair.generate().publicKey,
+  amount: 20_000_000n,
+  maxFee: 300_000n,
+};
 
 test("instruction discriminators are sha256('global:<name>')[..8] and args follow in Borsh order", () => {
   const move = { owner, reserve, ownerToken: owner, amount: 12_345n };
@@ -62,6 +73,7 @@ test("instruction discriminators are sha256('global:<name>')[..8] and args follo
     { name: "update_params", ix: updateParamsIx({ owner, reserve, params }), len: 8 + PARAMS_LEN },
     { name: "set_paused", ix: setPausedIx({ owner, reserve, paused: true }), args: Buffer.from([1]) },
     { name: "update_alarm", ix: updateAlarmIx({ signer: owner, reserve, alarmPriceE8: 99n }), args: u64(99n) },
+    { name: "rescue", ix: rescueIx(rescueArgs), args: Buffer.concat([u64(20_000_000n), u64(300_000n)]) },
   ];
   for (const { name, ix, args, len } of cases) {
     assert.deepEqual(ix.data.subarray(0, 8), disc(`global:${name}`), name);
@@ -137,4 +149,69 @@ test("ERR matches the ReserveError variant order and PROGRAM_ID matches declare_
     variants.map((v, i) => [v, 6000 + i]),
   );
   assert.equal(/declare_id!\("(\w+)"\)/.exec(src("lib.rs"))![1], PROGRAM_ID.toBase58());
+});
+
+test("rescueIx keys follow the Rescue accounts struct", () => {
+  const c = cctpPdas(reserve);
+  const expected: [PublicKey, boolean, boolean][] = [
+    [rescueArgs.keeper, true, true],
+    [reserve, true, false],
+    [vaultAta(reserve), true, false],
+    [USDC_MINT_MAINNET, true, false],
+    [rescueArgs.priceUpdate, false, false],
+    [rescueArgs.messageSentEventData, true, true],
+    [c.senderAuthorityPda, false, false],
+    [c.denylistAccount, false, false],
+    [c.messageTransmitter, true, false],
+    [c.tokenMessenger, false, false],
+    [c.remoteTokenMessenger, false, false],
+    [c.tokenMinter, false, false],
+    [c.localToken, true, false],
+    [c.eventAuthority, false, false],
+    [MESSAGE_TRANSMITTER_V2, false, false],
+    [TOKEN_MESSENGER_MINTER_V2, false, false],
+    [TOKEN_PROGRAM_ID, false, false],
+    [SystemProgram.programId, false, false],
+  ];
+  assert.deepEqual(
+    rescueIx(rescueArgs).keys.map((k) => [k.pubkey.toBase58(), k.isWritable, k.isSigner]),
+    expected.map(([k, w, s]) => [k.toBase58(), w, s]),
+  );
+  const fields = /pub struct Rescue<'info> \{([\s\S]*?)\n\}/.exec(src("lib.rs"))![1];
+  assert.equal([...fields.matchAll(/^\s*pub \w+:/gm)].length, expected.length);
+});
+
+test("parseRescueSent decodes RescueSent from Program data logs and skips other events", () => {
+  assert.deepEqual(Buffer.from(DISC.rescueSentEvent), disc("event:RescueSent"));
+  const evt = Buffer.concat([
+    disc("event:RescueSent"),
+    reserve.toBuffer(),
+    owner.toBuffer(),
+    evmBytes(HL),
+    u64(20_000_000n),
+    u64(300_000n),
+    u64(6_990_000_000n),
+    u64(1_700_000_000n),
+    u64(7_000_000_000n),
+    Buffer.from([3, 0, 0, 0]),
+  ]);
+  const other = Buffer.concat([disc("event:AlarmUpdated"), evt.subarray(8)]);
+  const logs = [
+    "Program log: Instruction: Rescue",
+    `Program data: ${other.toString("base64")}`,
+    `Program data: ${evt.toString("base64")}`,
+  ];
+  assert.deepEqual(parseRescueSent(logs), [
+    {
+      reserve,
+      owner,
+      hlRecipient: HL,
+      amount: 20_000_000n,
+      maxFee: 300_000n,
+      pythPriceE8: 6_990_000_000n,
+      pythPublishTime: 1_700_000_000n,
+      alarmPriceE8: 7_000_000_000n,
+      rescueCount: 3,
+    },
+  ]);
 });

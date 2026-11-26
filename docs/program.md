@@ -1,7 +1,7 @@
-# Talos program: accounts and owner instructions
+# Talos program: accounts, owner instructions and rescue
 
 The on-chain side of Talos (`programs/talos`, id `G1mvfq7VmbYgbNZnceTptk5VJSpFJa3Pj9NQQx8r1JPY`). This page covers the
-reserve and the owner instructions (F-01); `rescue` lands with F-05. The TypeScript client is `sdk/src/program.ts`.
+reserve, the owner instructions (F-01) and `rescue` (F-05). The TypeScript client is `sdk/src/program.ts`.
 
 ## Accounts
 
@@ -24,7 +24,7 @@ pinned to Circle USDC (`EPjF…Dt1v` on mainnet, `4zMM…ncDU` with the `devnet`
 |     92 | `bump`                 | `u8`       |                                                |
 |     93 | `params`               | 110 bytes  | `ReserveParams`, below                         |
 |    203 | `paused`               | `bool`     | blocks `rescue` only                           |
-|    204 | `window_start`         | `i64`      | rescue rate-limit window (F-05)                |
+|    204 | `window_start`         | `i64`      | start of the rescue hourly window              |
 |    212 | `window_spent`         | `u64`      |                                                |
 |    220 | `last_rescue_ts`       | `i64`      |                                                |
 |    228 | `last_alarm_update_ts` | `i64`      | set at init and on every alarm or params write |
@@ -57,6 +57,69 @@ pinned to Circle USDC (`EPjF…Dt1v` on mainnet, `4zMM…ncDU` with the `devnet`
 The keeper changes or loses its key only through the owner's `update_params`. There is no admin instruction: the owner can
 always withdraw, paused or not, and nobody else can move funds.
 
+## Rescue
+
+`rescue(amount: u64, max_fee: u64)`, signed by the keeper and a fresh `message_sent_event_data` keypair. It reads a
+Pyth `PriceUpdateV2`, checks it against the owner's alarm and caps, and CPIs Circle's TokenMessengerMinterV2
+`deposit_for_burn_with_hook` with fast finality, the reserve PDA signing for the vault. Circle burns the USDC and
+its CctpForwarder credits the owner's HyperCore perps balance ([docs/cctp.md](cctp.md)). Code:
+`programs/talos/src/{lib,pyth,cctp}.rs`; SDK: `rescueIx`, `parseRescueSent`.
+
+| #   | Account                          | Flags            | Checked by                                           |
+| --- | -------------------------------- | ---------------- | ---------------------------------------------------- |
+| 0   | `keeper`                         | signer, writable | handler: equals `params.keeper`; pays the event rent |
+| 1   | `reserve`                        | writable         | Anchor: owned by Talos, `Reserve` discriminator      |
+| 2   | `vault`                          | writable         | Anchor: the reserve's USDC ATA                       |
+| 3   | `mint`                           | writable         | Anchor: `reserve.mint`                               |
+| 4   | `price_update`                   |                  | `pyth.rs`: owner, discriminator, `Full`, feed id     |
+| 5   | `message_sent_event_data`        | signer, writable | CCTP creates the MessageSent account here            |
+| 6   | `sender_authority_pda`           |                  | CCTP                                                 |
+| 7   | `denylist_account`               |                  | CCTP (seeds `["denylist_account", reserve]`)         |
+| 8   | `message_transmitter`            | writable         | CCTP                                                 |
+| 9   | `token_messenger`                |                  | CCTP                                                 |
+| 10  | `remote_token_messenger`         |                  | CCTP (domain 19)                                     |
+| 11  | `token_minter`                   |                  | CCTP                                                 |
+| 12  | `local_token`                    | writable         | CCTP                                                 |
+| 13  | `cctp_event_authority`           |                  | CCTP                                                 |
+| 14  | `message_transmitter_program`    |                  | Anchor: `CCTPV2Sm…beC`, else `WrongProgram`          |
+| 15  | `token_messenger_minter_program` |                  | Anchor: `CCTPV2vP…Qe`, else `WrongProgram`           |
+| 16  | `token_program`                  |                  | Anchor                                               |
+| 17  | `system_program`                 |                  | Anchor                                               |
+
+Guards, in the order the handler runs them:
+
+| Guard                                                                           | Error                   |
+| ------------------------------------------------------------------------------- | ----------------------- |
+| reserve paused                                                                  | `Paused`                |
+| signer ≠ `params.keeper` (also a keeper the owner replaced)                     | `NotKeeper`             |
+| `amount == 0`                                                                   | `ZeroAmount`            |
+| `amount > max_per_rescue`                                                       | `OverRescueCap`         |
+| vault holds less than `amount`                                                  | `InsufficientReserve`   |
+| `max_fee > max_fee_cap` or `max_fee ≥ amount`                                   | `FeeTooHigh`            |
+| last rescue under `cooldown_secs` ago (one transfer in flight)                  | `Cooldown`              |
+| spent in the hour window + `amount > max_per_hour` (window resets after 3600 s) | `OverHourlyCap`         |
+| price account not owned by the Pyth receiver, wrong discriminator, short        | `InvalidPriceAccount`   |
+| partially verified update                                                       | `PriceNotFullyVerified` |
+| feed id ≠ `pyth_feed_id`                                                        | `WrongPriceFeed`        |
+| non-positive or out-of-range price                                              | `InvalidPrice`          |
+| `publish_time < now − max_price_age_secs`                                       | `StalePrice`            |
+| long: price > alarm × (1 + tol); short: price < alarm × (1 − tol)               | `AlarmNotCrossed`       |
+
+The program reads the spot `price`, not the EMA, scaled to 8 decimals. `WrongProgram` comes from the account
+constraints, so Anchor checks it before the handler runs. The hourly window is fixed, not rolling: it restarts at the
+first rescue 3600 s after it began, so up to 2 × `max_per_hour` can go out across a window boundary.
+
+`RescueSent { reserve, owner, hl_recipient, amount, max_fee, pyth_price_e8, pyth_publish_time, alarm_price_e8,
+rescue_count }` is emitted after the CPI; `parseRescueSent(logs)` decodes it.
+
+**Why the hook is built on-chain.** The keeper is a hot key. If it passed the CCTP instruction data, a stolen key could
+name any recipient, domain or hook. Here the keeper passes only `amount` and `max_fee`: `cctp.rs` builds the domain
+(19), the forwarder as both `mint_recipient` and `destination_caller`, fast finality and the 56-byte hook from the
+reserve's stored `hl_recipient`, which is fixed at init and part of the reserve's address. So the worst a stolen
+keeper key can do is send capped amounts, paying at most `max_fee_cap` in fees each, to the owner's own HyperCore
+account, and only while a verified Pyth price is past the alarm (which the keeper itself can move by at most
+`keeper_alarm_move_bps` every 30 s, see `update_alarm`).
+
 ## Errors
 
 `ReserveError` codes are 6000 + variant index; the SDK mirrors them as `ERR`:
@@ -65,5 +128,5 @@ always withdraw, paused or not, and nobody else can move funds.
 `ZeroAmount` 6005, `OverRescueCap` 6006, `OverHourlyCap` 6007, `InsufficientReserve` 6008, `FeeTooHigh` 6009,
 `Cooldown` 6010, `InvalidPriceAccount` 6011, `PriceNotFullyVerified` 6012, `WrongPriceFeed` 6013, `StalePrice` 6014,
 `InvalidPrice` 6015, `AlarmNotCrossed` 6016, `AlarmMoveTooLarge` 6017, `WrongProgram` 6018, `Overflow` 6019.
-6002, 6004 and 6006–6016, 6018–6019 are used by `rescue` (F-05). Anchor's own constraint errors keep their codes:
+6002, 6004–6016, 6018 and 6019 are used by `rescue`. Anchor's own constraint errors keep their codes:
 2001 `ConstraintHasOne`, 2012 `ConstraintAddress`, 2015 `ConstraintTokenOwner`.

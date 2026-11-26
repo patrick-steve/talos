@@ -1,4 +1,4 @@
-//! The `Reserve` account, its owner-chosen `ReserveParams` and the `AlarmUpdated` event.
+//! The `Reserve` account, its owner-chosen `ReserveParams` and the `AlarmUpdated` and `RescueSent` events.
 //! Field order is the on-chain layout: never reorder (docs/program.md has the byte table).
 use anchor_lang::prelude::*;
 
@@ -98,6 +98,19 @@ pub struct AlarmUpdated {
     pub by_keeper: bool,
     pub old_alarm_price_e8: u64,
     pub new_alarm_price_e8: u64,
+}
+
+#[event]
+pub struct RescueSent {
+    pub reserve: Pubkey,
+    pub owner: Pubkey,
+    pub hl_recipient: [u8; 20],
+    pub amount: u64,
+    pub max_fee: u64,
+    pub pyth_price_e8: u64,
+    pub pyth_publish_time: i64,
+    pub alarm_price_e8: u64,
+    pub rescue_count: u32,
 }
 
 #[cfg(test)]
