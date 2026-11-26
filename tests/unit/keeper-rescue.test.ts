@@ -203,7 +203,8 @@ test("amount is min(vault, maxPerRescue, hourlyLeft); maxFee is maxFeeFor the qu
   const cases: [ReserveAccount, bigint, bigint][] = [
     [reserveAccount(), 30n * USDC, 30n * USDC], // vault
     [reserveAccount(), 200n * USDC, 50n * USDC], // maxPerRescue
-    [reserveAccount({}, { windowStart: NOW_S - 100n, windowSpent: 80n * USDC }), 200n * USDC, 20n * USDC], // hourly
+    // hourly: 20 left, less the fee room ceil(20 USDC × 500 / 10 500)
+    [reserveAccount({}, { windowStart: NOW_S - 100n, windowSpent: 80n * USDC }), 200n * USDC, 20n * USDC - 952_381n],
   ];
   for (const [reserve, vault, want] of cases) {
     const g = rig({ reserve, vault });
@@ -223,6 +224,47 @@ test("amount is min(vault, maxPerRescue, hourlyLeft); maxFee is maxFeeFor the qu
   assert.equal(capped.sends[0].maxFee, USDC);
   assert.equal(capped.of("rescue_sent")[0].fast, false);
   assert.equal(capped.logs[0].fast, false);
+});
+
+/** The program's rule: max_fee * 10 000 <= amount * 500. */
+const feeShareOk = (s: { amount: bigint; maxFee: bigint }) => s.maxFee * 10_000n <= s.amount * 500n;
+
+test("maxFee is clamped to 5% of the amount", async () => {
+  const g = rig({ vault: 8n * USDC, quotes: [{ bps: 1, forwardFeeHigh: 350_000n }] });
+  await g.alarm();
+  assert.deepEqual(g.sends, [{ amount: 8n * USDC, maxFee: 400_000n, priceE8: 99n * E8 }]);
+  assert.ok(feeShareOk(g.sends[0]));
+  assert.equal(g.of("rescue_sent")[0].fast, false);
+});
+
+test("skips with fee_share when 5% is under the forward fee", async () => {
+  const g = rig({ vault: 3n * USDC });
+  await g.alarm();
+  assert.equal(g.sends.length, 0);
+  assert.deepEqual(
+    g.of("rescue_skipped").map((e) => [e.reason, e.amount, e.shareCap, e.forwardFeeHigh]),
+    [["fee_share", 3n * USDC, 150_000n, QUOTE.forwardFeeHigh]],
+  );
+  assert.deepEqual([g.agentCalls, g.logs], [[], []]);
+});
+
+test("amount + maxFee fits hourlyLeft", async () => {
+  // The quote (~1.08 USDC) is over 5%, so the share rule sets maxFee unless the cap binds. 20 USDC; 21 000 020, where
+  // rounding the fee room down would overshoot by one; a 0.1 USDC cap that binds.
+  const cases: [bigint, bigint][] = [
+    [20n * USDC, USDC],
+    [21_000_020n, 2n * USDC],
+    [20n * USDC, 100_000n],
+  ];
+  for (const [hourlyLeft, maxFeeCap] of cases) {
+    const windowSpent = 100n * USDC - hourlyLeft;
+    const reserve = reserveAccount({ maxFeeCap }, { windowStart: NOW_S - 100n, windowSpent });
+    const g = rig({ reserve, quotes: [{ bps: 1, forwardFeeHigh: 900_000n }] });
+    await g.alarm();
+    const [s] = g.sends;
+    assert.ok(s.amount + s.maxFee <= hourlyLeft, `${hourlyLeft}: ${s.amount} + ${s.maxFee}`);
+    assert.ok(feeShareOk(s) && s.maxFee <= maxFeeCap);
+  }
 });
 
 test("a retry re-quotes the fee and fetches a new price", async () => {
