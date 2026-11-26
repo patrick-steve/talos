@@ -69,7 +69,7 @@ Defaults (`DEFAULTS` in the code, plus the two derived from the deposit):
 | `maxPriceAgeSecs`    | 60                                               | Fresh price only                                                      |
 | `cooldownSecs`       | 30                                               | One rescue in flight (fast transfer ~7 s plus credit)                 |
 | `maxFeeCap`          | 0.5 USDC                                         | Worst-case fast-transfer fee per rescue                               |
-| `keeperAlarmMoveBps` | 1000                                             | Keeper may move the alarm at most 10% per update                      |
+| `keeperAlarmMoveBps` | 1000                                             | Keeper may move the alarm at most 10% from its anchor per hour        |
 | `shrinkOptIn`        | false                                            | Shrink is opt-in                                                      |
 
 ## `getReserve(conn, owner, hlUser, { programId? })`

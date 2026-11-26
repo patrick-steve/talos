@@ -23,8 +23,8 @@ what is left back to Solana.
 ```
 
 The keeper can push the button but can't take the car: the destination is fixed when the reserve is created, and
-every rescue needs a fresh, fully verified Pyth price past the owner's alarm. The keeper can move that alarm in
-bounded steps, though, so the hard limits are the fixed destination and the caps; a stolen keeper key can still lose
+every rescue needs a fresh, fully verified Pyth price past the owner's alarm. The keeper can move that alarm within
+an hourly band, though, so the hard limits are the fixed destination and the caps; a stolen keeper key can still lose
 up to 5% of each rescue to Circle fees, inside the hourly cap, until the owner pauses ([security model](docs/security-model.md#if-the-keepers-key-is-stolen)).
 
 ## What's verified
@@ -58,7 +58,8 @@ The full list, each with its test, is in [docs/security-model.md](docs/security-
   `max_price_age_secs` old, past the owner's alarm.
 - Per-rescue cap, hourly cap (amount plus fee), cooldown between rescues, and a `maxFee` ceiling (at most 2 USDC and
   5% of the amount).
-- The keeper may move the alarm only a bounded step (at most 20%, default 10%) at most every 30 s; steps add up.
+- The keeper may move the alarm at most every 30 s and only within a band around its anchor (at most 20%, default
+  10%) per hour; the owner's writes re-anchor it.
 - Circle's two program ids are pinned.
 - The owner can withdraw at any time, even while paused. There is no admin key.
 - The agent key can trade and add margin but can't withdraw; the sweep back is signed by the trader.

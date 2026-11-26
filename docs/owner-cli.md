@@ -62,7 +62,7 @@ each: [docs/sdk.md](sdk.md).
 - **The keeper can't withdraw.** `withdraw` requires the owner's signature (Anchor `has_one = owner`); any other key,
   the keeper's included, is rejected. The same test sends a withdraw from a non-owner key and gets the constraint
   error. The keeper can only trigger `rescue`, which pays only the `--hl` address fixed at `init`, and nudge the
-  alarm by at most `--keeper-move-bps` per update.
+  alarm by at most `--keeper-move-bps` from its anchor per hour.
 - **The owner key is a hot key.** It sits on disk in `SOLANA_KEYPAIR_PATH`. Keep only the reserve's funds (and SOL
   for fees) on it.
 - **Read the dry run before `--send`.** The owner is the only signer in every instruction this CLI builds; if the

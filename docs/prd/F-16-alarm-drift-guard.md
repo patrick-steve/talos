@@ -124,7 +124,7 @@ change on top of the F-01 port. Line counts are rough net changes.
    - `init_reserve`: `r.reanchor(now)`, using the same `now` as `last_alarm_update_ts`.
    - `update_params`: `r.reanchor(now)` after `r.params = params`.
    - `update_alarm`: the keeper branch keeps the 30 s interval check. Then, if `now - r.alarm_window_start >=
-     ALARM_WINDOW_SECS`, call `r.reanchor(now)`, which anchors to the current alarm because the new one is not written
+ALARM_WINDOW_SECS`, call `r.reanchor(now)`, which anchors to the current alarm because the new one is not written
      yet. Replace the step check with the anchor check: `anchor.abs_diff(new) * 10_000 <= anchor * bps` (u128),
      error `AlarmMoveTooLarge`. The owner branch calls `r.reanchor(now)` after writing the new alarm. Update the
      doc comment on `update_alarm` to say "within `keeper_alarm_move_bps` of the window's anchor, per hour".
@@ -135,7 +135,7 @@ change on top of the F-01 port. Line counts are rough net changes.
    - `tests/unit/program-sdk.test.ts`: append `u64(7n), u64(8n)` to the body. The length assert changes from 240 to
      256, and the expected value gains `alarmAnchorE8: 7n, alarmWindowStart: 8n`.
    - `tests/unit/keeper-rescue.test.ts`: the `ReserveAccount` fixture literal gains `alarmAnchorE8: 0n,
-     alarmWindowStart: 0n` (typecheck).
+alarmWindowStart: 0n` (typecheck).
 5. **Build**: `anchor build --arch v0`, then `npm run build:sandbox`. This regenerates the IDL and types.
 6. **Program tests** (`tests/program/owner.test.ts`, ~45 lines). Params: alarm 70, `keeper_alarm_move_bps` 1000,
    so the first band is [63, 77].
@@ -145,12 +145,12 @@ change on top of the F-01 port. Line counts are rough net changes.
      10% refused, the 5 s interval, stranger, zero alarm, owner 50/120, 132.1 upward refused.
    - New test "update_alarm: keeper drift is bounded per hour from the anchor":
      a. chained steps: +30 s keeper 66.5 ok; +30 s keeper 63 ok (exactly on the bound); +30 s keeper 62.99 refused
-        `AlarmMoveTooLarge` (only 0.02% from 63, so the old per-step rule would have passed it); +30 s keeper 77
-        ok (the upper edge, a 22% step, still inside the band); state: anchor 70, window start unchanged.
+     `AlarmMoveTooLarge` (only 0.02% from 63, so the old per-step rule would have passed it); +30 s keeper 77
+     ok (the upper edge, a 22% step, still inside the band); state: anchor 70, window start unchanged.
      b. window expiry: +30 s keeper 84 refused (outside [63, 77]). Advance to window start + `ALARM_WINDOW_SECS`;
-        keeper 84 now ok (inside the new band [69.3, 84.7] around the re-anchor 77). Assert anchor = E8(77) and
-        window start = now. Then +30 s keeper 84.7 ok (exactly the new upper bound), and +30 s keeper 69.29 refused
-        (past 77 − 7.7).
+     keeper 84 now ok (inside the new band [69.3, 84.7] around the re-anchor 77). Assert anchor = E8(77) and
+     window start = now. Then +30 s keeper 84.7 ok (exactly the new upper bound), and +30 s keeper 69.29 refused
+     (past 77 − 7.7).
    - New test "update_alarm: owner writes are unrestricted and re-anchor":
      c. owner alarm 100 right after a keeper move (no interval, 43% away); anchor = E8(100), window start = now; +30 s
      keeper 110 ok, +30 s keeper 110.01 refused; owner `update_params` with alarm 50 gives anchor E8(50); +30 s
