@@ -29,20 +29,23 @@ up to 5% of each rescue to Circle fees, inside the hourly cap, until the owner p
 
 ## What's verified
 
-Every result below is from a run on 2026-11-26. Mainnet calls are read-only, and the verifiers scan recent transfers,
-so their sample changes between runs. LiteSVM runs Circle's real CCTP V2 programs on a snapshot of mainnet (and
-devnet) state; it is a local simulation, not a live transfer.
+Every result below is from a run on 2026-11-26. The two live rows are real transactions (one mainnet run, two devnet
+runs; [rescue-log.md](docs/rescue-log.md#live-runs)); every other mainnet call is read-only, and the verifiers scan
+recent transfers, so their sample changes between runs. LiteSVM runs Circle's real CCTP V2 programs on a snapshot of
+mainnet (and devnet) state; it is a local simulation, not a live transfer.
 
-| Claim                                                                            | Command                                                                               | Result                                                                    |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Our CCTP burn is byte-for-byte what real Solana to HyperCore transfers use       | `npm run verify:cctp`                                                                 | 6/6 recent mainnet transfers MATCH                                        |
-| Our sweep relay matches real HyperCore to Solana receives                        | `npm run verify:receive`                                                              | 5/5 recent mainnet receives MATCH                                         |
-| The guards hold, and a rescue runs through Circle's real CCTP V2 programs        | `anchor build --arch v0 && npm run build:sandbox && npm run test:program`             | 46/46 LiteSVM tests pass                                                  |
-| The keeper, alarm, encoding, sweep and CLI logic                                 | `npm run test:unit`                                                                   | 132/132 pass                                                              |
-| The "For wallets" snippet below runs verbatim; the sandbox exists only on devnet | `tests/program/sdk.test.ts`, `tests/program/sandbox*.test.ts` (inside `test:program`) | pass (drift test included)                                                |
-| The alarm fires early enough in the Oct 10, 2025 crash                           | `npx tsx sim/oct10-alarm.ts SOLUSDT` (and `BTCUSDT`, `ETHUSDT`)                       | 375/375 liquidations warned at least 17 s ahead (a rescue needs 10.4 s)   |
-| The rescue protects as well as parking the same money on the venue               | `npx tsx sim/oct10-lanes.ts`                                                          | liquidated of 864: no backup 375, parked 84, rescue 84, rescue + shrink 0 |
-| A program PDA can open a Jupiter Perps position request (roadmap)                | `npm run cpi-proof`                                                                   | 3/3 OK, no `CPINotAllowed`                                                |
+| Claim                                                                            | Command                                                                               | Result                                                                                     |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Our CCTP burn is byte-for-byte what real Solana to HyperCore transfers use       | `npm run verify:cctp`                                                                 | 6/6 recent mainnet transfers MATCH                                                         |
+| Our sweep relay matches real HyperCore to Solana receives                        | `npm run verify:receive`                                                              | 5/5 recent mainnet receives MATCH                                                          |
+| The guards hold, and a rescue runs through Circle's real CCTP V2 programs        | `anchor build --arch v0 && npm run build:sandbox && npm run test:program`             | 46/46 LiteSVM tests pass                                                                   |
+| The keeper, alarm, encoding, sweep and CLI logic                                 | `npm run test:unit`                                                                   | 140/140 pass                                                                               |
+| The "For wallets" snippet below runs verbatim; the sandbox exists only on devnet | `tests/program/sdk.test.ts`, `tests/program/sandbox*.test.ts` (inside `test:program`) | pass (drift test included)                                                                 |
+| The alarm fires early enough in the Oct 10, 2025 crash                           | `npx tsx sim/oct10-alarm.ts SOLUSDT` (and `BTCUSDT`, `ETHUSDT`)                       | 375/375 liquidations warned at least 17 s ahead (a rescue needs 10.4 s)                    |
+| The rescue protects as well as parking the same money on the venue               | `npx tsx sim/oct10-lanes.ts`                                                          | liquidated of 864: no backup 375, parked 84, rescue 84, rescue + shrink 0                  |
+| A program PDA can open a Jupiter Perps position request (roadmap)                | `npm run cpi-proof`                                                                   | 3/3 OK, no `CPINotAllowed`                                                                 |
+| Live on mainnet: a Solana to HyperCore fast transfer is credited                 | `npm run test-transfer -- --send`, `npm run watch-credit`                             | n = 1, hand-built (not a keeper rescue): 9.701477 of 10 USDC credited 8.5 s after the burn |
+| Live on devnet: the keeper's sandbox rescue, alarm to Solana confirm             | crash on the sandbox keeper ([sandbox.md](docs/sandbox.md))                           | 2 runs: 3.601 s, 1.076 s; testnet credit not seen (open)                                   |
 
 The replays are simulations: in-sample (the alarm floors were tuned on this day), Binance spot 1 s klines as a stand-in
 for the mark price, no funding, fast-allowance limits or keeper downtime ([alarm.md](docs/alarm.md),
@@ -67,8 +70,9 @@ The full list, each with its test, is in [docs/security-model.md](docs/security-
 
 ## Program
 
-Program ID: `G1mvfq7VmbYgbNZnceTptk5VJSpFJa3Pj9NQQx8r1JPY`. **Not deployed yet**, on mainnet or devnet. Accounts and
-instructions: [docs/program.md](docs/program.md).
+Program ID: `G1mvfq7VmbYgbNZnceTptk5VJSpFJa3Pj9NQQx8r1JPY`. **Not deployed on mainnet yet**; the sandbox build runs on
+devnet at this id ([rescue-log.md](docs/rescue-log.md#live-runs)). Accounts and instructions:
+[docs/program.md](docs/program.md).
 
 ## For wallets
 
@@ -132,11 +136,11 @@ CI runs lint, typecheck, unit tests and the Rust checks. It skips `test:program`
 
 ## Not yet verified live
 
-- A mainnet rescue end to end (no rescue has run on mainnet; [docs/rescue-log.md](docs/rescue-log.md) stays empty
-  until one does).
+- A mainnet keeper rescue end to end (only a hand-built transfer has run on mainnet; see
+  [docs/rescue-log.md](docs/rescue-log.md#live-runs)).
+- A sandbox rescue credited on the Hyperliquid testnet (the devnet side runs; the last credit is open).
 - The agent key on the Hyperliquid testnet (`npm run agent-check`: trade and add margin allowed, withdraw refused).
 - A live sweep from HyperCore back to Solana (`npm run sweep -- --send`).
-- The judge sandbox deployed on devnet (it has run only in LiteSVM).
 
 ## Prior work
 

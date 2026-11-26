@@ -12,7 +12,7 @@ it exists and how it was checked.
 - [alarm.md](alarm.md): the alarm rule, its floors and the Oct 10, 2025 alarm-timing replay.
 - [oct10-replay.md](oct10-replay.md): the Oct 10, 2025 same-capital lanes replay (no backup, parked, rescue, shrink).
 - [keeper.md](keeper.md): the keeper's watcher, rescue executor, agent top-up and shrink, event stream, `agent-check`.
-- [rescue-log.md](rescue-log.md): how each live rescue is timed and logged (empty until the first live rescue).
+- [rescue-log.md](rescue-log.md): how live rescues are timed and logged, and the live runs so far.
 - [sandbox.md](sandbox.md): the devnet-only judge sandbox build and its keeper crash endpoints.
 - [deploy.md](deploy.md): the keeper VM, `scripts/deploy-keeper.sh`, its security choices, updates and logs.
 - [sdk.md](sdk.md): the SDK a wallet calls to protect a position, with every default.

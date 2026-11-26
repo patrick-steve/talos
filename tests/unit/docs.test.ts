@@ -56,3 +56,18 @@ test("no prototype names in README.md or docs/*.md (PRDs record the rename on pu
   ];
   for (const f of files) assert.doesNotMatch(read(f), /Soterp|soterp|margin_reserve|Margin Reserve/, f);
 });
+
+test("rescue-log.md links every live-run signature and hash", () => {
+  const log = read("docs/rescue-log.md");
+  const ids = [
+    "21euaoadesCNG3a6m1Dx2JgMizossJeGpLVatwf9DZpAGyrcgWQJzNiRFEZzcNcij9fJcqshKRW5aDa5dy4weD6p",
+    "WmZbHAQhojSbyU3ueE1qfvkx6teSvujqHoU4Kc1dPEiYjV3CNBk8xkMMK2wDEkZWB9FN3taUQnKFZCDja73k9qm",
+    "3yRh6z5QncXHZBCbp5vb8JbtvxeFY7X96qNpTcPmbiDAXj6ZNC7QzMTnoKKstZWs7XGgND2unY7FyGW6Kye1BqaT",
+    "0x4b4d8e76d1d86e544cc70449a83fcc010100a65c6cdb8d26ef1639c990dc483e",
+    "0x65b9002f533b45140a48459e6760753c58a64486bc5700b6b5b5a28fd10715a0",
+    "0xb4b77bdfa84370c1e030b615b2694e83eb85cb3b05fb2246b0187f2220cea342",
+  ];
+  // Each is a link's text, and the link goes to an explorer or Circle's record (forward txs: no HyperEVM testnet
+  // explorer resolved, so Circle's Iris message, which names the forward tx, is the link).
+  for (const id of ids) assert.ok(log.includes(`[${id}](https://`), id);
+});

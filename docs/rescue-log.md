@@ -1,9 +1,61 @@
 # Rescue log
 
-How live rescues are recorded, for the latency panel and the pitch. The log itself, `docs/rescue-log.jsonl`, is ignored
-by git and **stays empty until the first live rescue**: no rescue has run on mainnet yet. A devnet judge-sandbox rescue
-([sandbox.md](sandbox.md)) writes a line with `sandbox: true`; those are not mainnet samples, so the latency panel and
-the pitch leave them out (`jq 'select(.sandbox != true)'`).
+How live rescues are recorded, for the latency panel and the pitch, and what has run live so far. The log itself,
+`docs/rescue-log.jsonl`, is ignored by git; the runs below quote its fields. **No keeper rescue has run on mainnet
+yet**, and the three recorded mainnet scenarios (a normal rescue, one refused at the cap, an empty reserve then a
+shrink) are still open. A devnet judge-sandbox rescue ([sandbox.md](sandbox.md)) writes a line with `sandbox: true`;
+those are not mainnet samples, so the latency panel and the pitch leave them out (`jq 'select(.sandbox != true)'`).
+
+## Live runs
+
+Times are UTC, Nov 26, 2026, from the log lines. Amounts are USDC.
+
+### 1. Mainnet test transfer, 18:31:18
+
+**A hand-built transfer, not a keeper rescue, and n = 1.** `npm run test-transfer -- --send`, approved and signed by
+the user: 10 USDC from Solana wallet `762ypyMwFP4hgcQAYaoegovR3nbg3GZeozpMBdxDnJZE` to HyperCore
+`0x5d5555C38708D83d873283Dd329b6B1587C021CA`, CCTP V2 fast transfer.
+
+- Solana tx
+  [21euaoadesCNG3a6m1Dx2JgMizossJeGpLVatwf9DZpAGyrcgWQJzNiRFEZzcNcij9fJcqshKRW5aDa5dy4weD6p](https://solscan.io/tx/21euaoadesCNG3a6m1Dx2JgMizossJeGpLVatwf9DZpAGyrcgWQJzNiRFEZzcNcij9fJcqshKRW5aDa5dy4weD6p),
+  confirmed 0.6 s after the send.
+- `maxFee` 0.303959 (from the simulation); Circle took 0.298523 (Iris `feeExecuted`, `forwardState` `COMPLETE`).
+- 9.701477 credited to the perps balance at 18:31:26.464, **8.464 s after the burn's block time** (ledger row type
+  `send`, hash
+  [0x4b4d8e76d1d86e544cc70449a83fcc010100a65c6cdb8d26ef1639c990dc483e](https://app.hyperliquid.xyz/explorer/tx/0x4b4d8e76d1d86e544cc70449a83fcc010100a65c6cdb8d26ef1639c990dc483e)),
+  measured by `npm run watch-credit`.
+
+### 2. Devnet sandbox, local keeper, 17:18:33
+
+**Not credited on the Hyperliquid testnet.** Reserve `DW2aA3P1Bipdi69SYeiqNKQT6B9pfvKPvJLhXVs7iKsm`, HyperCore
+`0x4ea8a1cf2aE79C6bd4D23918c20eeEb4b4d8468F`, 10 USDC, mock SOL price 60.42.
+
+- alarm to `rescue_sent` 1.776 s, to `solana_confirmed` 3.601 s, one attempt; sig
+  [WmZbHAQhojSbyU3ueE1qfvkx6teSvujqHoU4Kc1dPEiYjV3CNBk8xkMMK2wDEkZWB9FN3taUQnKFZCDja73k9qm](https://explorer.solana.com/tx/WmZbHAQhojSbyU3ueE1qfvkx6teSvujqHoU4Kc1dPEiYjV3CNBk8xkMMK2wDEkZWB9FN3taUQnKFZCDja73k9qm?cluster=devnet).
+- Iris sandbox `complete`, forward tx
+  [0x65b9002f533b45140a48459e6760753c58a64486bc5700b6b5b5a28fd10715a0](https://iris-api-sandbox.circle.com/v2/messages/5?transactionHash=WmZbHAQhojSbyU3ueE1qfvkx6teSvujqHoU4Kc1dPEiYjV3CNBk8xkMMK2wDEkZWB9FN3taUQnKFZCDja73k9qm)
+  (the link is Circle's record of it).
+- The keeper logged `no HyperCore credit within 120 s`. The address had no Hyperliquid mainnet state, and Circle
+  documents that a testnet transfer to such an address fails silently
+  ([CCTP on HyperCore](https://developers.circle.com/cctp/concepts/cctp-on-hypercore)). This is why
+  [F-17](prd/F-17-recipient-preflight.md) refuses such a reserve.
+
+### 3. Devnet sandbox, keeper on the cloud server, 18:34:01
+
+**The final testnet credit is open.** Crash pressed on the public URL. Reserve
+`bhLySLt78VFCYqcn2hvCrGBhxNVkPCyUJLCgFj1ohaK`, HyperCore `0x5d5555C38708D83d873283Dd329b6B1587C021CA` (by then with
+mainnet state from the mainnet transfer), 10 USDC, mock SOL price 60.42.
+
+- alarm to `rescue_sent` 0.504 s, to `solana_confirmed` 1.076 s, one attempt; sig
+  [3yRh6z5QncXHZBCbp5vb8JbtvxeFY7X96qNpTcPmbiDAXj6ZNC7QzMTnoKKstZWs7XGgND2unY7FyGW6Kye1BqaT](https://explorer.solana.com/tx/3yRh6z5QncXHZBCbp5vb8JbtvxeFY7X96qNpTcPmbiDAXj6ZNC7QzMTnoKKstZWs7XGgND2unY7FyGW6Kye1BqaT?cluster=devnet),
+  program `G1mvfq7VmbYgbNZnceTptk5VJSpFJa3Pj9NQQx8r1JPY` (the sandbox build).
+- Iris sandbox `complete`, forward tx
+  [0xb4b77bdfa84370c1e030b615b2694e83eb85cb3b05fb2246b0187f2220cea342](https://iris-api-sandbox.circle.com/v2/messages/5?transactionHash=3yRh6z5QncXHZBCbp5vb8JbtvxeFY7X96qNpTcPmbiDAXj6ZNC7QzMTnoKKstZWs7XGgND2unY7FyGW6Kye1BqaT)
+  on HyperEVM testnet: status 1, 9.701729 minted and moved to the CoreDepositWallet
+  `0x0b80659a4076e9e93c7dbe0f10675a16a3e5c206`, which emitted a deposit for `0x5d55…21CA` of 970172900 (8-decimal
+  units, so 9.701729).
+- The keeper logged `no HyperCore credit within 120 s`, and the Hyperliquid testnet had not credited the balance at the
+  time of writing. A possible cause is that the testnet's view of mainnet state lags; that is unconfirmed.
 
 ## Who writes it
 
