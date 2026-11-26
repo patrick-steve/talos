@@ -34,6 +34,8 @@ const { ix, eventKeypair } = buildDepositForBurnWithHook({
   maxFee: fee.maxFee,
   hlRecipient: recipient,
 });
+// 250k CU is headroom over the burn (the simulation below prints the real CU). 50k microLamports/CU is the
+// prototype's priority fee everywhere; at the full limit it costs 12 500 lamports (0.0000125 SOL).
 const tx = new Transaction().add(
   ComputeBudgetProgram.setComputeUnitLimit({ units: 250_000 }),
   ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 50_000 }),

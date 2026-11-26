@@ -27,7 +27,9 @@ const conn = new Connection(process.env.SOLANA_RPC_URL ?? "https://api.mainnet-b
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const tx = await conn.getTransaction(sig, { maxSupportedTransactionVersion: 0 });
-const burnTime = (tx?.blockTime ?? 0) * 1000;
+// Without the block time any old deposit would match and the latency would be nonsense.
+if (!tx?.blockTime) throw new Error(`burn ${sig} not found yet (or no block time); retry in a few seconds`);
+const burnTime = tx.blockTime * 1000;
 const started = Date.now();
 
 let msg: IrisMessage | undefined;
@@ -48,10 +50,13 @@ while (Date.now() - started < 120_000) {
   await sleep(1000);
 }
 
+/** HyperCore info API: https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint */
+const HYPERCORE_INFO_URL = "https://api.hyperliquid.xyz/info";
+// Ledger delta types a forwarder credit has shown up as on the prototype's runs (it varies with the forward path).
 const CREDIT_TYPES = ["send", "deposit", "cDeposit"];
 let credit: LedgerUpdate | undefined;
 while (Date.now() - started < 180_000) {
-  const r = await fetch("https://api.hyperliquid.xyz/info", {
+  const r = await fetch(HYPERCORE_INFO_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ type: "userNonFundingLedgerUpdates", user: recipient, startTime: burnTime - 60_000 }),

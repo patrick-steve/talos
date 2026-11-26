@@ -24,18 +24,26 @@ export const SPOT_DEX = 0xffffffff;
 /** Forwarder hook magic (zero-padded to 24 bytes), same page as destinationDex. */
 export const HOOK_MAGIC = "cctp-forward";
 export const HOOK_LENGTH = 56;
+// Byte offsets inside the hook (all BE): magic 24 | version u32 | payload length u32 | recipient 20 | dex u32.
+const HOOK_MAGIC_LEN = 24;
+export const HOOK_VERSION_OFFSET = 24;
+export const HOOK_PAYLOAD_LEN_OFFSET = 28;
+export const HOOK_RECIPIENT_OFFSET = 32;
+export const HOOK_DEX_OFFSET = 52;
+const HOOK_VERSION = 0;
+const HOOK_PAYLOAD_LEN = HOOK_LENGTH - HOOK_RECIPIENT_OFFSET; // recipient + dex = 24
 /** sha256("global:deposit_for_burn_with_hook")[0..8], Anchor's discriminator for the IDL instruction. */
 export const DEPOSIT_FOR_BURN_WITH_HOOK_DISC = Buffer.from([111, 245, 62, 131, 204, 108, 223, 155]);
 
 // Byte offsets of depositForBurnWithHook data (all LE): disc | amount u64 | domain u32 | mint_recipient 32 |
 // destination_caller 32 | max_fee u64 | min_finality u32 | hook length u32 | hook.
-const AMOUNT = 8;
-const DOMAIN = 16;
-const MINT_RECIPIENT = 20;
-const DESTINATION_CALLER = 52;
-const MAX_FEE = 84;
-const MIN_FINALITY = 92;
-const HOOK_LEN = 96;
+const AMOUNT_OFFSET = 8;
+const DOMAIN_OFFSET = 16;
+const MINT_RECIPIENT_OFFSET = 20;
+const DESTINATION_CALLER_OFFSET = 52;
+const MAX_FEE_OFFSET = 84;
+const MIN_FINALITY_OFFSET = 92;
+const HOOK_LEN_OFFSET = 96;
 export const HOOK_OFFSET = 100;
 
 const pda = (seeds: (Buffer | Uint8Array)[], program: PublicKey) => PublicKey.findProgramAddressSync(seeds, program)[0];
@@ -72,21 +80,41 @@ export function evmToPubkey(addr: string): PublicKey {
  * "cctp-forward" zero-padded to 24 | version u32 = 0 | length u32 = 24 | recipient 20 bytes | destinationDex u32.
  */
 export function encodeHyperCoreHook(recipient: string, dex = PERPS_DEX): Buffer {
+  if (dex !== PERPS_DEX && dex !== SPOT_DEX) throw new Error(`dex must be PERPS_DEX or SPOT_DEX, got ${dex}`);
   const b = Buffer.alloc(HOOK_LENGTH);
   b.write(HOOK_MAGIC, 0, "ascii");
-  b.writeUInt32BE(0, 24);
-  b.writeUInt32BE(24, 28);
-  evmBytes(recipient).copy(b, 32);
-  b.writeUInt32BE(dex >>> 0, 52);
+  b.writeUInt32BE(HOOK_VERSION, HOOK_VERSION_OFFSET);
+  b.writeUInt32BE(HOOK_PAYLOAD_LEN, HOOK_PAYLOAD_LEN_OFFSET);
+  evmBytes(recipient).copy(b, HOOK_RECIPIENT_OFFSET);
+  b.writeUInt32BE(dex, HOOK_DEX_OFFSET);
   return b;
+}
+
+/** Reads a HyperCore forwarder hook back, or null if it is not one (wrong size, magic, version or length). */
+export function decodeHyperCoreHook(hook: Uint8Array): { recipient: string; dex: number } | null {
+  const h = Buffer.from(hook);
+  const magic = Buffer.alloc(HOOK_MAGIC_LEN);
+  magic.write(HOOK_MAGIC, "ascii");
+  if (
+    h.length !== HOOK_LENGTH ||
+    !h.subarray(0, HOOK_MAGIC_LEN).equals(magic) ||
+    h.readUInt32BE(HOOK_VERSION_OFFSET) !== HOOK_VERSION ||
+    h.readUInt32BE(HOOK_PAYLOAD_LEN_OFFSET) !== HOOK_PAYLOAD_LEN
+  )
+    return null;
+  return {
+    recipient: "0x" + h.subarray(HOOK_RECIPIENT_OFFSET, HOOK_DEX_OFFSET).toString("hex"),
+    dex: h.readUInt32BE(HOOK_DEX_OFFSET),
+  };
 }
 
 /**
  * maxFee = ceil((ceil(amount * bps / 10_000) + forwardFeeHigh) * 1.2), integer math only.
+ * bps is rounded up to centi-bps, so the quote never drops below the protocol fee.
  * Too low does not fail: Circle silently runs a ~28 s standard transfer instead of a fast one.
  */
 export function maxFeeFor(amount: bigint, bps: number, forwardFeeHigh: bigint): bigint {
-  const centiBps = BigInt(Math.round(bps * 100));
+  const centiBps = BigInt(Math.ceil(bps * 100));
   const protocol = (amount * centiBps + 999_999n) / 1_000_000n;
   return ((protocol + forwardFeeHigh) * 12n + 9n) / 10n;
 }
@@ -141,13 +169,13 @@ export function buildDepositForBurnWithHook(a: BurnArgs): { ix: TransactionInstr
 
   const data = Buffer.alloc(HOOK_OFFSET + hook.length);
   DEPOSIT_FOR_BURN_WITH_HOOK_DISC.copy(data, 0);
-  data.writeBigUInt64LE(a.amount, AMOUNT);
-  data.writeUInt32LE(HYPEREVM_DOMAIN, DOMAIN);
-  forwarder.copy(data, MINT_RECIPIENT);
-  forwarder.copy(data, DESTINATION_CALLER);
-  data.writeBigUInt64LE(a.maxFee, MAX_FEE);
-  data.writeUInt32LE(FAST_FINALITY, MIN_FINALITY);
-  data.writeUInt32LE(hook.length, HOOK_LEN);
+  data.writeBigUInt64LE(a.amount, AMOUNT_OFFSET);
+  data.writeUInt32LE(HYPEREVM_DOMAIN, DOMAIN_OFFSET);
+  forwarder.copy(data, MINT_RECIPIENT_OFFSET);
+  forwarder.copy(data, DESTINATION_CALLER_OFFSET);
+  data.writeBigUInt64LE(a.maxFee, MAX_FEE_OFFSET);
+  data.writeUInt32LE(FAST_FINALITY, MIN_FINALITY_OFFSET);
+  data.writeUInt32LE(hook.length, HOOK_LEN_OFFSET);
   hook.copy(data, HOOK_OFFSET);
 
   const k = (pubkey: PublicKey, isWritable = false, isSigner = false) => ({ pubkey, isWritable, isSigner });
@@ -190,15 +218,15 @@ export function decodeDepositForBurnWithHook(data: Uint8Array): DecodedBurn {
   const d = Buffer.from(data);
   if (d.length < HOOK_OFFSET || !d.subarray(0, 8).equals(DEPOSIT_FOR_BURN_WITH_HOOK_DISC))
     throw new Error("not depositForBurnWithHook data");
-  const hookLen = d.readUInt32LE(HOOK_LEN);
+  const hookLen = d.readUInt32LE(HOOK_LEN_OFFSET);
   if (d.length !== HOOK_OFFSET + hookLen) throw new Error(`hook length ${hookLen} does not fit ${d.length} bytes`);
   return {
-    amount: d.readBigUInt64LE(AMOUNT),
-    destinationDomain: d.readUInt32LE(DOMAIN),
-    mintRecipient: new PublicKey(d.subarray(MINT_RECIPIENT, DESTINATION_CALLER)),
-    destinationCaller: new PublicKey(d.subarray(DESTINATION_CALLER, MAX_FEE)),
-    maxFee: d.readBigUInt64LE(MAX_FEE),
-    minFinality: d.readUInt32LE(MIN_FINALITY),
+    amount: d.readBigUInt64LE(AMOUNT_OFFSET),
+    destinationDomain: d.readUInt32LE(DOMAIN_OFFSET),
+    mintRecipient: new PublicKey(d.subarray(MINT_RECIPIENT_OFFSET, DESTINATION_CALLER_OFFSET)),
+    destinationCaller: new PublicKey(d.subarray(DESTINATION_CALLER_OFFSET, MAX_FEE_OFFSET)),
+    maxFee: d.readBigUInt64LE(MAX_FEE_OFFSET),
+    minFinality: d.readUInt32LE(MIN_FINALITY_OFFSET),
     hook: d.subarray(HOOK_OFFSET),
   };
 }

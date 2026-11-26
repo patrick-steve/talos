@@ -17,5 +17,6 @@ tests/fixtures/**/*.so
 sim/data/
 keeper/config.json
 docs/keeper-events.jsonl
+docs/rescue-log.jsonl
 sim/jupiter-cpi/data/
 sim/jupiter-cpi/node_modules/

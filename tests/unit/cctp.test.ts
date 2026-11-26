@@ -8,13 +8,20 @@ import {
   buildDepositForBurnWithHook,
   CCTP_FORWARDER_MAINNET,
   decodeDepositForBurnWithHook,
+  decodeHyperCoreHook,
   DEPOSIT_FOR_BURN_WITH_HOOK_DISC,
   encodeHyperCoreHook,
   evmToPubkey,
   FAST_FINALITY,
+  HOOK_DEX_OFFSET,
+  HOOK_LENGTH,
   HOOK_OFFSET,
+  HOOK_PAYLOAD_LEN_OFFSET,
+  HOOK_RECIPIENT_OFFSET,
+  HOOK_VERSION_OFFSET,
   HYPEREVM_DOMAIN,
   maxFeeFor,
+  PERPS_DEX,
   SPOT_DEX,
 } from "../../sdk/src/cctp.js";
 
@@ -31,7 +38,8 @@ const ADDR = "0x0a50a2c85c1c2e30109b1477e01aa5a02c4d4ee6";
 test("fixture holds several distinct real transfers", () => {
   assert.ok(burns.length >= 3);
   const data = burns.map((b) => Buffer.from(b.data, "hex"));
-  assert.ok(new Set(data.map((d) => d.subarray(132, 152).toString("hex"))).size >= 2, "recipients");
+  const recipients = data.map((d) => decodeHyperCoreHook(decodeDepositForBurnWithHook(d).hook)?.recipient);
+  assert.ok(new Set(recipients).size >= 2, "recipients");
   assert.ok(new Set(data.map((d) => d.readBigUInt64LE(8))).size >= 2, "amounts");
 });
 
@@ -39,18 +47,19 @@ for (const b of burns) {
   const data = Buffer.from(b.data, "hex");
   const real = b.accounts.map((a) => new PublicKey(a));
   const d = decodeDepositForBurnWithHook(data);
-  const recipient = "0x" + d.hook.subarray(32, 52).toString("hex");
-  const dex = d.hook.readUInt32BE(52);
+  const hook = data.subarray(HOOK_OFFSET);
+  // Read the recipient and dex straight from the real bytes, independent of decodeHyperCoreHook.
+  const recipient = "0x" + hook.subarray(HOOK_RECIPIENT_OFFSET, HOOK_DEX_OFFSET).toString("hex");
+  const dex = hook.readUInt32BE(HOOK_DEX_OFFSET);
 
   test(`hook bytes match mainnet ${b.signature.slice(0, 12)}`, () => {
-    assert.deepEqual(encodeHyperCoreHook(recipient, dex), data.subarray(HOOK_OFFSET, HOOK_OFFSET + 56));
-    assert.equal(
-      data.subarray(HOOK_OFFSET, HOOK_OFFSET + 24).toString("hex"),
-      Buffer.from("cctp-forward").toString("hex").padEnd(48, "0"),
-    );
-    assert.equal(data.readUInt32BE(HOOK_OFFSET + 24), 0, "version");
-    assert.equal(data.readUInt32BE(HOOK_OFFSET + 28), 24, "payload length");
-    assert.equal(dex, 0, "perps");
+    assert.equal(hook.length, HOOK_LENGTH);
+    assert.deepEqual(encodeHyperCoreHook(recipient, dex), hook);
+    assert.equal(hook.subarray(0, 24).toString("hex"), Buffer.from("cctp-forward").toString("hex").padEnd(48, "0"));
+    assert.equal(hook.readUInt32BE(HOOK_VERSION_OFFSET), 0, "version");
+    assert.equal(hook.readUInt32BE(HOOK_PAYLOAD_LEN_OFFSET), 24, "payload length");
+    assert.equal(dex, PERPS_DEX, "perps");
+    assert.deepEqual(decodeHyperCoreHook(hook), { recipient, dex });
   });
 
   test(`full rebuild matches mainnet ${b.signature.slice(0, 12)}`, () => {
@@ -93,6 +102,7 @@ test("maxFeeFor: ceil((ceil(amount * bps / 1e4) + forward) * 1.2)", () => {
   assert.equal(maxFeeFor(10_001n, 1, 8n), 12n, "one more unit bumps protocol to 2");
   assert.equal(maxFeeFor(20_000n, 0.5, 0n), 2n, "0.5 bp of 20 000 is exactly 1");
   assert.equal(maxFeeFor(20_001n, 0.5, 0n), 3n, "0.5 bp ceils to 2");
+  assert.equal(maxFeeFor(1_000_000n, 1.234, 0n), 149n, "sub-centi-bp rounds up: 1.24 bp of 1e6 = 124, * 1.2");
   assert.equal(maxFeeFor(14_138_170n, 1, 0n), 1_697n, "zero forward fee: ceil(1413.817) = 1414, * 1.2");
   assert.equal(maxFeeFor(10n ** 15n, 1, F), 120_000_297_567n, "1e9 USDC, no overflow");
 });
@@ -112,9 +122,21 @@ test("evmToPubkey and encodeHyperCoreHook reject bad addresses", () => {
   }
 });
 
-test("encodeHyperCoreHook: mixed case and spot dex", () => {
+test("encodeHyperCoreHook: mixed case, spot dex, and only the two documented dex values", () => {
   assert.deepEqual(encodeHyperCoreHook(ADDR.toUpperCase().replace("0X", "0x")), encodeHyperCoreHook(ADDR));
-  assert.equal(encodeHyperCoreHook(ADDR, SPOT_DEX).subarray(52).toString("hex"), "ffffffff");
+  assert.equal(encodeHyperCoreHook(ADDR, SPOT_DEX).subarray(HOOK_DEX_OFFSET).toString("hex"), "ffffffff");
+  for (const bad of [-1, 1, 2 ** 32, 0.5]) assert.throws(() => encodeHyperCoreHook(ADDR, bad), /dex must be/);
+});
+
+test("decodeHyperCoreHook round-trips and rejects non-HyperCore hooks", () => {
+  const h = encodeHyperCoreHook(ADDR, SPOT_DEX);
+  assert.deepEqual(decodeHyperCoreHook(h), { recipient: ADDR, dex: SPOT_DEX });
+  assert.equal(decodeHyperCoreHook(h.subarray(0, 55)), null, "short");
+  for (const at of [0, HOOK_VERSION_OFFSET + 3, HOOK_PAYLOAD_LEN_OFFSET + 3]) {
+    const bad = Buffer.from(h);
+    bad[at] ^= 1;
+    assert.equal(decodeHyperCoreHook(bad), null, `byte ${at}`);
+  }
 });
 
 test("decodeDepositForBurnWithHook round-trips our builder and rejects bad data", () => {
@@ -146,9 +168,9 @@ test("test-transfer only broadcasts behind an explicit --send", () => {
   const src = readFileSync(new URL("../../scripts/src/test-transfer.ts", import.meta.url), "utf8");
   assert.match(src, /^const SEND = process\.argv\.includes\("--send"\);$/m);
   assert.equal(src.match(/\bSEND\s*=/g)?.length, 1, "SEND is assigned once");
-  const exit = src.indexOf("if (!SEND) {\n  console.log");
-  const exitEnd = src.indexOf("process.exit(0);\n}", exit);
-  assert.ok(exit > 0 && exitEnd > exit, "dry-run exit present");
+  const guard = /if\s*\(\s*!SEND\s*\)\s*\{[^}]*?process\.exit\(\s*0\s*\)/.exec(src);
+  assert.ok(guard, "dry-run exit present");
+  const exitEnd = guard.index + guard[0].length;
   assert.equal(src.match(/sendRawTransaction/g)?.length, 1);
   assert.ok(src.indexOf("sendRawTransaction") > exitEnd, "send only after the dry-run exit");
 });

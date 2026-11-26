@@ -9,10 +9,9 @@ import { Connection, type PublicKey, type VersionedTransactionResponse } from "@
 import {
   buildDepositForBurnWithHook,
   decodeDepositForBurnWithHook,
+  decodeHyperCoreHook,
   DEPOSIT_FOR_BURN_WITH_HOOK_DISC,
   FAST_FINALITY,
-  HOOK_LENGTH,
-  HOOK_MAGIC,
   HYPEREVM_DOMAIN,
   TOKEN_MESSENGER_MINTER_V2 as TMM,
 } from "../../sdk/src/cctp.js";
@@ -29,8 +28,6 @@ const conn = new Connection(process.env.SOLANA_RPC_URL ?? "https://api.mainnet-b
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const isBurnData = (d: Uint8Array) => Buffer.from(d.subarray(0, 8)).equals(DEPOSIT_FOR_BURN_WITH_HOOK_DISC);
-const magic = Buffer.alloc(24);
-magic.write(HOOK_MAGIC);
 const counts = { match: 0, diff: 0, cpi: 0, other: 0, missing: 0, unreadable: 0 };
 const saved: { signature: string; slot: number; data: string; accounts: string[] }[] = [];
 
@@ -44,20 +41,20 @@ function check(sig: string, tx: VersionedTransactionResponse): boolean {
     if (inner.some((ci) => keys.get(ci.programIdIndex)?.equals(TMM))) counts.cpi++;
     return false;
   }
-  const d = decodeDepositForBurnWithHook(ix.data);
-  const hyperCore =
-    d.destinationDomain === HYPEREVM_DOMAIN &&
-    d.minFinality === FAST_FINALITY &&
-    d.hook.length === HOOK_LENGTH &&
-    d.hook.subarray(0, 24).equals(magic);
-  if (!hyperCore) {
+  let d, hook;
+  try {
+    d = decodeDepositForBurnWithHook(ix.data);
+    hook = decodeHyperCoreHook(d.hook);
+  } catch {
+    // malformed data under this discriminator: not a route we compare
+  }
+  if (!d || !hook || d.destinationDomain !== HYPEREVM_DOMAIN || d.minFinality !== FAST_FINALITY) {
     counts.other++;
     return false;
   }
 
   const real = ix.accountKeyIndexes.map((i) => keys.get(i) as PublicKey);
-  const recipient = "0x" + d.hook.subarray(32, 52).toString("hex");
-  const dex = d.hook.readUInt32BE(52);
+  const { recipient, dex } = hook;
   const ours = buildDepositForBurnWithHook({
     owner: real[0],
     payer: real[1],
@@ -68,10 +65,14 @@ function check(sig: string, tx: VersionedTransactionResponse): boolean {
     hlRecipient: recipient,
     dex,
   }).ix;
-  const problems = ours.keys
-    .map((k, i) => (i === 11 || k.pubkey.equals(real[i]) ? "" : `#${i} ours ${k.pubkey.toBase58()} real ${real[i]}`))
-    .filter(Boolean);
-  if (real.length !== ours.keys.length) problems.push(`account count ${real.length} vs ${ours.keys.length}`);
+  const problems =
+    real.length !== ours.keys.length
+      ? [`account count ${real.length} vs ${ours.keys.length}`]
+      : ours.keys
+          .map((k, i) =>
+            i === 11 || k.pubkey.equals(real[i]) ? "" : `#${i} ours ${k.pubkey.toBase58()} real ${real[i]}`,
+          )
+          .filter(Boolean);
   if (!ours.data.equals(Buffer.from(ix.data))) problems.push("data differs");
   const ok = problems.length === 0;
   counts[ok ? "match" : "diff"]++;
@@ -90,14 +91,14 @@ function check(sig: string, tx: VersionedTransactionResponse): boolean {
   return true;
 }
 
-/** web3.js 1.x reads legacy and v0 transactions only; newer versions are counted and skipped. */
+/** web3.js 1.x reads legacy and v0 transactions only; newer versions are counted and skipped ("unreadable"). */
 async function fetchTx(sig: string) {
   try {
     return await conn.getTransaction(sig, { maxSupportedTransactionVersion: 0 });
   } catch (e) {
     if (!String(e).includes("Transaction version")) throw e;
     counts.unreadable++;
-    return null;
+    return "unreadable" as const;
   } finally {
     await sleep(250);
   }
@@ -106,8 +107,9 @@ async function fetchTx(sig: string) {
 if (args.length) {
   for (const sig of args) {
     const tx = await fetchTx(sig);
-    if (!tx) console.log(`${sig} not found`);
-    if (!tx || !check(sig, tx)) counts.missing++;
+    if (tx === "unreadable") console.log(`${sig} unreadable tx version`);
+    else if (!tx) console.log(`${sig} not found`);
+    if (tx !== "unreadable" && (!tx || !check(sig, tx))) counts.missing++;
   }
 } else {
   let before: string | undefined;
@@ -120,7 +122,7 @@ if (args.length) {
       if (s.err || counts.match + counts.diff >= limit || scanned >= maxScan) continue;
       scanned++;
       const tx = await fetchTx(s.signature);
-      if (tx) check(s.signature, tx);
+      if (tx && tx !== "unreadable") check(s.signature, tx);
     }
   }
   console.log(`scanned ${scanned} TokenMessengerMinterV2 transactions`);
@@ -133,4 +135,5 @@ console.log(
     (counts.missing ? `, ${counts.missing} given signatures not a top-level HyperCore burn` : ""),
 );
 console.log(`${counts.match}/${checked} MATCH`);
-process.exit(counts.diff || counts.missing || !counts.match ? 1 : 0);
+// A given signature we could not read is a failure too; in scan mode unreadable ones are just skipped.
+process.exit(counts.diff || counts.missing || (args.length && counts.unreadable) || !counts.match ? 1 : 0);
