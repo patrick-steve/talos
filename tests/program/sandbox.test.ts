@@ -116,9 +116,9 @@ test("crash then rescue: real devnet CCTP burn to the testnet forwarder, with ev
   s.h.advance(5);
   ok(s.setPrice(s.keeper, 64)); // overwrites the same PDA
   assert.equal(s.h.svm.getAccount(mock)!.data.length, 56); // 8 disc + 32 reserve + 8 price_e8 + 8 publish_time
-  expectErrorCode(s.rescue(USDC(5)).res, ERR.Cooldown);
+  expectErrorCode(s.rescue(USDC(10)).res, ERR.Cooldown);
   s.h.advance(61);
-  expectErrorCode(s.rescue(USDC(5)).res, ERR.StalePrice);
+  expectErrorCode(s.rescue(USDC(10)).res, ERR.StalePrice);
 });
 
 test("another reserve's mock price can't trigger this reserve", () => {
@@ -133,7 +133,7 @@ test("another reserve's mock price can't trigger this reserve", () => {
     ),
   );
   ok(s.setPrice(other, 1, otherReserve));
-  expectErrorCode(s.rescue(USDC(5), mockPricePda(otherReserve)).res, ERR.InvalidPriceAccount);
+  expectErrorCode(s.rescue(USDC(10), mockPricePda(otherReserve)).res, ERR.InvalidPriceAccount);
 });
 
 test("the owner can set the price too, but never to zero", () => {
