@@ -2,7 +2,8 @@
 // Rule (OR research synthesis, ideas/or-research/04-synthesis.md section 4, outside this repo):
 //   fire when distance to liquidation < a = max(floor, Z * sigma_t * sqrt(tau + 1 s))
 // sigma_t: EWMA of 1-second log returns, 5-minute half-life. tau: delivery lead time of the route in use,
-// 8.4 s for fast CCTP (measured p90; https://developers.circle.com/cctp/cctp-finality-and-fees).
+// 8.4 s for fast CCTP (p90 of 110 measured fast transfers; about 28 s standard: ideas/margin-reserve-validation.md
+// and analysis/cctp-latency, outside this repo; routes: https://developers.circle.com/cctp/cctp-finality-and-fees).
 // Floors are fixed and stress-calibrated; they are never lowered in calm markets.
 
 export type Side = "long" | "short";
@@ -13,8 +14,10 @@ export const DEFAULT_FLOOR = 0.02; // markets we haven't calibrated
 export const Z = 20;
 export const TAU_FAST_SECS = 8.4;
 export const HALF_LIFE_SECS = 300;
-const TAU_STANDARD_SECS = 30; // standard CCTP waits for finality, about 28 s measured
+const TAU_STANDARD_SECS = 30; // standard CCTP waits for finality, about 28 s measured (source above)
 const WARM_SAMPLES = 60;
+// decide() caps a long's signed alarm distance here (alarm at 100x liq): a storm alarm >= 1 must still fire.
+const MAX_LONG_ALARM = 0.99;
 
 function positive(name: string, x: number) {
   if (!(Number.isFinite(x) && x > 0)) throw new RangeError(`${name} must be finite and > 0, got ${x}`);
@@ -23,6 +26,10 @@ function positive(name: string, x: number) {
 // A long alarm at distance >= 1 would be a negative price the owner could sign.
 function inUnit(name: string, d: number) {
   if (!(Number.isFinite(d) && d >= 0 && d < 1)) throw new RangeError(`${name} must be in [0, 1), got ${d}`);
+}
+
+function nonNegative(name: string, d: number) {
+  if (!(Number.isFinite(d) && d >= 0)) throw new RangeError(`${name} must be finite and >= 0, got ${d}`);
 }
 
 /** EWMA volatility of 1-second log returns. Feed it marks as they arrive; it resamples to 1 s. */
@@ -41,7 +48,7 @@ export class EwmaVol {
   /** Bad or same-second marks are skipped rather than thrown: this is fed raw from the venue. */
   update(price: number, tMs: number) {
     const sec = Math.floor(tMs / 1000);
-    if (!(price > 0) || !Number.isFinite(price)) return;
+    if (!(price > 0) || !Number.isFinite(price) || !Number.isFinite(tMs)) return;
     if (this.lastPrice === 0) {
       this.lastPrice = price;
       this.lastSec = sec;
@@ -89,7 +96,8 @@ export function distanceToLiq(side: Side, mark: number, liqPx: number) {
 /** The price at which distanceToLiq equals `distance`. This is what goes on-chain as the alarm. */
 export function alarmPriceFromLiq(side: Side, liqPx: number, distance: number) {
   positive("liqPx", liqPx);
-  inUnit("distance", distance);
+  if (side === "long") inUnit("distance", distance);
+  else nonNegative("distance", distance);
   return side === "long" ? liqPx / (1 - distance) : liqPx / (1 + distance);
 }
 
@@ -119,5 +127,6 @@ export function decide(o: {
   const floor = floorFor(o.coin, o.standardRoute);
   const a = alarmDistance(o.sigma, floor, o.standardRoute ? TAU_STANDARD_SECS : TAU_FAST_SECS);
   const d = distanceToLiq(o.side, o.mark, o.liqPx);
-  return { rescue: d < a, distance: d, alarm: a, alarmPrice: alarmPriceFromLiq(o.side, o.liqPx, a) };
+  const signed = o.side === "long" ? Math.min(a, MAX_LONG_ALARM) : a;
+  return { rescue: d < a, distance: d, alarm: a, alarmPrice: alarmPriceFromLiq(o.side, o.liqPx, signed) };
 }

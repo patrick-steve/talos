@@ -106,8 +106,28 @@ test("EWMA ignores zero, negative, non-finite and same-second marks", () => {
   const { sigma, warm } = v;
   for (const bad of [0, -1, NaN, Infinity]) v.update(bad, 61_000);
   v.update(150, 60_500); // same second as the last mark
+  for (const badT of [NaN, Infinity, -Infinity]) v.update(150, badT);
   assert.equal(v.sigma, sigma);
   assert.equal(v.warm, warm);
+  v.update(101, 62_000);
+  assert.ok(Number.isFinite(v.sigma));
+});
+
+test("a storm alarm at distance >= 1 still fires, and a long's signed alarm stays positive", () => {
+  // One glitched but positive tick after an hour of calm sends sigma far past 1 / (20 * sqrt(9.4)).
+  const v = new EwmaVol();
+  for (let s = 0; s < 3600; s++) v.update(100, s * 1000);
+  v.update(0.0001, 3_600_000);
+  v.update(100, 3_601_000);
+  for (const standardRoute of [false, true]) {
+    const long = decide({ side: "long", mark: 95, liqPx: 94.5, sigma: v.sigma, coin: "SOL", standardRoute });
+    assert.ok(long.alarm >= 1);
+    assert.equal(long.rescue, true);
+    assert.ok(Number.isFinite(long.alarmPrice) && long.alarmPrice > 95);
+    const short = decide({ side: "short", mark: 95, liqPx: 95.5, sigma: v.sigma, coin: "SOL", standardRoute });
+    assert.equal(short.rescue, true);
+    assert.ok(short.alarmPrice > 0 && short.alarmPrice < 95);
+  }
 });
 
 test("bad prices, sigma and distances throw RangeError", () => {
@@ -125,9 +145,10 @@ test("bad prices, sigma and distances throw RangeError", () => {
   }
   for (const bad of [1, 1.5, -0.1, NaN]) {
     assert.throws(() => alarmPriceFromLiq("long", 60, bad), RangeError);
-    assert.throws(() => alarmPriceFromLiq("short", 60, bad), RangeError);
     assert.throws(() => alarmDistance(0, bad), RangeError);
   }
+  for (const bad of [-0.1, NaN, Infinity]) assert.throws(() => alarmPriceFromLiq("short", 60, bad), RangeError);
+  assert.equal(alarmPriceFromLiq("short", 60, 1), 30); // a short's alarm price stays positive at any distance
 });
 
 test("floors match the research and unknown markets get a wider default", () => {

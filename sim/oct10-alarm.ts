@@ -13,7 +13,8 @@ const START = Date.UTC(2025, 9, 10, 18, 0); // Oct 10 2025 18:00 UTC, before the
 const END = Date.UTC(2025, 9, 11, 0, 0);
 const ENTRY_STEP_SECS = 300; // a new position every 5 minutes
 const WARMUP_SECS = 3600; // EWMA warm-up on the preceding hour where we have it
-const HOLD_SECS = 6 * 3600;
+const HOLD_SECS = 6 * 3600; // the whole window: positions are held to the end of the data
+const MIN_LEFT_SECS = 60; // skip entries with under a minute of data left
 const NEEDED_SECS = TAU_FAST_SECS + 2; // fast CCTP p90 plus about 2 s to post the Pyth price
 const KLINE_LIMIT = 1000; // max rows per request
 
@@ -61,7 +62,7 @@ const rows: Row[] = [];
 
 for (const lev of [10, 20])
   for (const side of ["long", "short"] as Side[]) {
-    for (let e = 0; e < cl.length - 60; e += ENTRY_STEP_SECS) {
+    for (let e = 0; e < cl.length - MIN_LEFT_SECS; e += ENTRY_STEP_SECS) {
       const entry = cl[e];
       const liqPx = side === "long" ? entry * (1 - 1 / lev + mm) : entry * (1 + 1 / lev - mm);
       const vol = new EwmaVol();

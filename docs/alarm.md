@@ -17,28 +17,31 @@ a = max(floor, Z * sigma * sqrt(tau + 1 s))
 - The owner signs `alarmPriceFromLiq(side, liqPx, a)` on-chain: `liqPx / (1 - a)` for a long, `liqPx / (1 + a)` for a
   short. `rescue` only checks that a fresh Pyth price crossed it.
 
-Prices must be finite and positive, sigma finite and >= 0, and a distance in `[0, 1)`. Anything else throws
-`RangeError`, so a bad input can never turn into an alarm price the owner signs (a long alarm with `a >= 1` would be
-negative). `EwmaVol.update` skips bad marks instead of throwing, because it is fed straight from the venue.
+Prices must be finite and positive, sigma finite and >= 0, and a distance finite and >= 0 (below 1 for a long).
+Anything else throws `RangeError`, so a bad input can never turn into an alarm price the owner signs (a long alarm with
+`a >= 1` would be negative). In a violent enough storm `a` itself reaches 1; `decide` still returns `rescue: true` and
+caps a long's signed alarm distance at 0.99 (an alarm price of 100x the liquidation price). `EwmaVol.update` skips bad
+marks and timestamps instead of throwing, because it is fed straight from the venue.
 
 ## Constants
 
 | Constant                | Value                        | Why                                                                                                                                                                              |
 | ----------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `FLOORS`                | BTC 1%, ETH 1.5%, SOL 1.4%   | Worst move during delivery on stressed data (q99.9 plus 25% of the move while the transfer is in flight). Fixed, never lowered when calm                                         |
-| `FLOORS_STANDARD_ROUTE` | BTC 1.6%, ETH 2.8%, SOL 2.5% | The same calibration at a 30 s lead time, for a transfer that may fall back to standard CCTP                                                                                     |
+| `FLOORS_STANDARD_ROUTE` | BTC 1.6%, ETH 2.8%, SOL 2.5% | The same calibration at a 32 s lead time (used with tau = 30 s), for a transfer that may fall back to standard CCTP                                                              |
 | `DEFAULT_FLOOR`         | 2%                           | Markets we have not calibrated get a wider floor                                                                                                                                 |
 | `Z`                     | 20                           | Chosen in the ruin simulation (`02-ruin-parisian.md`): z = 10 was too tight, up to 6.6 points more liquidated in the crash. Returns are heavy-tailed (one 8 s ETH move of 11.7%) |
 | `TAU_FAST_SECS`         | 8.4 s                        | Measured p90 of a fast CCTP transfer from burn to credit (median 7.4 s, max 17.4 s)                                                                                              |
 | standard-route tau      | 30 s                         | Standard CCTP waits for finality, about 28 s measured                                                                                                                            |
-| `HALF_LIFE_SECS`        | 300 s                        | From the research: short enough to rise within minutes of a crash starting, long enough not to chase single prints                                                               |
+| `HALF_LIFE_SECS`        | 300 s                        | Chosen in the OR research (`04-synthesis.md` section 4); not separately tuned                                                                                                    |
 | warm-up                 | 60 samples                   | `EwmaVol.warm` is false until a minute of returns has been seen                                                                                                                  |
 | needed lead             | 10.4 s                       | Fast CCTP p90 8.4 s plus about 2 s to post the Pyth price for `rescue`                                                                                                           |
 | maintenance rate (sim)  | BTC 1.25%, ETH 2%, SOL 2.5%  | `1 / (2 * max leverage)`, from the [margining docs](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/margining)                                                           |
 
 Sources: the OR research synthesis (`ideas/or-research/04-synthesis.md`, section 4, outside this repo) for the rule,
-floors and Z; [Circle CCTP finality and fees](https://developers.circle.com/cctp/cctp-finality-and-fees) for the fast
-and standard routes.
+floors and Z; the CCTP latency measurements (`ideas/margin-reserve-validation.md` and `analysis/cctp-latency`, outside
+this repo) for 8.4 s and 28 s; [Circle CCTP finality and fees](https://developers.circle.com/cctp/cctp-finality-and-fees)
+for what the fast and standard routes are.
 
 ## Oct 10, 2025 replay
 
