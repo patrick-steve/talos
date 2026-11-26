@@ -93,6 +93,29 @@ A judge, once the sandbox program, a funded reserve and the keeper are deployed 
    `margin_added` arrive with their `secondsSinceAlarm`.
 3. Check the devnet transaction and the testnet perps balance. Press reset; the cooldown applies to the next crash.
 
+## Recipient must exist on Hyperliquid mainnet
+
+Circle's [CCTP on HyperCore](https://developers.circle.com/cctp/concepts/cctp-on-hypercore) page, "Testnet recipient
+address limitations":
+
+> The recipient address must already exist on HyperCore mainnet.
+>
+> Addresses that already exist on mainnet can only receive up to $1000 testnet USDC.
+>
+> Transfers to addresses without mainnet state fail silently.
+
+We hit this on the first live sandbox rescue (Nov 27): Solana devnet tx
+`WmZbHAQhojSbyU3ueE1qfvkx6teSvujqHoU4Kc1dPEiYjV3CNBk8xkMMK2wDEkZWB9FN3taUQnKFZCDja73k9qm` burned 10 devnet USDC, and
+Iris reported the message complete with forward tx
+`0x65b9002f533b45140a48459e6760753c58a64486bc5700b6b5b5a28fd10715a0`, but nothing was credited on testnet. The
+recipient's `userRole` was `missing` on mainnet. So the sandbox recipient must be an address with mainnet history,
+and it receives at most $1000 of testnet USDC.
+
+`checkRecipient` in the SDK asks the mainnet info endpoint for `userRole`. `reserve init` with a non-mainnet mint
+refuses a `missing` address unless `--force-recipient` is given. A keeper with `testnetHl` drops such a position at
+startup with an `error` event, and a testnet credit timeout names this as the likely cause. On mainnet a new account
+is fine: Circle credits it in full and charges a 1 USDC activation fee on its first outbound action.
+
 ## Why it can't exist on mainnet
 
 - `sandbox` implies `devnet` (`programs/talos/Cargo.toml`), so a sandbox build is compiled against the devnet USDC

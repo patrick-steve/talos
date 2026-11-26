@@ -67,3 +67,6 @@ each: [docs/sdk.md](sdk.md).
   for fees) on it.
 - **Read the dry run before `--send`.** The owner is the only signer in every instruction this CLI builds; if the
   plan shows anything else, don't send.
+- **`init` checks the recipient.** With a non-mainnet mint it refuses an `--hl` address with no Hyperliquid mainnet
+  state, whose testnet credit would fail silently ([sandbox.md](sandbox.md#recipient-must-exist-on-hyperliquid-mainnet));
+  `--force-recipient` overrides. On mainnet it only notes a new account's 1 USDC activation fee.
