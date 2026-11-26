@@ -24,7 +24,8 @@ never take.
 4. **Receive.** `MessageTransmitterV2.receive_message` on Solana mints the USDC into the ATA. It can only mint to
    the account the burn names.
 
-Circle's own relayer submits step 4: it did so for every mainnet receive we checked. Our relay is the fallback.
+Normally a relayer submits step 4 (Circle runs one): every mainnet receive we checked was submitted by a relayer, not the
+trader. Our relay is the fallback.
 `npm run sweep -- --relay <tx> --send` waits 45 s for Circle's relayer, then submits the receive only if the
 used-nonce PDA is still missing. The used-nonce PDA makes the relay idempotent, and a replay fails on chain.
 
