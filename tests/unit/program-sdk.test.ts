@@ -105,8 +105,10 @@ test("decodeReserve round-trips a Reserve account and rejects other discriminato
     u64(4n),
     Buffer.from([5, 0, 0, 0]),
     u64(6n),
+    u64(7n),
+    u64(8n),
   ]);
-  assert.equal(body.length, 240);
+  assert.equal(body.length, 256);
   const r = decodeReserve(Buffer.concat([disc("account:Reserve"), body]));
   assert.deepEqual(r, {
     owner,
@@ -121,6 +123,8 @@ test("decodeReserve round-trips a Reserve account and rejects other discriminato
     lastAlarmUpdateTs: 4n,
     rescueCount: 5,
     totalRescued: 6n,
+    alarmAnchorE8: 7n,
+    alarmWindowStart: 8n,
   });
   assert.throws(() => decodeReserve(Buffer.concat([disc("account:Other"), body])), /not a Reserve account/);
 });

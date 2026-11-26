@@ -81,6 +81,8 @@ export interface ReserveAccount {
   lastAlarmUpdateTs: bigint;
   rescueCount: number;
   totalRescued: bigint;
+  alarmAnchorE8: bigint;
+  alarmWindowStart: bigint;
 }
 
 // Minimal Borsh writer and reader for the fixed-size types this program uses.
@@ -285,6 +287,8 @@ export function decodeReserve(data: Buffer): ReserveAccount {
     lastAlarmUpdateTs: r.i64(),
     rescueCount: r.u32(),
     totalRescued: r.u64(),
+    alarmAnchorE8: r.u64(),
+    alarmWindowStart: r.i64(),
   };
 }
 

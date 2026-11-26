@@ -32,7 +32,7 @@ pub struct ReserveParams {
     pub cooldown_secs: u32,
     /// Most Circle `maxFee` the keeper may set per rescue (USDC base units).
     pub max_fee_cap: u64,
-    /// How far the keeper may move the alarm in one update, in bps.
+    /// How far the keeper may move the alarm from its anchor per `ALARM_WINDOW_SECS`, in bps.
     pub keeper_alarm_move_bps: u16,
     /// Read by the keeper: may it shrink the position if the reserve runs out.
     pub shrink_opt_in: bool,
@@ -74,7 +74,7 @@ impl ReserveParams {
     }
 }
 
-/// PDA `["reserve", owner, hl_recipient]`. 8 discriminator + 240 = 248 bytes.
+/// PDA `["reserve", owner, hl_recipient]`. 8 discriminator + 256 = 264 bytes.
 #[account]
 #[derive(InitSpace)]
 pub struct Reserve {
@@ -91,6 +91,17 @@ pub struct Reserve {
     pub last_alarm_update_ts: i64,
     pub rescue_count: u32,
     pub total_rescued: u64,
+    /// The alarm when the keeper's current drift window started (or the owner last set it).
+    pub alarm_anchor_e8: u64,
+    pub alarm_window_start: i64,
+}
+
+impl Reserve {
+    /// Start a new keeper drift window from the current alarm.
+    pub fn reanchor(&mut self, now: i64) {
+        self.alarm_anchor_e8 = self.params.alarm_price_e8;
+        self.alarm_window_start = now;
+    }
 }
 
 #[event]
@@ -133,7 +144,7 @@ mod tests {
     #[test]
     fn layout_sizes() {
         assert_eq!(ReserveParams::INIT_SPACE, 110);
-        assert_eq!(8 + Reserve::INIT_SPACE, 248);
+        assert_eq!(8 + Reserve::INIT_SPACE, 264);
         assert_eq!(8 + MockPrice::INIT_SPACE, 56);
     }
 }

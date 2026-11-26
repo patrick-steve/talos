@@ -61,6 +61,8 @@ function reserveAccount(params: Partial<ReserveParams> = {}, over: Partial<Reser
     lastAlarmUpdateTs: 0n,
     rescueCount: 0,
     totalRescued: 0n,
+    alarmAnchorE8: 0n,
+    alarmWindowStart: 0n,
     ...over,
   };
 }

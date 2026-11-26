@@ -26,6 +26,9 @@ pub const MAX_FEE_BPS_OF_AMOUNT: u64 = 500;
 pub const MAX_KEEPER_ALARM_MOVE_BPS: u16 = 2_000;
 /// ...and steps are at least 30 s apart, so a keeper can't chain them in one burst.
 pub const KEEPER_ALARM_UPDATE_INTERVAL_SECS: i64 = 30;
+/// Chained steps stay within `keeper_alarm_move_bps` of the alarm at the start of this fixed window, so a stolen
+/// keeper key can't walk the alarm far in minutes; the window restarts at the first keeper step after it expires.
+pub const ALARM_WINDOW_SECS: i64 = 3_600;
 /// Length of the fixed `max_per_hour` window; it restarts at the first rescue after it expires.
 pub const RESCUE_WINDOW_SECS: i64 = 3_600;
 
