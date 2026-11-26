@@ -1,4 +1,5 @@
-//! The `Reserve` account, its owner-chosen `ReserveParams` and the `AlarmUpdated` and `RescueSent` events.
+//! The `Reserve` account, its owner-chosen `ReserveParams`, the `AlarmUpdated` and `RescueSent` events and the
+//! judge sandbox's `MockPrice`.
 //! Field order is the on-chain layout: never reorder (docs/program.md has the byte table).
 use anchor_lang::prelude::*;
 
@@ -113,6 +114,18 @@ pub struct RescueSent {
     pub rescue_count: u32,
 }
 
+/// Judge sandbox only (devnet build with the `sandbox` feature): a price the reserve's owner or keeper can set,
+/// read by `rescue` in place of Pyth. Mainnet builds never accept it. PDA `["mock_price", reserve]`, 56 bytes.
+#[account]
+#[derive(InitSpace)]
+pub struct MockPrice {
+    pub reserve: Pubkey,
+    pub price_e8: u64,
+    pub publish_time: i64,
+}
+
+pub const MOCK_PRICE_SEED: &[u8] = b"mock_price";
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,5 +134,6 @@ mod tests {
     fn layout_sizes() {
         assert_eq!(ReserveParams::INIT_SPACE, 110);
         assert_eq!(8 + Reserve::INIT_SPACE, 248);
+        assert_eq!(8 + MockPrice::INIT_SPACE, 56);
     }
 }

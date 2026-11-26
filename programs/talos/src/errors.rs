@@ -43,4 +43,6 @@ pub enum ReserveError {
     WrongProgram,
     #[msg("Arithmetic overflow")]
     Overflow,
+    #[msg("Sandbox instruction: only available in the devnet sandbox build")]
+    SandboxOnly,
 }
