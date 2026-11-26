@@ -45,4 +45,6 @@ pub enum ReserveError {
     Overflow,
     #[msg("Sandbox instruction: only available in the devnet sandbox build")]
     SandboxOnly,
+    #[msg("maxFee exceeds MAX_FEE_BPS_OF_AMOUNT of the amount")]
+    FeeOverAmountShare,
 }

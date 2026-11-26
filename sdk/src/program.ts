@@ -35,6 +35,7 @@ export const ERR = {
   WrongProgram: 6018,
   Overflow: 6019,
   SandboxOnly: 6020,
+  FeeOverAmountShare: 6021,
 } as const;
 
 /** Anchor discriminators: sha256("global:<ix>"), sha256("account:<Account>") and sha256("event:RescueSent"), [..8]. */
