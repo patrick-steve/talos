@@ -69,8 +69,8 @@
 
   --dur-fast: 150ms;
   --dur-slow: 600ms;
-  --dur-pulse: 1800ms;
-  --pulse-count: 3; /* then a still ring: WCAG 2.2.2 allows motion under 5 s without a pause control */
+  --dur-pulse: 1600ms;
+  --pulse-count: 3; /* 4.8 s, then a still ring: WCAG 2.2.2 allows motion of 5 s or less without a pause control */
   --dur-scene: 900ms; /* a scroll scene settling into its end frame */
   --dur-draw: 1400ms; /* the price line drawing on */
   --dur-rewind: 700ms;

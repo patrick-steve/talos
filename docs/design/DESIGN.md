@@ -217,7 +217,10 @@ pure geometry (`scale`, `extent`, `linePath`, `stepPath`, `priceAt`, `between`, 
 // points: { t: unix seconds, price }[]
 // marks:  { liq: Point[] (a step line, so $181 -> $141 slides), alarm?: t, backup?: { from, to }, cuts?: t[],
 //           end?: { t, kind: "liquidated" | "open", note? } }
-// lanes:  up to 3 of { id: "none" | "parked" | "talos", label, points, end? }
+// lanes:  up to 3 of { id: "none" | "parked" | "talos", label, points, end? }; points is the lane's own
+//         liquidation line, and its end marker sits on that line at end.t (the chart's own end sits on the price)
+// progress: 0..1, how far the chart is drawn; only marks with t <= the drawn time show, and the aria label and the
+//         live region describe that revealed state, never an outcome still ahead
 ```
 
 | Layer            | Drawn as                                                 | Tokens                                                        |
@@ -226,7 +229,7 @@ pure geometry (`scale`, `extent`, `linePath`, `stepPath`, `priceAt`, `between`, 
 | Liquidation line | sand step line, dashed                                   | `--stroke-liq`, `--stroke-w-thin`, `--dash-liq`               |
 | Price line       | sand, 2px                                                | `--stroke-price`, `--stroke-w`                                |
 | Backup path      | blue segment over the price line, 4px                    | `--stroke-act`                                                |
-| Cuts             | blue scissors above the line                             | `--stroke-act`                                                |
+| Cuts             | blue scissors (`MARK.cut`) lifted above the line         | `--stroke-act`                                                |
 | Alarm            | blue dot, r 6 (`MARK.dot`)                               | `--stroke-act`                                                |
 | End: still open  | green disc r 11 (`MARK.end`) with a check, and the words | `--open`                                                      |
 | End: liquidated  | red disc with a cross, and the words with the time       | `--liq`                                                       |
@@ -237,7 +240,8 @@ Strokes use `vector-effect: non-scaling-stroke`, so widths stay in pixels as the
 prices, clock, lane legend) is HTML, so it stays legible at 390px. `progress` (0..1) reveals the chart through one
 `<clipPath>` rect rather than `stroke-dashoffset`, so dashed lines keep their dash; a marker appears once its time is
 revealed. The svg is `role="img"` with `chartLabel` ("Price $196.55 to $194.20, 21:00 to 21:20 UTC; liquidation line
-$181 to $141; alarm 21:12:29; still open, full size"); a `.sr-status` line announces each outcome as it is revealed.
+$181 to $141; alarm 21:12:29; still open, full size" at the end frame), built by `reveal` from what is drawn so far;
+a `.sr-status` line announces the latest revealed outcome (by time, not by array order).
 
 **Where the shield appears in the story.** Not in scenes 1-6: those belong to the chart. The shield is the masthead
 logo and the favicon; its glyphs are the chart's end-of-scene markers (check, cross, scissors); in Scene 7 it is the
@@ -263,10 +267,10 @@ speaks its state word on change (WCAG 4.1.3).
 
 | Token           | Value                            | Use                                        |
 | --------------- | -------------------------------- | ------------------------------------------ |
-| `--dur-fast`    | 150ms                            | hover, marker fade-in                      |
+| `--dur-fast`    | 150ms                            | hover                                      |
 | `--dur-slow`    | 600ms                            | gauge arc changes                          |
-| `--dur-pulse`   | 1800ms                           | one acting pulse                           |
-| `--pulse-count` | 3                                | then a still ring: 5.4 s, under WCAG 2.2.2 |
+| `--dur-pulse`   | 1600ms                           | one acting pulse                           |
+| `--pulse-count` | 3                                | 4.8 s, then rests as the still ring        |
 | `--dur-scene`   | 900ms                            | a scroll scene settling into its end frame |
 | `--dur-draw`    | 1400ms                           | a line drawing on                          |
 | `--dur-rewind`  | 700ms                            | the rewind                                 |
@@ -279,8 +283,10 @@ Transform, opacity and clip only; no bounce, no layout properties.
 **Reduced-motion end-frame contract.** Under `prefers-reduced-motion: reduce` every animated element renders its last
 frame and nothing eases: the chart is fully drawn with every marker placed (`PriceChart` forces `progress` to 1), the
 pulse is a still blue ring, gauge arcs and the CTA stop transitioning, and a story scene shows its end frame with no
-drawing and no rewind. CSS guards in the contrast test keep the pulse finite (`var(--pulse-count)`, never
-`infinite`), focus sand with an offset of at least 2px, and the reduced-motion block naming `.pulse` and `.chart`.
+drawing and no rewind. Each pulse beat swells out of the still ring and fades back into it, so the last beat ends on
+the ring with no pop. CSS guards in the contrast test keep the pulse finite (`--dur-pulse` x `--pulse-count` at most
+5 s, WCAG 2.2.2, never `infinite`), focus sand with an offset of at least 2px, the reduced-motion block naming
+`.pulse`, and `PriceChart` forcing progress 1 under reduced motion.
 
 ## 8. Do's and Don'ts
 

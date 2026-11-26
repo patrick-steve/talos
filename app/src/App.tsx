@@ -224,9 +224,10 @@ export function App() {
             </div>
             <div>
               <h3>
-                Three lanes, one price · <span className="caveat">simulation</span>
+                Three lanes, one price · <span className="caveat">simulation, drawn to 75%</span>
               </h3>
-              <PriceChart width={640} height={280} points={ACT1} marks={LANE_MARKS} lanes={LANES} />
+              {/* Mid-scroll on purpose: with reduced motion the same chart shows its end frame. */}
+              <PriceChart width={640} height={280} points={ACT1} marks={LANE_MARKS} lanes={LANES} progress={0.75} />
             </div>
           </div>
         </section>

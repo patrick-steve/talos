@@ -83,6 +83,14 @@ test("the favicon is an SVG that index.html links, with a meta description", () 
   assert.match(svg, /^<svg[^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
   assert.match(svg, /viewBox="0 0 200 200"/);
   assert.ok(svg.includes(`d="${SHIELD.small.mark}"`), "drawn from the small logo's mark");
+  // Its numbers are written out by hand, so check them against SHIELD.small: a geometry change must update the file.
+  const rim = arc(1, SHIELD.rim, SHIELD.small.open);
+  const r2 = (v: number) => Number(v.toFixed(2));
+  assert.ok(svg.includes(`r="${SHIELD.rim}"`), "rim radius");
+  assert.ok(svg.includes(`stroke-width="${SHIELD.small.rimWidth}"`), "small rim width");
+  assert.ok(svg.includes(`stroke-dasharray="${r2(rim.dash)} ${r2(rim.gap)}"`), "rim opening");
+  assert.ok(svg.includes(`stroke-dashoffset="${r2(rim.offset)}"`), "opening centred at 12 o'clock");
+  assert.ok(svg.includes(`r="${SHIELD.boss}"`), "boss");
   const html = read("index.html");
   assert.match(html, /rel="icon"[^>]*href="\/favicon\.svg"/);
   assert.match(html, /<meta\s+name="description"\s+content="[^"]+"/);

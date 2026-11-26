@@ -6,12 +6,14 @@ export type Point = { t: number; price: number };
 export type End = { t: number; kind: "liquidated" | "open"; note?: string };
 /** `liq` is a step line, so the liquidation price can slide (e.g. $181 -> $141 when the backup lands). */
 export type Marks = { liq: Point[]; alarm?: number; backup?: { from: number; to: number }; cuts?: number[]; end?: End };
+/** A lane's `points` are its own liquidation line; its end marker sits on that line at `end.t`. */
 export type Lane = { id: "none" | "parked" | "talos"; label: string; points: Point[]; end?: End };
 
 /** The story compares at most three lanes: no backup, parked margin, Talos. */
 export const MAX_LANES = 3;
-/** Marker radii in viewBox units: the alarm dot and the end markers that carry a glyph. */
-export const MARK = { dot: 6, end: 11 } as const;
+/** Marker sizes in viewBox units. `dot` and `end` are radii (the alarm dot, the end disc); `endGlyph` is the glyph
+ * drawn inside the end disc; `cut` is the scissors' size, lifted `cutLift` above the line so they never cover it. */
+export const MARK = { dot: 6, end: 11, endGlyph: 18, cut: 20, cutLift: 36 } as const;
 
 type Range = [number, number];
 
@@ -79,6 +81,26 @@ export function outcome(end: End): string {
   return end.kind === "open" ? `still open${end.note ? `, ${end.note}` : ""}` : `liquidated ${clock(end.t)}`;
 }
 
+/** What the chart shows at time `now`: the price so far, only the marks and lane ends already reached, and the latest
+ * of those ends (for the live region), so nothing tells an outcome before it is drawn. */
+export function reveal<L extends Lane>(now: number, points: Point[], marks: Marks, lanes: L[] = []) {
+  const seen = (t: number) => t <= now;
+  const ended = (e?: End) => (e && seen(e.t) ? e : undefined);
+  const ends = [...lanes.map((l) => l.end), marks.end].map(ended).filter((e) => e !== undefined);
+  return {
+    latest: ends.reduce<End | undefined>((a, e) => (!a || e.t >= a.t ? e : a), undefined),
+    points: [...points.filter((p) => p.t < now), { t: now, price: priceAt(points, now) }],
+    marks: {
+      ...marks,
+      liq: marks.liq.filter((p) => seen(p.t)),
+      alarm: marks.alarm !== undefined && seen(marks.alarm) ? marks.alarm : undefined,
+      cuts: marks.cuts?.filter(seen),
+      end: ended(marks.end),
+    },
+    lanes: lanes.map((l) => ({ ...l, end: ended(l.end) })),
+  };
+}
+
 /** The chart's aria label: the price move, the liquidation line, the alarm and how it ended. */
 export function chartLabel(points: Point[], marks: Marks, lanes: Lane[] = []): string {
   const [first, last] = [points[0], points[points.length - 1]];
@@ -88,7 +110,8 @@ export function chartLabel(points: Point[], marks: Marks, lanes: Lane[] = []): s
   const liq = marks.liq.map((p) => usd(p.price));
   if (liq.length) parts.push(`liquidation line ${liq.length > 1 ? `${liq[0]} to ${liq[liq.length - 1]}` : liq[0]}`);
   if (marks.alarm !== undefined) parts.push(`alarm ${clock(marks.alarm)}`);
-  if (marks.cuts?.length) parts.push(`${marks.cuts.length} cuts of 25%`);
+  const n = marks.cuts?.length ?? 0;
+  if (n) parts.push(`${n} cut${n > 1 ? "s" : ""} of 25%`);
   for (const l of lanes) if (l.end) parts.push(`${l.label}: ${outcome(l.end)}`);
   if (marks.end) parts.push(outcome(marks.end));
   return parts.join("; ");

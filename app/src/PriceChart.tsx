@@ -12,14 +12,14 @@ import {
   MARK,
   outcome,
   priceAt,
+  reveal,
   scale,
   stepPath,
-  type End,
   type Lane,
   type Marks,
   type Point,
 } from "./chart";
-import { GLYPH } from "./gauge";
+import { GLYPH, GLYPH_BOX } from "./gauge";
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
 const subscribe = (cb: () => void) => {
@@ -49,10 +49,13 @@ export function PriceChart({ width, height, points, marks, lanes = [], progress 
   const y = scale(d.price, [height - PAD, PAD]);
   const [t0, t1] = [points[0].t, points[points.length - 1].t];
   const now = t0 + shown * (t1 - t0);
-  const seen = (t: number) => t <= now;
-  const at = (t: number) => ({ cx: x(t), cy: y(priceAt(points, t)) });
-  const ends = [...kept.map((l) => l.end), marks.end].filter((e): e is End => !!e && seen(e.t));
-  const last = ends[ends.length - 1];
+  const view = reveal(now, points, marks, kept);
+  const on = (line: Point[], t: number) => ({ cx: x(t), cy: y(priceAt(line, t)) });
+  // Lane ends sit on their lane's line, the chart's own end on the price.
+  const ends = [
+    ...view.lanes.flatMap((l) => (l.end ? [{ end: l.end, line: l.points }] : [])),
+    ...(view.marks.end ? [{ end: view.marks.end, line: points }] : []),
+  ];
 
   return (
     <figure className="chart">
@@ -62,7 +65,7 @@ export function PriceChart({ width, height, points, marks, lanes = [], progress 
         </span>
         <time className="clock">{clock(now)} UTC</time>
       </div>
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={chartLabel(points, marks, kept)}>
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={chartLabel(view.points, view.marks, view.lanes)}>
         <clipPath id={clip}>
           <rect x="0" y="0" width={x(now) + MARK.end} height={height} />
         </clipPath>
@@ -80,24 +83,21 @@ export function PriceChart({ width, height, points, marks, lanes = [], progress 
             <path className="backup" d={linePath(between(points, marks.backup.from, marks.backup.to), x, y)} />
           )}
         </g>
-        {marks.cuts?.filter(seen).map((t) => {
-          const { cx, cy } = at(t);
-          return (
-            <path key={t} className="cut" d={GLYPH.cut} transform={`translate(${cx - 10} ${cy - 36}) scale(1.25)`} />
-          );
+        {view.marks.cuts?.map((t) => {
+          const { cx, cy } = on(points, t);
+          const at = `translate(${cx - MARK.cut / 2} ${cy - MARK.cutLift}) scale(${MARK.cut / GLYPH_BOX})`;
+          return <path key={t} className="cut" d={GLYPH.cut} transform={at} />;
         })}
-        {marks.alarm !== undefined && seen(marks.alarm) && (
-          <circle className="alarm" r={MARK.dot} {...at(marks.alarm)} />
-        )}
-        {ends.map((e) => {
-          const { cx, cy } = at(e.t);
-          const s = MARK.end / 10;
+        {view.marks.alarm !== undefined && <circle className="alarm" r={MARK.dot} {...on(points, view.marks.alarm)} />}
+        {ends.map(({ end, line }) => {
+          const { cx, cy } = on(line, end.t);
+          const g = MARK.endGlyph;
           return (
-            <g key={`${e.kind}${e.t}`} className={`end end-${e.kind}`}>
+            <g key={`${end.kind}${end.t}`} className={`end end-${end.kind}`}>
               <circle r={MARK.end} cx={cx} cy={cy} />
               <path
-                d={GLYPH[e.kind === "open" ? "saved" : "liquidated"]}
-                transform={`translate(${cx - 8 * s} ${cy - 8 * s}) scale(${s})`}
+                d={GLYPH[end.kind === "open" ? "saved" : "liquidated"]}
+                transform={`translate(${cx - g / 2} ${cy - g / 2}) scale(${g / GLYPH_BOX})`}
               />
             </g>
           );
@@ -105,19 +105,19 @@ export function PriceChart({ width, height, points, marks, lanes = [], progress 
       </svg>
       {kept.length > 0 && (
         <ul className="chart-legend" aria-hidden="true">
-          {kept.map((l) => (
+          {view.lanes.map((l) => (
             <li key={l.id}>
               <svg viewBox="0 0 32 8" className="dash-sample">
                 <line x1="0" x2="32" y1="4" y2="4" style={{ strokeDasharray: l.dash }} />
               </svg>
               {l.label}
-              {l.end && seen(l.end.t) && <span className={`lane-end end-${l.end.kind}`}>{outcome(l.end)}</span>}
+              {l.end && <span className={`lane-end end-${l.end.kind}`}>{outcome(l.end)}</span>}
             </li>
           ))}
         </ul>
       )}
       <p className="sr-status" aria-live="polite">
-        {last ? outcome(last) : ""}
+        {view.latest ? outcome(view.latest) : ""}
       </p>
     </figure>
   );

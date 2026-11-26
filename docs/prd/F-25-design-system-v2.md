@@ -76,6 +76,17 @@ cuts?: number[]; end?: { t: number; kind: "liquidated" | "open"; note?: string }
   impeccable 3.0.7 `SKILL.md` + `reference/` (color-and-contrast, motion-design, typography, brand),
   [WCAG 2.2](https://www.w3.org/TR/WCAG22/) 1.4.3, 1.4.11, 2.2.2, 4.1.3.
 
+## Changed in build
+
+- No `--marker-r` token: marker sizes are viewBox units, so they live in `MARK` in `app/src/chart.ts` (`dot` 6, `end`
+  11, `endGlyph`, `cut`, `cutLift`), next to the geometry that uses them.
+- The small logo needed more than a wider opening to hold at 16-24px: `SHIELD.small = { open: 40 / 360, rimWidth: 22,
+mark: "M82 2h36l-18 46z" }`, a thicker rim and a larger mark than step 4 says.
+- The pulse is 3 beats of 1600ms (4.8 s), not 1800ms, so it stays inside WCAG 2.2.2's 5 s; each beat ends on the still
+  ring.
+- A lane's `points` are its own liquidation line and its end marker sits on that line; the aria label and live region
+  describe only what `progress` has revealed (`reveal` in `chart.ts`).
+
 ## Done when
 
 - [ ] Every new pair meets its threshold: field-border ≥3:1 on surface and raised, placeholder and error ≥4.5:1 on the

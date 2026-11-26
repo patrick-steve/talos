@@ -13,7 +13,9 @@ export const STATE_WORD: Record<GaugeState, string> = {
   liquidated: "Liquidated",
 };
 
-/** One 16x16 stroked glyph per state, so no state is told by colour alone. */
+/** The glyphs' box: each is drawn in 16x16. */
+export const GLYPH_BOX = 16;
+/** One stroked glyph per state, so no state is told by colour alone. */
 export const GLYPH: Record<GaugeState, string> = {
   watching: "M8 3a5 5 0 1 0 0 10A5 5 0 0 0 8 3z", // open circle
   acting: "M8 13V3M3.5 7.5 8 3l4.5 4.5", // backup going in

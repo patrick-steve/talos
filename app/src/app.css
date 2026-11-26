@@ -41,7 +41,8 @@ code {
   font-variant-numeric: tabular-nums;
 }
 
-:focus-visible {
+:focus-visible,
+.field input.is-focus {
   outline: var(--focus-w) solid var(--focus);
   outline-offset: 3px;
 }
@@ -316,11 +317,6 @@ main > section > .body {
   margin-bottom: var(--space-4);
 }
 
-.field input.is-focus {
-  outline: var(--focus-w) solid var(--focus);
-  outline-offset: 3px;
-}
-
 .logos {
   display: flex;
   align-items: flex-end;
@@ -386,7 +382,8 @@ main > section > .body {
   color: var(--text);
 }
 
-/* A few pulses, then the ring rests still (its base style), so nothing moves for more than 5 s (WCAG 2.2.2). */
+/* Each beat swells out from the still ring and fades back into it, so after the last one the ring simply rests: three
+   beats of --dur-pulse, under 5 s (WCAG 2.2.2). */
 .gauge .pulse {
   stroke: var(--act);
   transform-box: view-box;
@@ -395,13 +392,13 @@ main > section > .body {
 }
 
 @keyframes pulse {
-  from {
-    opacity: 0.9;
-    transform: scale(0.88);
-  }
-  to {
+  60% {
     opacity: 0;
-    transform: scale(1.06);
+    transform: scale(1.08);
+  }
+  61% {
+    opacity: 0;
+    transform: scale(0.94);
   }
 }
 
@@ -533,12 +530,6 @@ main > section > .body {
   --mark: var(--liq);
 }
 
-.chart .end,
-.chart .alarm,
-.chart .cut {
-  transition: opacity var(--dur-fast) var(--ease-out);
-}
-
 .chart-legend {
   list-style: none;
   margin: 0;
@@ -618,9 +609,6 @@ main > section > .body {
   }
 
   .gauge .distance,
-  .chart .end,
-  .chart .alarm,
-  .chart .cut,
   .cta {
     transition: none;
   }

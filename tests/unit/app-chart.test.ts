@@ -10,6 +10,7 @@ import {
   extent,
   linePath,
   priceAt,
+  reveal,
   scale,
   stepPath,
   type Lane,
@@ -129,4 +130,27 @@ test("chartLabel names the price move, the liq slide, the alarm and the outcome"
   );
   const lanes: Lane[] = [{ ...lane("none"), label: "No backup", end: { t: T0 + 861, kind: "liquidated" } }];
   assert.match(chartLabel(points, { liq: [] }, lanes), /No backup: liquidated 21:14:21$/);
+});
+
+test("reveal keeps only what is drawn by `now`, and the latest end is the one with the largest t", () => {
+  const points = [
+    { t: T0, price: 196 },
+    { t: T0 + 1000, price: 176 },
+  ];
+  const marks = { liq: [{ t: T0, price: 181 }], alarm: T0 + 749, end: { t: T0 + 1000, kind: "open" as const } };
+  // Out of time order on purpose: the live region must still speak the later end.
+  const lanes: Lane[] = [
+    { ...lane("parked"), end: { t: T0 + 900, kind: "liquidated" } },
+    { ...lane("none"), end: { t: T0 + 600, kind: "liquidated" } },
+  ];
+  const early = reveal(T0 + 500, points, marks, lanes);
+  assert.deepEqual(early.points.at(-1), { t: T0 + 500, price: 186 });
+  assert.equal(early.marks.alarm, undefined);
+  assert.equal(early.marks.end, undefined);
+  assert.equal(early.latest, undefined);
+  assert.doesNotMatch(chartLabel(early.points, early.marks, early.lanes), /alarm|liquidated|open/);
+  assert.equal(reveal(T0 + 950, points, marks, lanes).latest?.t, T0 + 900);
+  const done = reveal(T0 + 1000, points, marks, lanes);
+  assert.equal(done.latest?.kind, "open");
+  assert.equal(chartLabel(done.points, done.marks, done.lanes), chartLabel(points, marks, lanes));
 });

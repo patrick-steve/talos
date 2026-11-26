@@ -108,10 +108,9 @@ test("the CTA stays WCAG large text, which the 3:1 act-ink row depends on", () =
 });
 
 const app = read("app.css");
-/** The body of the first rule whose selector line is exactly `selector`. */
+/** The body of the first rule whose selector line is `selector`, alone or as one line of a selector list. */
 const rule = (selector: string) => {
-  const i = app.indexOf(`
-${selector} {`);
+  const i = Math.max(app.indexOf(`\n${selector} {`), app.indexOf(`\n${selector},`), app.indexOf(`,\n${selector} {`));
   assert.ok(i >= 0, `app.css has no "${selector}" rule`);
   return app.slice(i, app.indexOf("}", i));
 };
@@ -120,14 +119,22 @@ test("CSS guards: caveats are legible, the pulse ends, focus is sand outside the
   assert.doesNotMatch(rule(".caveat"), /--step--1/);
   const pulse = rule(".gauge .pulse");
   assert.doesNotMatch(pulse, /infinite/);
-  assert.match(pulse, /var\(--pulse-count\)/);
+  assert.match(pulse, /var\(--dur-pulse\)[^;]*var\(--pulse-count\)/);
+  // WCAG 2.2.2 exempts motion that lasts 5 s or less, so beats x duration stays at or under that.
+  const ms = Number(/--dur-pulse: (\d+)ms/.exec(css)?.[1]);
+  const beats = Number(/--pulse-count: (\d+)/.exec(css)?.[1]);
+  assert.ok(ms > 0 && beats > 0 && ms * beats <= 5000, `pulse runs ${ms * beats}ms, needs <= 5000ms`);
+  assert.ok(rule(".field input.is-focus").includes("var(--focus)"), "the specimen's focus state shares the rule");
   const focus = rule(":focus-visible");
   assert.match(focus, /outline: var\(--focus-w\) solid var\(--focus\)/);
   assert.doesNotMatch(focus, /--act/);
   // Sand on blue is under 3:1, so the ring must sit on the ground around a blue button, never on it.
   assert.ok(Number(/outline-offset: (\d+)px/.exec(focus)?.[1]) >= 2, "outline-offset >= 2px");
   const reduced = app.slice(app.indexOf("@media (prefers-reduced-motion: reduce)"));
-  for (const name of [".pulse", ".chart"]) assert.ok(reduced.includes(name), `reduced motion covers ${name}`);
+  assert.ok(reduced.includes(".pulse"), "reduced motion stills the pulse");
+  // The chart's end frame is forced in code, not CSS: PriceChart reads the media query and draws progress 1.
+  const chart = read("PriceChart.tsx");
+  assert.match(chart, /prefers-reduced-motion: reduce[\s\S]*\? 1 :/);
 });
 
 test("--error is a hue well apart from --liq, so an input error never reads as liquidated", () => {
