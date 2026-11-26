@@ -100,3 +100,82 @@ devnet run in this PR (no transactions are sent by the build).
 - A judge pressing crash again during the rescue cooldown sees nothing until the cooldown ends (program rule, kept).
 - The sandbox reserve's caps decide whether the second alarm is a refusal or another rescue; the doc names the
   settings. Re-initialising the deployed devnet reserve with `--shrink` needs the user (no transactions here).
+
+## Plan
+
+Code facts this plan relies on: the Watcher calls `onAlarm` on every crossed tick while not busy (`watch.ts`), so with
+the price held the executor sees the alarm again after the cooldown with no new press; `Rescuer.run` sends
+`reserve_empty` and `refused_cap` (and `rescue.ts`'s `fee_share` skip) to `maybeShrink` before any price read, so a
+stale `MockPrice` never blocks a cut; `SHRINK_FRACTION` and `SHRINK_GAP_MS` are already exported from `rescue.ts`.
+
+### Steps
+
+1. **`keeper/src/sandbox.ts`** (~+20 lines). Add mutable `size` and `liqPx` fields set from config in the constructor
+   (`size` default 1, as `read()` uses today). `read()` reports `this.size`, `this.liqPx` and
+   `positionValue = this.size * mark`. New `cut = (fraction: number, mark: number) => { sizeBefore, sizeAfter, liqPx }`
+   (arrow, so `main.ts` can pass `sb.cut`): `k = 1 - fraction`, long `liqPx = mark - (mark - liqPx) / k`, short
+   `liqPx = mark + (liqPx - mark) / k`, `size *= k`, both rounded to 4 decimals for display stability (size to 6).
+   `crash()` reads `this.liqPx` instead of `this.s.liqPx`. `reset()` restores `this.size` and `this.liqPx` from
+   config, then `setPrice(startPrice)`. No venue or chain call in `cut`.
+2. **`keeper/src/rescue.ts`** (~+12 / -3 lines). `RescuerDeps.simCut?: (fraction: number, mark: number) =>
+   { sizeBefore: number; sizeAfter: number; liqPx: number }`; update the `sandbox` comment. `maybeShrink`: keep the
+   gate `dryRun || !r.params.shrinkOptIn || now() - lastShrink < SHRINK_GAP_MS`; then, if `this.d.sandbox`, return
+   unless `simCut` is set, stamp `lastShrink`, call `simCut(SHRINK_FRACTION, ctx.mark)` and emit
+   `{ type: "shrunk", reserve, fraction: SHRINK_FRACTION, readdedUsdc: 0, sandbox: true, ...cut, note: SIM_CUT_NOTE }`
+   and return, before any `agent` or `hl` use. The real branch keeps its `!agent` check unchanged. One new exported
+   const `SIM_CUT_NOTE = "simulated cut: no venue order; liquidation price ignores maintenance margin and fees"`.
+3. **`keeper/src/main.ts`** (~+2 / -1 lines). Pass `simCut: sb?.cut` to the `Rescuer`; fix the comment "no top-up and
+   no shrink" to "no agent: no top-up; the cut is simulated".
+4. **`tests/unit/keeper-sandbox.test.ts`** (~+110 / -10 lines). Extend `sandboxRescue` into a small harness that
+   returns the `Rescuer`, the mutable fake reserve, the `Sandbox`, the clock and an `alarm()` helper (reads `sb.read()`
+   and calls `onAlarm`), with options `{ vault, mockTime, shrinkOptIn, dryRun, withSimCut }`; the fake `sendRescue`
+   sets `reserve.lastRescueTs`, `windowStart` and `windowSpent` like the program, so the second alarm after the
+   cooldown is a genuine `refused_cap` (fixture `maxPerHour` = `maxPerRescue` + fee room). Replace the test
+   "a sandbox reserve that is empty never shrinks". Cases below.
+5. **`docs/sandbox.md`** (~+30 / -3 lines). Fix the "never shrinks" sentence; new `## Both moves` section: setup
+   (`--shrink`, `maxPerHour` that one rescue uses up, cooldown), the judge's button sequence (reset; crash -> Move 1
+   events; hold the price or press crash again after the cooldown -> `refused_cap` then `shrunk` with
+   `sandbox: true`; about three cuts a minute apart from the SOL crash until `alarm_cleared`; reset restores price,
+   size and liqPx), the cut formula and its caveat, and a simulated-vs-real list (simulated: the position, its cut
+   and liqPx; real: the devnet `rescue`, the CCTP burn and the testnet credit). Update the "A judge" steps.
+6. **`docs/keeper.md`** (~1 line). `shrunk` row: add "sandbox: `sandbox: true`, `sizeBefore`, `sizeAfter`, `liqPx`,
+   `note`; `readdedUsdc` 0".
+7. **`../tasks/marketing/07-from-the-build.md`** (outside the repo, not committed, ~1 row). Row F-20: "the crash
+   button now shows money first, then size: a real devnet rescue, then 25% cuts of the simulated position once the
+   backup is spent", caveat "the cut is simulated (no venue order, liquidation model ignores maintenance margin and
+   fees); no live cut has ever run; the deployed devnet reserve needs re-init with `--shrink` first".
+8. Checks: `npm run lint`, `npm run typecheck`, `npm run test:unit` (no rebuild needed; Rust untouched, so
+   `test:program` and `lint:rust` only as a final confirmation if time allows).
+
+Independence: 1 and 2 are independent of each other; 3 needs 1 and 2; 4 needs 1-3; 5, 6 and 7 are independent of the
+code and of each other. Total about +175 / -17 lines, most of it tests.
+
+### Test cases (tests/unit/keeper-sandbox.test.ts)
+
+1. **Backup first**: funded vault, `shrinkOptIn`: one alarm gives `rescue_sent` ... `margin_added`, no `shrunk`,
+   `sb.read()` size still 1.
+2. **Cut only after the reserve is spent**: (a) `vault: 0n` with `shrinkOptIn` -> `["reserve_empty", "shrunk"]`;
+   (b) after a rescue, advance past the cooldown and alarm again -> `refused_cap`, `shrunk`; (c) same two with
+   `shrinkOptIn: false` -> no `shrunk`, size unchanged.
+3. **25% of the remaining size**: empty vault, alarms 60 s apart: sizes 1 -> 0.75 -> 0.5625, `fraction ===
+   SHRINK_FRACTION`, `sizeAfter === sizeBefore * (1 - SHRINK_FRACTION)`.
+4. **At most once per `SHRINK_GAP_MS`**: second alarm at `SHRINK_GAP_MS - 1000` does not cut, at `SHRINK_GAP_MS`
+   it does.
+5. **liqPx moves away**: `cut` on LONG and SHORT sandboxes at the crash mark matches the formula, the distance to the
+   mark grows by 4/3, and `read().pos.liqPx` reports it; the third SOL cut from the crash price clears the alarm
+   (`decide(...).rescue === false`) while the first two do not.
+6. **Crash after a cut uses the new liqPx; reset restores**: crash price after a cut is
+   `round4(newLiq * (1 + floor/2))`; `reset()` gives price 75, size 1, liqPx 60.
+7. **Events in order**: Watcher + Rescuer + Sandbox over fakes, ticks driven by the fake clock: types filtered to
+   the rescue/cut set equal `["alarm", "rescue_sent", "solana_confirmed", "hl_credited", "margin_added",
+   "refused_cap", "shrunk"]`; the `shrunk` event has `sandbox: true`, `fraction`, `sizeBefore`, `sizeAfter`,
+   `liqPx`, `readdedUsdc: 0`.
+8. **No agent call in sandbox mode**: across cases 2-7 the passed fake agent's `agentCalls` stays `[]` and
+   `hl.position` is never called by the cut.
+9. **DRY_RUN sends nothing**: dry-run Rescuer with an empty vault and `shrinkOptIn`: no `sendRescue`, no `shrunk`,
+   size unchanged; dry-run Sandbox presses send no set-price (existing test kept).
+10. **Mainnet still refuses sandbox**: existing config-gate test unchanged and passing.
+11. **Doc links**: `tests/unit/docs.test.ts` unchanged and passing (new section has no broken links).
+
+Guards: a sandbox Rescuer without `simCut` never cuts and never falls through to an agent; the real (non-sandbox)
+shrink tests elsewhere stay green unchanged (the `!agent` branch is untouched).
