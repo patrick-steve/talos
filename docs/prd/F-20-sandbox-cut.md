@@ -1,6 +1,6 @@
 # F-20: Sandbox shows the cut: trim the simulated position after the backup is spent
 
-**Task:** F-20 (B-28, B-25) in `tasks/01-implementation.md` · **Depends on:** F-12, F-11, F-19 · **PR:** <#, filled at ship>
+**Task:** F-20 (B-28, B-25) in `tasks/01-implementation.md` · **Depends on:** F-12, F-11, F-19 · **PR:** [#21](https://github.com/patrick-steve/talos/pull/21)
 
 ## What it is
 
