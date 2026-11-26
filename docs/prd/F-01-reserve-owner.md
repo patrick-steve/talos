@@ -68,21 +68,21 @@ Files after this PR: `programs/talos/src/{lib,state,errors,constants}.rs`, `sdk/
 
 ## Done when
 
-- [ ] `init_reserve` stores owner, recipient, mint, keeper and params; vault ATA exists with 0 USDC;
+- [x] `init_reserve` stores owner, recipient, mint, keeper and params; vault ATA exists with 0 USDC;
       `decodeReserve` round-trips and the account is 248 bytes. `tests/program/owner.test.ts`
-- [ ] `init_reserve` rejects a zero recipient (`InvalidRecipient`) and each `validate` bound (`InvalidParams`,
+- [x] `init_reserve` rejects a zero recipient (`InvalidRecipient`) and each `validate` bound (`InvalidParams`,
       table-driven, one case per bound). `tests/program/owner.test.ts`
-- [ ] `deposit` moves USDC into the vault; zero amount → `ZeroAmount`. `tests/program/owner.test.ts`
-- [ ] `withdraw`: owner withdraws; stranger → `ConstraintHasOne`; zero → `ZeroAmount`; more than the vault →
+- [x] `deposit` moves USDC into the vault; zero amount → `ZeroAmount`. `tests/program/owner.test.ts`
+- [x] `withdraw`: owner withdraws; stranger → `ConstraintHasOne`; zero → `ZeroAmount`; more than the vault →
       `InsufficientReserve`; works while paused. `tests/program/owner.test.ts`
-- [ ] `update_params` and `set_paused`: owner succeeds; keeper or stranger → `ConstraintHasOne`; invalid params →
+- [x] `update_params` and `set_paused`: owner succeeds; keeper or stranger → `ConstraintHasOne`; invalid params →
       `InvalidParams`. `tests/program/owner.test.ts`
-- [ ] `update_alarm`: keeper within the step succeeds and emits `AlarmUpdated`; over the step or within 30 s →
+- [x] `update_alarm`: keeper within the step succeeds and emits `AlarmUpdated`; over the step or within 30 s →
       `AlarmMoveTooLarge`; stranger → `NotOwnerOrKeeper`; owner sets any alarm; zero → `InvalidParams`.
       `tests/program/owner.test.ts`
-- [ ] SDK discriminators equal `sha256("global:<name>")[..8]` / `sha256("account:Reserve")[..8]`, `reservePda`
+- [x] SDK discriminators equal `sha256("global:<name>")[..8]` / `sha256("account:Reserve")[..8]`, `reservePda`
       matches the seeds, `evmBytes`/`feedIdBytes` reject bad input. `tests/unit/program-sdk.test.ts`
-- [ ] `docs/program.md` lists accounts, sizes, the six instructions and their guards.
+- [x] `docs/program.md` lists accounts, sizes, the six instructions and their guards.
 
 ## Checks that gate the PR
 
