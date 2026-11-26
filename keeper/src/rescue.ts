@@ -53,11 +53,14 @@ export interface RescuerDeps {
   now: () => number;
   sleep: (ms: number) => Promise<void>;
   dryRun: boolean;
-  sandbox?: boolean; // the position is simulated: no margin to add and no shrink
+  sandbox?: boolean; // the position is simulated: no margin to add, and the shrink is simCut
+  /** Sandbox only: cuts the simulated position (Sandbox.cut) in place of the agent's reduce-only order. */
+  simCut?: (fraction: number, mark: number) => { sizeBefore: number; sizeAfter: number; liqPx: number };
   testnetHl?: boolean; // a missing credit then gets TESTNET_CREDIT_HINT
 }
 
 export const SANDBOX_NOTE = "simulated position; the credit is real on Hyperliquid testnet";
+export const SIM_CUT_NOTE = "simulated cut: no venue order; liqPx ignores maintenance margin and fees";
 /** Circle's testnet forwarder silently drops credits to addresses with no mainnet state (docs/sandbox.md). */
 export const TESTNET_CREDIT_HINT = "on testnet the address may lack Hyperliquid mainnet state, see docs/sandbox.md";
 
@@ -299,10 +302,26 @@ export class Rescuer {
 
   /** Opt-in fallback once the reserve is spent: shrink 25% instead of being liquidated, at most once a minute. */
   private async maybeShrink(ctx: AlarmContext, r: ReserveAccount) {
-    const { agent, hl, now, dryRun } = this.d;
-    if (dryRun || this.d.sandbox || !r.params.shrinkOptIn || !agent || now() - this.lastShrink < SHRINK_GAP_MS) return;
-    this.lastShrink = now();
+    const { agent, hl, now, dryRun, sandbox, simCut } = this.d;
+    if (dryRun || !r.params.shrinkOptIn || now() - this.lastShrink < SHRINK_GAP_MS) return;
     const { pos, mark, reserve } = ctx;
+    if (sandbox) {
+      if (!simCut) return; // a sandbox never falls through to a real order
+      this.lastShrink = now();
+      const cut = simCut(SHRINK_FRACTION, mark);
+      const note = SIM_CUT_NOTE;
+      return this.d.emit({
+        type: "shrunk",
+        reserve,
+        fraction: SHRINK_FRACTION,
+        readdedUsdc: 0,
+        sandbox: true,
+        ...cut,
+        note,
+      });
+    }
+    if (!agent) return;
+    this.lastShrink = now();
     const before = (await hl.position(this.c.hlUser, pos.coin)).withdrawable;
     await agent.shrink(pos.coin, pos.side, pos.size, SHRINK_FRACTION, mark);
     let readdedUsdc = 0;

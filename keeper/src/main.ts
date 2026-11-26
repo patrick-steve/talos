@@ -123,7 +123,7 @@ const watchers = positions.map((p) => {
       })
     : null;
   if (sb) sandboxes.push(sb);
-  // Sandbox: no agent, the position is simulated (so no top-up and no shrink).
+  // Sandbox: no agent, the position is simulated (so no top-up, and the shrink cuts the simulation).
   const agentKey = p.agentKeyEnv && !sb ? process.env[p.agentKeyEnv] : undefined; // never logged
   const rescuer = new Rescuer(p, {
     chain: chainFor(reserve, !!sb),
@@ -142,6 +142,7 @@ const watchers = positions.map((p) => {
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     dryRun,
     sandbox: !!sb,
+    simCut: sb?.cut,
     testnetHl: cfg.testnetHl,
   });
   return new Watcher(p, {
