@@ -1,6 +1,6 @@
 # F-19: Keeper server deploy
 
-**Task:** B-02 · **Depends on:** F-17 · **PR:** <#, filled at ship>
+**Task:** B-02 · **Depends on:** F-17 · **PR:** [#19](https://github.com/patrick-steve/talos/pull/19)
 
 ## What it is
 
