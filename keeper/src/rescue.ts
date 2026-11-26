@@ -308,17 +308,9 @@ export class Rescuer {
     if (sandbox) {
       if (!simCut) return; // a sandbox never falls through to a real order
       this.lastShrink = now();
-      const cut = simCut(SHRINK_FRACTION, mark);
-      const note = SIM_CUT_NOTE;
-      return this.d.emit({
-        type: "shrunk",
-        reserve,
-        fraction: SHRINK_FRACTION,
-        readdedUsdc: 0,
-        sandbox: true,
-        ...cut,
-        note,
-      });
+      const cut = simCut(SHRINK_FRACTION, mark); // same shape as the real event, plus the simulated sizes
+      const shrunk = { fraction: SHRINK_FRACTION, readdedUsdc: 0, sandbox: true, ...cut, note: SIM_CUT_NOTE };
+      return this.d.emit({ type: "shrunk", reserve, ...shrunk });
     }
     if (!agent) return;
     this.lastShrink = now();
