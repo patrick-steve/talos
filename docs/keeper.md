@@ -41,40 +41,45 @@ bigints are sent as strings.
 
 Rescue events (`keeper/src/rescue.ts`). The four timed ones carry `secondsSinceAlarm = (t - t0) / 1000`:
 
-| Type               | When                                                | Payload                                          |
-| ------------------ | --------------------------------------------------- | ------------------------------------------------ |
-| `rescue_planned`   | executor dry run only, instead of sending           | `amount`, `maxFee`, `fast`, `priceE8`            |
-| `rescue_sent`      | t1, just before the Pyth post + `rescue` flow       | `amount`, `maxFee`, `fast`, `priceE8`, `attempt` |
-| `solana_confirmed` | t2, the flow confirmed                              | `sig`, `pythTxs` (count), or `landed: "reread"`  |
-| `hl_credited`      | t3, the credit row's own time on HyperCore          | `usdc`, `ledgerType`                             |
-| `margin_added`     | t4, isolated margin added (cross: t4 = t3)          | `margin` (`isolated` or `cross`), `usdc`         |
-| `rescue_skipped`   | the Hermes price has not crossed the on-chain alarm | `priceE8`, `alarmPriceE8`                        |
-| `rescue_failed`    | three attempts failed and none landed               | `error`, `attempts`                              |
-| `reserve_empty`    | vault below 1 USDC                                  | `vault`                                          |
-| `refused_cap`      | the per-rescue or hourly cap leaves under 1 USDC    | `hourlyLeft`, `maxPerRescue`                     |
-| `shrunk`           | the opt-in shrink ran                               | `fraction` (0.25), `readdedUsdc`                 |
+| Type               | When                                                                                                                       | Payload                                                                     |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `rescue_planned`   | executor dry run only, instead of sending                                                                                  | `amount`, `maxFee`, `fast`, `priceE8`                                       |
+| `rescue_sent`      | t1, just before the Pyth post + `rescue` flow                                                                              | `amount`, `maxFee`, `fast`, `priceE8`, `attempt` (sandbox: `sandbox: true`) |
+| `solana_confirmed` | t2, the flow confirmed                                                                                                     | `sig`, `pythTxs` (count), or `landed: "reread"`                             |
+| `hl_credited`      | t3, the credit row's own time on HyperCore                                                                                 | `usdc`, `ledgerType`                                                        |
+| `margin_added`     | t4, isolated margin added (cross: t4 = t3)                                                                                 | `margin` (`isolated` or `cross`), `usdc`                                    |
+| `margin_added`     | sandbox: t4 = t3, nothing added                                                                                            | `sandbox: true`, `usdc`, `note`                                             |
+| `rescue_skipped`   | the Hermes (or MockPrice) price has not crossed the on-chain alarm; sandbox: the MockPrice is older than `maxPriceAgeSecs` | `priceE8`, `alarmPriceE8`; stale: `stale: true`, `note`                     |
+| `rescue_failed`    | three attempts failed and none landed                                                                                      | `error`, `attempts`                                                         |
+| `reserve_empty`    | vault below 1 USDC                                                                                                         | `vault`                                                                     |
+| `refused_cap`      | the per-rescue or hourly cap leaves under 1 USDC                                                                           | `hourlyLeft`, `maxPerRescue`                                                |
+| `shrunk`           | the opt-in shrink ran                                                                                                      | `fraction` (0.25), `readdedUsdc`                                            |
 
-`distance` and `alarm` are fractions of the mark (0.014 = 1.4%). F-12 adds its own types.
+`distance` and `alarm` are fractions of the mark (0.014 = 1.4%). The judge sandbox (`keeper/src/sandbox.ts`) adds
+`sandbox_price` (`price`, `dryRun`) each time a button sets the price.
 
 `startEvents(port, logFile, routes)` also takes POST routes (JSON body up to 10 kB; a throw or bad JSON returns 400 with
-`{ error }`), answers `OPTIONS` with 204 and CORS for any origin. The watcher passes none; F-12's sandbox uses them.
+`{ error }`), answers `OPTIONS` with 204 and CORS for any origin. The keeper registers `/crash`, `/reset` and `/price` (body
+`{ price, reserve? }`) for sandbox positions; see [sandbox.md](sandbox.md#keeper-side).
 
 ## Config
 
 `keeper/config.json`, or the path in `KEEPER_CONFIG`; see `keeper/config.example.json`. Checked at start; a bad field
 stops the keeper with `config: <field> ...`.
 
-| Field                     | Default                               | Meaning                                                           |
-| ------------------------- | ------------------------------------- | ----------------------------------------------------------------- |
-| `rpc`                     | `SOLANA_RPC_URL`, then public mainnet | Solana RPC for the reserve and the rescue                         |
-| `rescueLog`               | `docs/rescue-log.jsonl`               | rescue latency log; a relative path is from the working directory |
-| `testnetHl`               | `false`                               | read the perps testnet instead of mainnet                         |
-| `tickMs`                  | `1000`                                | poll interval, positive integer                                   |
-| `eventsPort`              | `8787`                                | event server port, positive integer                               |
-| `positions[].owner`       | required                              | reserve owner's Solana pubkey                                     |
-| `positions[].hlUser`      | required                              | owner's perps address, `0x` + 40 hex                              |
-| `positions[].coin`        | required                              | market, e.g. `SOL`                                                |
-| `positions[].agentKeyEnv` | none                                  | env var with the trader's agent key (never logged)                |
+| Field                     | Default                               | Meaning                                                                                                                        |
+| ------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `rpc`                     | `SOLANA_RPC_URL`, then public mainnet | Solana RPC for the reserve and the rescue (public devnet if `cluster` is `devnet`)                                             |
+| `cluster`                 | `mainnet`                             | `mainnet` or `devnet`; sandbox positions need `devnet`                                                                         |
+| `rescueLog`               | `docs/rescue-log.jsonl`               | rescue latency log; a relative path is from the working directory                                                              |
+| `testnetHl`               | `false`                               | read the perps testnet instead of mainnet                                                                                      |
+| `tickMs`                  | `1000`                                | poll interval, positive integer                                                                                                |
+| `eventsPort`              | `8787`                                | event server port, positive integer                                                                                            |
+| `positions[].owner`       | required                              | reserve owner's Solana pubkey                                                                                                  |
+| `positions[].hlUser`      | required                              | owner's perps address, `0x` + 40 hex                                                                                           |
+| `positions[].coin`        | required                              | market, e.g. `SOL`                                                                                                             |
+| `positions[].agentKeyEnv` | none                                  | env var with the trader's agent key (never logged)                                                                             |
+| `positions[].sandbox`     | none                                  | `{ side, liqPx, startPrice, size? }`: a simulated position, devnet and `testnetHl` only ([sandbox.md](sandbox.md#keeper-side)) |
 
 ## Running dry
 
@@ -150,7 +155,7 @@ git); `npm run watch-credit` writes its manual transfers to the same file. How t
 ```
 
 `t` values are ms since epoch (zeros above are placeholders). A step not reached is absent, never zero; a failure adds
-`error`. Amounts are USDC base units as strings; `credited` is USDC.
+`error`. A sandbox rescue adds `sandbox: true` (and `margin: "none"`); filter those lines out of latency numbers. Amounts are USDC base units as strings; `credited` is USDC.
 
 ## Live wiring
 
@@ -159,9 +164,10 @@ git); `npm run watch-credit` writes its manual transfers to the same file. How t
 `quoteMaxFee` from Iris, the `HlReader`, an `Agent` from `process.env[agentKeyEnv]`, and the log writer. Live mode needs
 `KEEPER_KEYPAIR_PATH`, the keypair set as `keeper` in the reserve params; it refuses to start without it. If public
 Hermes answers `401 unauthorized` (it did from the build machine on 2026-11-26), set `HERMES_URL` to a keyed endpoint,
-or every rescue attempt fails before it sends. Every dependency is an interface, so F-12's
-sandbox can inject a mock price (`PriceSource`) and a simulated position (the watcher's `read`) without touching the
-executor.
+or every rescue attempt fails before it sends. A sandbox position ([sandbox.md](sandbox.md)) gets the same executor
+with other dependencies: `mockPriceSource` over the reserve's `MockPrice` account instead of Hermes, a `sendRescue` that
+passes `mockPricePda` to `rescueIx` in one transaction (400k CU, no Pyth post), the `Sandbox`'s simulated position as the
+watcher's `read`, and no `Agent` even when `agentKeyEnv` is set.
 
 ## agent-check
 

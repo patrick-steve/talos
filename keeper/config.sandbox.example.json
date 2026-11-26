@@ -1,0 +1,15 @@
+{
+  "rpc": "https://api.devnet.solana.com",
+  "cluster": "devnet",
+  "testnetHl": true,
+  "tickMs": 1000,
+  "eventsPort": 8787,
+  "positions": [
+    {
+      "owner": "<reserve owner pubkey on devnet>",
+      "hlUser": "0x<perps TESTNET address that receives the rescue, 40 hex>",
+      "coin": "SOL",
+      "sandbox": { "side": "long", "liqPx": 60, "startPrice": 75 }
+    }
+  ]
+}

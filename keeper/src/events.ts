@@ -5,7 +5,6 @@ import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { dirname } from "node:path";
 
-// F-12 (sandbox) extends this union.
 export type EventType =
   | "watching"
   | "tick"
@@ -23,7 +22,9 @@ export type EventType =
   | "rescue_failed"
   | "reserve_empty"
   | "refused_cap"
-  | "shrunk";
+  | "shrunk"
+  // judge sandbox (keeper/src/sandbox.ts)
+  | "sandbox_price";
 
 export interface KeeperEvent {
   type: EventType;

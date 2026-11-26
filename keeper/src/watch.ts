@@ -22,6 +22,7 @@ export interface WatcherDeps {
   emit: Emit;
   onAlarm?: (ctx: AlarmContext) => Promise<void>;
   dryRun: boolean;
+  sandbox?: boolean; // the mark is a price we set, so its volatility means nothing: floor only, no warm-up
 }
 
 export class Watcher {
@@ -61,9 +62,10 @@ export class Watcher {
         emit({ type: "alarm_cleared", reserve, t: nowMs, mark, liqPx: null, dryRun });
       }
       // Live mode waits for 60 one-second returns so a cold sigma of 0 never sets the alarm; dry run shows it at once.
-      if (pos.liqPx == null || (!dryRun && !this.vol.warm)) return;
+      const { sandbox } = this.deps;
+      if (pos.liqPx == null || (!dryRun && !sandbox && !this.vol.warm)) return;
 
-      const sigma = this.vol.sigma;
+      const sigma = sandbox ? 0 : this.vol.sigma;
       const d = decide({ side: pos.side, mark, liqPx: pos.liqPx, sigma, coin: this.c.coin });
       const { distance, alarm, alarmPrice } = d;
       emit({
