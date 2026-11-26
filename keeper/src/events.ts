@@ -5,8 +5,25 @@ import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { dirname } from "node:path";
 
-// F-11 (rescue) and F-12 (sandbox) extend this union.
-export type EventType = "watching" | "tick" | "alarm" | "alarm_cleared" | "position_closed" | "error";
+// F-12 (sandbox) extends this union.
+export type EventType =
+  | "watching"
+  | "tick"
+  | "alarm"
+  | "alarm_cleared"
+  | "position_closed"
+  | "error"
+  // rescue executor (keeper/src/rescue.ts)
+  | "rescue_planned"
+  | "rescue_sent"
+  | "solana_confirmed"
+  | "hl_credited"
+  | "margin_added"
+  | "rescue_skipped"
+  | "rescue_failed"
+  | "reserve_empty"
+  | "refused_cap"
+  | "shrunk";
 
 export interface KeeperEvent {
   type: EventType;

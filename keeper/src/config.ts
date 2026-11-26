@@ -6,7 +6,7 @@ export interface WatchConfig {
   owner: string; // Solana pubkey of the reserve owner
   hlUser: `0x${string}`; // the owner's perps account
   coin: string;
-  agentKeyEnv?: string; // env var holding the agent key (F-11)
+  agentKeyEnv?: string; // env var holding the trader's agent key
 }
 
 export interface KeeperConfig {
@@ -14,6 +14,7 @@ export interface KeeperConfig {
   testnetHl: boolean;
   tickMs: number;
   eventsPort: number;
+  rescueLog?: string; // JSONL path for rescue latency lines; default docs/rescue-log.jsonl
   positions: WatchConfig[];
 }
 
@@ -70,6 +71,7 @@ export function loadConfig(path: string | URL = process.env.KEEPER_CONFIG ?? DEF
     testnetHl: (c.testnetHl as boolean | undefined) ?? false,
     tickMs: posInt("tickMs", c.tickMs, 1000),
     eventsPort: posInt("eventsPort", c.eventsPort, 8787),
+    rescueLog: optString("rescueLog", c.rescueLog),
     positions: c.positions.map((p, i) => watch(i, p)),
   };
 }
