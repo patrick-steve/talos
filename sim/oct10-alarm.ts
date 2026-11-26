@@ -3,14 +3,10 @@
 // when does the alarm fire, and how long before the position would be liquidated?
 //   npx tsx sim/oct10-alarm.ts [SOLUSDT|BTCUSDT|ETHUSDT]
 import { EwmaVol, TAU_FAST_SECS, decide, type Side } from "../sdk/src/alarm.js";
-import { MAINT, loadKlines } from "./klines.js";
+import { ENTRY_STEP_SECS, HOLD_SECS, MAINT, MIN_LEFT_SECS, WARMUP_SECS, loadKlines } from "./klines.js";
 
 const SYM = process.argv[2] ?? "SOLUSDT";
 const COIN = SYM.replace("USDT", "");
-const ENTRY_STEP_SECS = 300; // a new position every 5 minutes
-const WARMUP_SECS = 3600; // EWMA warm-up on the preceding hour where we have it
-const HOLD_SECS = 6 * 3600; // the whole window: positions are held to the end of the data
-const MIN_LEFT_SECS = 60; // skip entries with under a minute of data left
 const NEEDED_SECS = TAU_FAST_SECS + 2; // fast CCTP p90 plus about 2 s to post the Pyth price
 
 const { lo, hi, cl } = await loadKlines(SYM);

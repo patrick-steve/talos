@@ -6,7 +6,7 @@
 //                at most once a minute
 // Liquidation is checked on each second's adverse extreme; the keeper only sees closes. Pure: no I/O.
 import { EwmaVol, TAU_FAST_SECS, decide, type Side } from "../sdk/src/alarm.js";
-import { MAINT, type Klines } from "./klines.js";
+import { HOLD_SECS, MAINT, WARMUP_SECS, type Klines } from "./klines.js";
 
 export type Lane = "none" | "static" | "rescueOnly" | "talos";
 export const LANES: Lane[] = ["none", "static", "rescueOnly", "talos"];
@@ -18,12 +18,10 @@ export const LAND_SECS = 1 + Math.ceil(TAU_FAST_SECS + 2);
 // Base taker fee, tier 0: https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees
 export const TAKER = 0.00045;
 export const SLIP = 0.0005; // assumed market-order slippage on a shrink
-// Iris fast fee quote, Solana -> HyperCore (docs/cctp.md): 1 bp plus ~0.248 USDC forwarder fee, rounded up.
+// Iris fast fee quote, Solana -> HyperCore (docs/cctp.md, 2026-11-26): 1 bp plus 0.247972 USDC forwarder fee, rounded up.
 // https://developers.circle.com/cctp/concepts/fees
 export const CCTP_FAST_FEE = 1e-4;
 export const FORWARD_FEE_USDC = 0.25;
-export const HORIZON_SECS = 6 * 3600; // held to the end of the data
-export const WARMUP_SECS = 3600; // EWMA warm-up on the preceding hour where we have it
 export const SHRINK_FRACTION = 0.25;
 export const SHRINK_COOLDOWN_SECS = 60;
 
@@ -61,7 +59,7 @@ export function runLane(lane: Lane, d: Klines, e: number, side: Side, lev: numbe
   const log = (t: number, kind: LaneEventKind) => record && events.push({ t, kind });
   const vol = new EwmaVol();
   for (let w = Math.max(0, e - WARMUP_SECS); w < e; w++) vol.update(d.cl[w], w * 1000);
-  for (let t = e; t < Math.min(d.cl.length, e + HORIZON_SECS); t++) {
+  for (let t = e; t < Math.min(d.cl.length, e + HOLD_SECS); t++) {
     if (landAt >= 0 && t >= landAt) {
       m += pending;
       pending = 0;

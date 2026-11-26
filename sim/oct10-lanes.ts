@@ -3,11 +3,9 @@
 //   npx tsx sim/oct10-lanes.ts            -> sim/out/oct10-lanes.json
 import { mkdirSync, writeFileSync } from "node:fs";
 import type { Side } from "../sdk/src/alarm.js";
-import { START, loadKlines } from "./klines.js";
+import { ENTRY_STEP_SECS, MIN_LEFT_SECS, START, loadKlines } from "./klines.js";
 import { LANES, LAND_SECS, NOTIONAL, RESERVE_X, runLane, type Lane, type LaneEvent, type LaneResult } from "./lanes.js";
 
-const ENTRY_STEP_SECS = 300;
-const MIN_LEFT_SECS = 60;
 const PRE_LIQ_SECS = 1800; // chart series starts 30 min before the bare liquidation
 const POST_EVENT_SECS = 600; // and ends 10 min after the last event
 

@@ -38,11 +38,12 @@ const fall = path(ramp(3600, P0, -1e-4)); // -0.01%/s for an hour: -36%
 const rise = path(ramp(3600, P0, 1e-4));
 
 test("a steady fall liquidates the bare long but not the one with 3x parked margin", () => {
-  const none = run("none", fall);
-  const parked = run("static", fall);
+  const fall12 = path(ramp(1200, P0, -1e-4)); // -12%: past the bare edge (~-4%), short of the parked one (~-13%)
+  const none = run("none", fall12);
+  const parked = run("static", fall12);
   assert.equal(none.liquidated, true);
   assert.notEqual(none.liqT, null);
-  assert.ok(!parked.liquidated || parked.liqT! > none.liqT!);
+  assert.equal(parked.liquidated, false);
   for (const lane of ["none", "static"] as Lane[])
     assert.ok(
       kinds(lane, fall).every((k) => k === "liquidated"),
@@ -59,9 +60,11 @@ test("liqT is set only when the lane is liquidated", () => {
   }
 });
 
-test("same capital: none holds m0, static holds 3 m0 on the venue", () => {
+test("same capital: none, rescueOnly and talos hold m0 on the venue before the alarm, static holds 3 m0", () => {
   for (const [lane, m] of [
     ["none", m0],
+    ["rescueOnly", m0],
+    ["talos", m0],
     ["static", (1 + RESERVE_X) * m0],
   ] as const) {
     const edge = liqEdge(m);
@@ -97,9 +100,11 @@ test("the landed margin is the reserve net of the fast fee and forwarder fee", (
     [1 - 1e-6, true],
   ] as const) {
     const jumped = path([...d.cl.slice(0, after), ...flat(300, edge * k)]);
-    const r = run("rescueOnly", jumped);
-    assert.equal(r.liquidated, liq, `jump to edge x ${k}`);
-    if (liq) assert.equal(r.liqT, after);
+    for (const lane of ["rescueOnly", "talos"] as Lane[]) {
+      const r = run(lane, jumped);
+      assert.equal(r.liquidated, liq, `${lane}: jump to edge x ${k}`);
+      if (liq) assert.equal(r.liqT, after);
+    }
   }
 });
 
@@ -126,12 +131,19 @@ test("talos shrinks only after the rescue has landed, at most once per cooldown,
   assert.ok(!rescueOnly.events.some((e) => e.kind === "shrink_25"));
 });
 
+// Only approximately symmetric: +0.01%/s up is not the price mirror of -0.01%/s down, so times may differ slightly.
 test("a short on a steady rise mirrors the long on a steady fall", () => {
   for (const lane of LANES) {
     const long = run(lane, fall);
     const short = run(lane, rise, "short");
     assert.equal(short.liquidated, long.liquidated, lane);
-    assert.deepEqual([...new Set(short.events.map((e) => e.kind))], [...new Set(long.events.map((e) => e.kind))], lane);
+    // Same kinds in the same first-occurrence order; the shrink count may differ with the asymmetry.
+    const order = (r: typeof long) => [...new Set(r.events.map((e) => e.kind))];
+    assert.deepEqual(order(short), order(long), lane);
+    for (const kind of ["alarm_rescue_sent", "rescue_landed"] as const) {
+      const at = (r: typeof long) => r.events.find((e) => e.kind === kind)?.t;
+      assert.ok(Math.abs((at(short) ?? 0) - (at(long) ?? 0)) <= 60, `${lane} ${kind}`);
+    }
   }
 });
 
