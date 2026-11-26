@@ -1,7 +1,7 @@
 # F-22: Landing scroll story, scenes 1-6 on real Oct 10 data
 
 **Task:** B-40 (the landing's "show before tell" story) · **Depends on:** F-21 (#22); F-25 (PriceChart, motion and
-caveat tokens, in parallel) · **PR:** <#, filled at ship>
+caveat tokens, in parallel) · **PR:** [#24](https://github.com/patrick-steve/talos/pull/24)
 
 ## What it is
 
