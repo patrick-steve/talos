@@ -89,3 +89,127 @@ Files after this PR: `keeper/src/sandbox.ts` (new), `keeper/config.sandbox.examp
 - `crash` only lands inside the alarm if the owner's on-chain `alarmPriceE8` sits outside `liqPx * (1 +/- floor/2)`.
   docs/sandbox.md tells the judge to set the reserve's alarm from the same `liqPx`.
 - Each button press costs the keeper a devnet transaction fee; a spammed `/price` can drain devnet SOL. Low impact.
+
+## Plan
+
+Ordering:
+
+- Steps 1 to 4 are independent.
+- Step 5 needs 1 and 2.
+- Step 6 needs 1 to 5.
+- Steps 7 and 8 follow step 6.
+- Step 9 (docs) can run any time.
+
+Line counts are rough net additions.
+
+1. **`keeper/src/config.ts`** (+30): add the sandbox fields and their validation.
+   - Add `SandboxConfig { side: Side; liqPx; startPrice; size? }` and put `sandbox?: SandboxConfig` on `WatchConfig`.
+   - Add `cluster: "mainnet" | "devnet"` to `KeeperConfig`. It defaults to `mainnet`, and any other value fails.
+   - A `sandbox(i, v)` validator requires:
+     - `side` is `long` or `short`.
+     - `liqPx` and `startPrice` are finite and greater than 0.
+     - `startPrice` is on the safe side of `liqPx` (long: above it, short: below it).
+     - `size`, when given, is finite and greater than 0.
+   - After the positions are parsed, any sandbox position fails if `cluster !== "devnet"` or `!testnetHl`, with
+     `config: sandbox positions need cluster "devnet" and testnetHl true`.
+2. **`keeper/src/events.ts`** (+1/-1): add `"sandbox_price"` to `EventType` and drop the "F-12 extends" comment.
+3. **`keeper/src/watch.ts`** (+3): add `sandbox?: boolean` to `WatcherDeps`.
+   - Sigma becomes `sandbox ? 0 : this.vol.sigma`.
+   - The warm-up gate becomes `!dryRun && !sandbox && !this.vol.warm`.
+4. **`keeper/src/rescue.ts`** (+5): add `sandbox?: boolean` to `RescuerDeps`.
+   - After `hl_credited`, a sandbox rescue sets `line.margin = "none"` and stamps
+     `margin_added { sandbox: true, usdc, note: "simulated position; the credit is real on Hyperliquid testnet" }`
+     before the cross and isolated branches.
+   - It never calls the agent. Shrink is never reached in sandbox mode because main passes no agent.
+5. **`keeper/src/sandbox.ts`** (new, about 95 lines). Exports:
+   - `class Sandbox(c: WatchConfig, deps: { reserve: PublicKey; signer: PublicKey; send: (ix) => Promise<string>; emit; dryRun })`.
+     - `price` starts at `startPrice`.
+     - `read(): Promise<Snapshot>` returns a cross position with the configured `liqPx`, `entryPx = startPrice` and
+       `size ?? 1`. The mark is the current price.
+     - `setPrice(p)` throws unless `Number.isFinite(p) && p > 0`. Outside dry run it calls
+       `send(sandboxSetPriceIx({ signer, reserve, priceE8: BigInt(Math.round(p * 1e8)) }))`. It then updates the price,
+       emits `sandbox_price` and returns `{ reserve, price }`.
+     - `crash()` moves the price to `liqPx * (1 +/- floorFor(coin) / 2)` on the danger side, rounded with `toFixed(4)`.
+     - `reset()` sets the price back to `startPrice`.
+     - Signing lives in main's `send` closure, so `sandbox.ts` never holds a keypair.
+   - `mockPriceSource(getData: () => Promise<Buffer | null>, reserve: PublicKey): PriceSource`.
+     - It checks the length is 56, the discriminator is `DISC.mockPriceAccount`, and the reserve bytes at 8..40 match.
+     - It returns `{ data: [], priceE8: u64 at 40, publishTime: Number(i64 at 48) }`.
+   - `sandboxRoutes(sandboxes: Sandbox[]): Record<string, Route>` serves `/crash`, `/reset` and `/price`.
+     - An optional body `reserve` picks the sandbox. Without one, the first sandbox is used.
+     - `/price` requires `typeof body.price === "number"`.
+     - Any throw becomes a 400 through the F-08 server.
+   - `DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"` and
+     `assertDevnet(conn: Pick<Connection, "getGenesisHash">)`.
+6. **`keeper/src/main.ts`** (+35): wire it all in.
+   - At start, if any position has `sandbox`, run `await assertDevnet(conn)`. This is a read-only call and runs before
+     `startEvents`.
+   - When `cluster` is devnet, the default RPC is `https://api.devnet.solana.com`.
+   - For each sandbox position, build a `Sandbox` whose `send` signs and confirms a one-instruction transaction with
+     `keeper`. In dry run, `send` is never called and no key is loaded.
+   - Pass `sandbox: true, read: () => sb.read()` to the Watcher.
+   - Pass `sandbox: true`, a `price` from `mockPriceSource(...)` and no agent to the Rescuer.
+   - The sandbox chain's `sendRescue` sends `rescueIx({ ..., priceUpdate: mockPricePda(reserve) })` with a compute
+     budget and no Pyth post, and returns `{ sig, pythTxs: [] }`.
+   - Pass `sandboxRoutes(sandboxes)` to `startEvents`, and log the route URLs when there are any.
+7. **`keeper/config.sandbox.example.json`** (new, about 15 lines): the prototype's file plus `"cluster": "devnet"`, with
+   the devnet RPC.
+8. **`tests/unit/keeper-sandbox.test.ts`** (new, about 180 lines). It uses fakes only: a recording `send`, an array of
+   emitted events, a fake `getGenesisHash`, and `startEvents(0, tmpLog, sandboxRoutes(...))` for HTTP. One case per
+   Done-when item, plus guards:
+   1. **crash (long and short):**
+      - The price equals `round4(liqPx * (1 +/- floor/2))` and lies past `decide(...).alarm` at sigma 0, on the
+        danger side.
+      - A fresh `Watcher { sandbox: true, dryRun: false, read: sb.read }` emits `alarm` on its first `tick`, so no
+        warm-up runs.
+      - `onAlarm` is called once.
+   2. **reset:** after `crash`, `reset()` gives price and `read().mark` equal to `startPrice`, and the next tick emits
+      `alarm_cleared`.
+   3. **routes:**
+      - `/price` returns 400 when `price` is missing, `0`, `-1`, `"abc"` or `"75"`. With `{ price: 70 }` it returns
+        200 and `{ reserve, price: 70 }`.
+      - `/crash` and `/reset` return 200 with the expected prices.
+      - An unknown `reserve` returns 400.
+      - Responses carry `access-control-allow-origin: *`, and OPTIONS returns 204.
+   4. **dry run:**
+      - `setPrice`, `crash` and `reset` with `dryRun: true` never call `send`, and still emit `sandbox_price`.
+      - Guard: in live mode each press calls `send` exactly once, and the instruction's u64 is
+        `round(price * 1e8)`.
+   5. **config gate:**
+      - `loadConfig` refuses a sandbox position with `cluster` missing or `mainnet`, or with `testnetHl` false.
+      - It rejects a bad `side`, `liqPx <= 0`, a danger-side `startPrice`, a bad `size` and a bad `cluster`.
+      - `config.sandbox.example.json` loads once its placeholder keys are replaced.
+      - `assertDevnet` rejects the mainnet genesis hash `5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d` and accepts
+        devnet's.
+   6. **MockPrice decoding and the sandbox note:**
+      - `mockPriceSource` decodes a built 56-byte account. It rejects a wrong discriminator, a wrong reserve, a
+        missing account and a wrong length.
+      - A `Rescuer { sandbox: true }` reaches `margin_added` with `sandbox: true` and the note, and never calls the
+        agent.
+      - The minimal chain, quote and ledger fakes are local to this file, not imported from keeper-rescue.test.ts.
+9. **Docs** (+60):
+   - `docs/sandbox.md` gets a "Keeper side" section covering:
+     - the config and its devnet gate
+     - the genesis check
+     - the three endpoints, with `curl` examples
+     - the crash formula
+     - that the owner's `alarmPriceE8` must sit outside the crash price
+     - what is real (the devnet rescue, CCTP and the testnet credit) versus what is simulated (the position)
+     - the steps a judge follows
+   - `docs/keeper.md` gets:
+     - the `cluster` and `sandbox` config fields
+     - the `sandbox_price` event
+     - the `margin_added` event with `sandbox: true`
+     - the routes
+10. **DRY_RUN smoke (Done-when 7):**
+    - Run `DRY_RUN=1 KEEPER_CONFIG=<tmp sandbox config> npm run keeper` against `https://api.devnet.solana.com`. Its
+      only RPC call is the read-only genesis hash, since a dry run never acts on an alarm.
+    - Then `curl -X POST` these on loopback: `/crash`, `/price {"price":70}`, `/price {"price":0}` (expect 400) and
+      `/reset`. Paste the output into the PR.
+    - If devnet RPC is unreachable, say so and rely on case 3.
+11. **Gates:**
+    - `npm run lint`, `typecheck` and `test:unit` must pass.
+    - `test:program` and `lint:rust` are unchanged, because nothing under `programs/` is touched. Confirm with
+      `git diff --stat`.
+
+Total: about 170 lines of product code, about 180 lines of tests and about 60 lines of docs.
