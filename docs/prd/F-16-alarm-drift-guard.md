@@ -8,14 +8,14 @@ The keeper may nudge a reserve's alarm price because the position's liquidation 
 bounded (`keeper_alarm_move_bps`, at least 30 s apart), but nudges chain. This feature bounds the keeper's **total**
 move per hour: the program remembers the alarm at the start of the keeper's current one-hour window (the anchor) and
 refuses any keeper update that lands more than `keeper_alarm_move_bps` away from it. The owner stays unrestricted,
-and every owner write re-anchors.
+and every owner alarm write re-anchors.
 
 ## Why the system needs it
 
 A stolen keeper key can today walk the alarm to the market in minutes (about 3 steps, 1.5 min, from an alarm 30%
 away at a 10% step) and fire a rescue early. The money still only reaches the owner's own HyperCore address, but an
 early rescue spends the reserve before the trader needs it. With this guard the alarm actually holds back a stolen
-key: it can move the alarm by at most one bound per hour, which gives the owner time to notice and pause. Users:
+key: it can move the alarm by at most one bound per window (two across a window edge), which gives the owner time to notice and pause. Users:
 trader (their alarm means something), judge (the security model's keeper-stolen case gets a real bound).
 
 ## Scope
@@ -27,8 +27,8 @@ trader (their alarm means something), judge (the security model's keeper-stolen 
 - `update_alarm` (keeper path): if `now - alarm_window_start >= ALARM_WINDOW_SECS`, re-anchor
   (`alarm_anchor_e8 = current alarm`, `alarm_window_start = now`); then require
   `|new - anchor| * 10_000 <= anchor * keeper_alarm_move_bps` (u128, no overflow), else `AlarmMoveTooLarge`.
-- Owner re-anchors (`anchor = new alarm`, `window_start = now`) in `init_reserve`, `update_params` and the owner path
-  of `update_alarm`.
+- Owner re-anchors (`anchor = new alarm`, `window_start = now`) in `init_reserve`, the owner path of `update_alarm`
+  and `update_params` when it changes the alarm (an unrelated params write must not hand a stolen keeper a fresh band).
 - New constant `ALARM_WINDOW_SECS: i64 = 3_600` in `constants.rs` (not `RESCUE_WINDOW_SECS`: different guard, same
   value today, and tying them would couple two unrelated limits).
 - SDK `ReserveAccount` + `decodeReserve` gain `alarmAnchorE8`, `alarmWindowStart`. `getReserve` uses
@@ -66,7 +66,7 @@ with F-15, which may append a variant.
 **Precise bound.** Within one window the keeper keeps the alarm within `anchor × (1 ± b)`, `b = keeper_alarm_move_bps
 / 10_000` (owner-chosen, ≤ 20%, SDK default 10%). Windows are fixed and restart at the first keeper update after
 expiry, so any 60-minute span touches at most two windows: worst case `(1 + b)² − 1` within an hour (21% at the 10%
-default, 44% at the 20% maximum), then `b` per further hour. Before: unbounded within minutes.
+default, 44% at the 20% maximum), then a further factor of `(1 ± b)` per hour. Before: unbounded within minutes.
 
 Files touched: `programs/talos/src/{lib.rs,state.rs,constants.rs}`, `sdk/src/program.ts`,
 `tests/program/owner.test.ts`, `tests/unit/program-sdk.test.ts`, `tests/unit/keeper-rescue.test.ts` (fixture
@@ -158,11 +158,11 @@ alarmWindowStart: 0n` (typecheck).
 7. **Docs** (~25 lines)
    - `docs/program.md`: the size goes from 248 to 264 bytes. Add layout rows 248 `alarm_anchor_e8` and 256
      `alarm_window_start`. The `update_alarm` guard row becomes "keeper move > `keeper_alarm_move_bps` from the
-     window's anchor (1 h, re-anchored on expiry and on every owner write) or < 30 s apart `AlarmMoveTooLarge`".
+     window's anchor (1 h, re-anchored on expiry and on every owner alarm write) or < 30 s apart `AlarmMoveTooLarge`".
      The rescue note at lines 123-124 is updated to match.
    - `docs/security-model.md`: in trigger-model item 2, replace "per update" with "per hour from the anchor". The
      keeper-stolen bullet gives the bound: at most b per window, worst case (1+b)²−1 in any hour (21% at 10%,
-     44% at 20%), then b per further hour. It says that a stolen key now needs hours, not minutes, which gives the
+     44% at 20%), then a further factor of (1±b) per hour. It says that a stolen key now needs hours, not minutes, which gives the
      owner time to pause. Limits adds one bullet: the window-edge burst, and that a legitimate keeper can lag a
      liquidation price that moves fast; the owner or `protect` resets the alarm. The keeper actor row names the
      new owner.test.ts test.

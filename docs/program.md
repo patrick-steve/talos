@@ -61,7 +61,8 @@ pinned to Circle USDC (`EPjF…Dt1v` on mainnet, `4zMM…ncDU` with the `devnet`
 
 **Keeper alarm band.** A keeper `update_alarm` must stay within `keeper_alarm_move_bps` of `alarm_anchor_e8`, however
 its 30 s steps chain. The first keeper step 1 h (`ALARM_WINDOW_SECS`) or more after `alarm_window_start` re-anchors to
-the current alarm first; `init_reserve`, `update_params` and the owner's `update_alarm` re-anchor too.
+the current alarm first; `init_reserve`, the owner's `update_alarm` and an `update_params` that changes the alarm
+re-anchor too.
 
 The keeper changes or loses its key only through the owner's `update_params`. There is no admin instruction: the owner can
 always withdraw, paused or not, and nobody else can move funds.

@@ -107,8 +107,9 @@ pub mod talos {
         r.params = params;
         let now = Clock::get()?.unix_timestamp;
         r.last_alarm_update_ts = now;
-        r.reanchor(now);
+        // Only a new alarm re-anchors, so an unrelated params write doesn't hand a stolen keeper a fresh band.
         if old != params.alarm_price_e8 {
+            r.reanchor(now);
             emit!(AlarmUpdated {
                 reserve: r.key(),
                 by_keeper: false,

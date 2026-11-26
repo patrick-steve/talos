@@ -22,9 +22,9 @@ pub const MAX_FEE_CAP: u64 = 2_000_000;
 /// `max_fee` is at most 5% of `amount`, so a stolen keeper key burns at most that share of what it moves. Circle's
 /// fast fee was 1 bp + 0.248 USDC forward fee on 2026-11-26 (docs/cctp.md); the keeper's 1.2x quote fits from ~6 USDC.
 pub const MAX_FEE_BPS_OF_AMOUNT: u64 = 500;
-/// A keeper alarm step is at most 20% of the current alarm...
+/// Most a keeper may move the alarm from its window anchor (20%).
 pub const MAX_KEEPER_ALARM_MOVE_BPS: u16 = 2_000;
-/// ...and steps are at least 30 s apart, so a keeper can't chain them in one burst.
+/// Keeper alarm writes are at least 30 s apart: a rate limit; `ALARM_WINDOW_SECS` bounds the total.
 pub const KEEPER_ALARM_UPDATE_INTERVAL_SECS: i64 = 30;
 /// Chained steps stay within `keeper_alarm_move_bps` of the alarm at the start of this fixed window, so a stolen
 /// keeper key can't walk the alarm far in minutes; the window restarts at the first keeper step after it expires.

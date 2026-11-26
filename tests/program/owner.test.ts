@@ -248,7 +248,7 @@ test("update_params and set_paused: owner only, params validated", () => {
 const alarmer = (s: ReturnType<typeof setup>) => (signer: Keypair, price: number) =>
   s.h.send([updateAlarmIx({ signer: signer.publicKey, reserve: s.reserve, alarmPriceE8: E8(price) })], [signer]);
 
-test("update_alarm: keeper moves within the step and interval; owner sets any alarm", () => {
+test("update_alarm: keeper stays within the band and interval; owner sets any alarm", () => {
   const s = setup();
   const alarm = alarmer(s);
 
@@ -329,6 +329,14 @@ test("owner alarm writes are unrestricted and re-anchor the keeper's band", () =
   assert.deepEqual([s.state().alarmAnchorE8, s.state().alarmWindowStart], [E8(50), s.h.now()]);
   s.h.advance(30);
   ok(alarm(s.keeper, 45));
+  s.h.advance(30);
+  expectErrorCode(alarm(s.keeper, 44.99), ERR.AlarmMoveTooLarge);
+
+  // A params write that keeps the alarm (45) doesn't re-anchor, so it gives a stolen keeper no fresh band.
+  const anchored = s.state().alarmWindowStart;
+  const params = s.params({ alarmPriceE8: E8(45) });
+  ok(s.h.send([updateParamsIx({ owner: s.owner.publicKey, reserve: s.reserve, params })], [s.owner]));
+  assert.deepEqual([s.state().alarmAnchorE8, s.state().alarmWindowStart], [E8(50), anchored]);
   s.h.advance(30);
   expectErrorCode(alarm(s.keeper, 44.99), ERR.AlarmMoveTooLarge);
 });
