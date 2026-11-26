@@ -94,3 +94,52 @@ Feature-specific: the dry run above, read-only, and a read-only devnet RPC looku
   confirms and fails loudly if it expired, so this only removes a false negative.
 - Dates: the brief says Nov 26-27; the log timestamps are all Nov 26 UTC (the flake was seen on Nov 27). The doc uses
   the log times.
+
+## Plan
+
+Steps 1-2 (code) and 3-6 (docs) are independent; step 7 needs both. No program change, no transaction sent.
+
+1. **`scripts/src/simulate.ts`** (new, ~15 lines): `simulateSigned(conn, tx)`, typed against
+   `Pick<Connection, "simulateTransaction">` so a fake can be passed. Builds
+   `new VersionedTransaction(tx.compileMessage(), tx.signatures.map((s) => s.signature ?? new Uint8Array(64)))` (or
+   `VersionedTransaction.deserialize(tx.serialize())`, whichever keeps the test exact) and returns
+   `conn.simulateTransaction(vtx, { replaceRecentBlockhash: true, sigVerify: false })`. No top-level side effects, so
+   the test can import it.
+2. **`scripts/src/test-transfer.ts`** (~2 lines): import `simulateSigned`, replace `conn.simulateTransaction(tx)`. The
+   signed `tx`, `--send` guard and `sendRawTransaction` stay as they are (the existing guard test in
+   `tests/unit/cctp.test.ts` keeps passing).
+3. **Read-only lookup**: `getTransaction` on run 2's devnet sig (`3yRh6z5Q…`) via the public devnet RPC to read the
+   sandbox program id (the program invoked with the `rescue` instruction). Also re-read the scratch `local-rescue-log.jsonl`
+   and `server-state.txt` for the exact numbers and times; quote only fields, no file copy.
+4. **`docs/rescue-log.md`** (~45 lines added): new intro sentence (no keeper rescue on mainnet yet; B-41 scenarios
+   open) and a "Live runs" section with the three entries exactly as in Scope (times UTC, Nov 26), each with full
+   signatures/hashes as links: Solscan (mainnet tx), Solana Explorer `?cluster=devnet` (two devnet sigs), the testnet
+   HyperEVM explorer (two forward txs), and the Hyperliquid explorer for the ledger hash. First line of each entry says
+   its limit (n = 1 hand-built transfer / not credited / credit open).
+5. **`README.md`** (~8 lines): two new "What's verified" rows (mainnet transfer: 9.701477 USDC credited 8.5 s after
+   burn, n = 1, not a keeper rescue; devnet sandbox: keeper rescue live on devnet in 1.076 s to Solana confirm,
+   final testnet credit open), both pointing to `docs/rescue-log.md`; adjust the "Every result below is from a run on
+   2026-11-26" note so it covers the live rows; drop "The judge sandbox deployed on devnet" from "Not yet verified
+   live" and reword the first bullet (rescue-log no longer empty); fix "**Not deployed yet**" under Program (mainnet
+   program not deployed; sandbox build on devnet at `<id from step 3>`); bump the `test:unit` count after step 7.
+6. **`docs/sandbox.md`** (~2 lines) and **`docs/README.md`** (1 line): sandbox runs on devnet (program id, link to the
+   rescue log) instead of "not done here (B-15)" / "once ... deployed"; index line drops "empty until the first live
+   rescue".
+7. **Tests** (`tests/unit/simulate.test.ts` new, ~40 lines; `tests/unit/docs.test.ts` +~10 lines), then checks:
+   `npm run lint`, `typecheck`, `test:unit`, `lint:rust`, one `test:program` regression run, and the manual dry run
+   `npm run test-transfer` (no `--send`, only if `.env` is present; output pasted in the PR). Then the marketing
+   hand-off line in `../tasks/marketing/07-from-the-build.md` (8.5 s mainnet credit, 1.076 s devnet rescue to Solana
+   confirm) with the PR number at ship.
+
+### Test cases
+
+| Done-when item                                              | Test                                                                                                                                                                                                                                                                                                                                |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `simulateSigned` calls once with the right tx and config    | `simulate.test.ts`: sign a 1-ix tx with two local keypairs and a dummy blockhash; fake conn records calls; assert one call, `vtx.message.serialize()` equals `tx.serializeMessage()`, signatures equal, config deep-equals `{ replaceRecentBlockhash: true, sigVerify: false }`, return value is the fake's object (same reference) |
+| `test-transfer.ts` has no direct `simulateTransaction` call | `simulate.test.ts`: read the file; no `simulateTransaction(` match, one `simulateSigned(tx)` match                                                                                                                                                                                                                                  |
+| Links resolve, `npm run` names exist                        | existing `docs.test.ts` tests (unchanged), extended to `docs/rescue-log.md` and `docs/sandbox.md` only if they are not already covered by the index check                                                                                                                                                                           |
+| All sigs and hashes in `rescue-log.md`, each in a link      | `docs.test.ts` new test: for the 3 Solana sigs, 2 forward tx hashes and the ledger hash, assert `rescue-log.md` matches `](https://...<value>...)`                                                                                                                                                                                  |
+| Dry run prints `simulation: ok`                             | manual, read-only, never `--send`                                                                                                                                                                                                                                                                                                   |
+
+Guards: the existing `test-transfer only broadcasts behind an explicit --send` test must stay green unchanged, and the
+prototype-name test covers the edited docs.
