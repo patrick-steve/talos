@@ -1,6 +1,6 @@
 # F-07: Oct 10 same-capital lanes replay
 
-**Task:** F-07 (B-40, data only) in `tasks/01-implementation.md` · **Depends on:** F-03 · **PR:** <#, filled at ship>
+**Task:** F-07 (B-40, data only) in `tasks/01-implementation.md` · **Depends on:** F-03 · **PR:** [#6](https://github.com/patrick-steve/talos/pull/6)
 
 ## What it is
 
