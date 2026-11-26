@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { PublicKey } from "@solana/web3.js";
+import { USDC_MINT } from "../helpers/addresses.js";
 
 const COMMON = [
   "local_token_usdc",
@@ -13,11 +14,8 @@ const COMMON = [
   "usdc_mint",
 ];
 const NETWORKS = {
-  mainnet: {
-    names: [...COMMON, "custody_usdc", "token_pair_19_usdc"],
-    usdc: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-  },
-  devnet: { names: COMMON, usdc: "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU" },
+  mainnet: { names: [...COMMON, "custody_usdc", "token_pair_19_usdc"], usdc: USDC_MINT.mainnet.toBase58() },
+  devnet: { names: COMMON, usdc: USDC_MINT.devnet.toBase58() },
 };
 
 for (const [net, { names, usdc }] of Object.entries(NETWORKS)) {

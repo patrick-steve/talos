@@ -63,6 +63,7 @@ test("unknown instruction returns 101", () => {
   const r = h.send([ix], [payer]);
   assert.equal(r.ok, false);
   assert.equal(r.code, INSTRUCTION_FALLBACK_NOT_FOUND);
+  assert.match(r.err, /InstructionErrorCustom \{ code: 101 \}/, "code is read from err, not only logs");
   expectErrorCode(r, INSTRUCTION_FALLBACK_NOT_FOUND);
   assert.throws(() => expectErrorCode(r, INSTRUCTION_FALLBACK_NOT_FOUND + 1), /expected custom error 102/);
 });

@@ -11,18 +11,9 @@ import {
   Transaction,
   type TransactionInstruction,
 } from "@solana/web3.js";
+import { MT_V2, type Network, PROGRAM_ID, TMM_V2, USDC_MINT } from "./addresses.js";
 
-export type Network = "mainnet" | "devnet";
-
-/** Circle CCTP V2 Solana programs (same IDs on both networks): https://developers.circle.com/cctp/solana-programs */
-export const TMM_V2 = new PublicKey("CCTPV2vPZJS2u2BBsUoscuikbYjnpFmbFsvVuJdgUMQe");
-export const MT_V2 = new PublicKey("CCTPV2Sm4AdWt5296sk4P66VBZ7bEhcARwFaaS9YPbeC");
-/** Circle USDC mints: https://developers.circle.com/stablecoins/usdc-contract-addresses */
-export const USDC_MINT: Record<Network, PublicKey> = {
-  mainnet: new PublicKey("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"),
-  devnet: new PublicKey("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"),
-};
-export const PROGRAM_ID = new PublicKey("G1mvfq7VmbYgbNZnceTptk5VJSpFJa3Pj9NQQx8r1JPY");
+export * from "./addresses.js";
 export const FIXTURES: Record<Network, URL> = {
   mainnet: new URL("../fixtures/mainnet/", import.meta.url),
   devnet: new URL("../fixtures/devnet/", import.meta.url),
@@ -31,6 +22,8 @@ export const TALOS_SO = new URL("../../target/deploy/talos.so", import.meta.url)
 
 /** Rent-exempt minimum for a 165-byte SPL token account. */
 const TOKEN_ACCOUNT_LAMPORTS = 2_039_280;
+/** Default tx compute budget, as in the prototype suites: room for a CCTP depositForBurn CPI. */
+const DEFAULT_CU_LIMIT = 400_000;
 
 export interface SendResult {
   ok: boolean;
@@ -54,14 +47,18 @@ function readProgram(url: URL): Buffer {
   return readFileSync(url);
 }
 
-/** Parses the custom error from "custom program error: 0x65" in the logs, else "Custom(101)" in the error. */
+/**
+ * Parses the custom error from LiteSVM's "InstructionErrorCustom { code: 101 }" (survives log truncation),
+ * else from a "custom program error: 0x65" log line.
+ */
 function customCode(logs: string[], err: string): number | undefined {
+  const m = /InstructionErrorCustom \{ code: (\d+) \}/.exec(err);
+  if (m) return Number(m[1]);
   for (const l of logs) {
-    const m = /custom program error: 0x([0-9a-f]+)/i.exec(l);
-    if (m) return parseInt(m[1], 16);
+    const h = /custom program error: 0x([0-9a-f]+)/i.exec(l);
+    if (h) return parseInt(h[1], 16);
   }
-  const m = /Custom\((\d+)\)/.exec(err);
-  return m ? Number(m[1]) : undefined;
+  return undefined;
 }
 
 export function createSvm({
@@ -132,7 +129,7 @@ export function createSvm({
       return AccountLayout.decode(Buffer.from(a.data)).amount;
     },
     /** Sends one tx (first signer pays). The blockhash is expired after, so identical txs can be resent. */
-    send(ixs: TransactionInstruction[], signers: Keypair[], cuLimit = 400_000): SendResult {
+    send(ixs: TransactionInstruction[], signers: Keypair[], cuLimit = DEFAULT_CU_LIMIT): SendResult {
       const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: cuLimit }), ...ixs);
       tx.recentBlockhash = svm.latestBlockhash();
       tx.feePayer = signers[0].publicKey;

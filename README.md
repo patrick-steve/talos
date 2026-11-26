@@ -17,8 +17,8 @@ wsl -e bash -lc 'source ~/.cargo/env; export PATH=$HOME/node24/bin:$HOME/.local/
 ```bash
 npm install
 anchor build --arch v0        # target/deploy/talos.so (SBPF v0: LiteSVM 0.8 can't load v3)
-npm run fetch:fixtures        # Circle's CCTP V2 programs into tests/fixtures/mainnet/ (JSON state is committed)
-npm run fetch:fixtures:devnet # same for tests/fixtures/devnet/
+npm run fetch:fixtures        # Circle's .so files into tests/fixtures/mainnet/, and refreshes the committed JSON state
+npm run fetch:fixtures:devnet # same for tests/fixtures/devnet/ (git checkout tests/fixtures keeps the pinned state)
 npm run check                 # lint, typecheck, unit tests, cargo fmt + clippy, LiteSVM program tests
 ```
 

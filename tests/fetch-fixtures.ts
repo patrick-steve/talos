@@ -4,18 +4,14 @@
 //   npm run fetch:fixtures:devnet   -> tests/fixtures/devnet/ (for the sandbox build's suites)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { Connection, PublicKey } from "@solana/web3.js";
+import { MT_V2 as MT, TMM_V2 as TMM, USDC_MINT } from "./helpers/addresses.js";
 
 const DEVNET = process.argv.includes("--devnet");
 const RPC = DEVNET
   ? "https://api.devnet.solana.com"
   : (process.env.SOLANA_RPC_URL ?? "https://api.mainnet-beta.solana.com");
 const conn = new Connection(RPC, "confirmed");
-// https://developers.circle.com/cctp/solana-programs and https://developers.circle.com/stablecoins/usdc-contract-addresses
-const TMM = new PublicKey("CCTPV2vPZJS2u2BBsUoscuikbYjnpFmbFsvVuJdgUMQe");
-const MT = new PublicKey("CCTPV2Sm4AdWt5296sk4P66VBZ7bEhcARwFaaS9YPbeC");
-const USDC = new PublicKey(
-  DEVNET ? "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU" : "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-);
+const USDC = USDC_MINT[DEVNET ? "devnet" : "mainnet"];
 /** CCTP domain of HyperEVM, and its USDC token address, left-padded to 32 bytes. */
 const HYPEREVM_DOMAIN = "19";
 const HYPEREVM_USDC = Buffer.concat([Buffer.alloc(12), Buffer.from("b88339CB7199b77E23DB6E890353E22632Ba630f", "hex")]);
