@@ -77,3 +77,58 @@ replay runs above.
 - Results are in-sample (floors calibrated on this day) and spot is not the perp mark; the doc says so up front.
 - The shrink realises losses at the 25% slice; "survives at 18% of size" is a real cost and is shown, not hidden.
 - Committing ~150 KB of JSON: acceptable as chart input; the `.so`/data rules don't cover it.
+
+## Plan
+
+Steps in order. Step 2 needs only `MAINT` from step 1 (write that export first); 3 needs 2; 4 needs 1 and 2; 6 needs 5. Steps 3 and 4 are independent of each other, as are 6 and 7 once 5 is done.
+
+1. **Move the kline loader** (~45 lines new, ~-40 in `oct10-alarm.ts`). Create `sim/klines.ts` with `START`, `END`,
+   `MAINT` (with the margining link), `Kline`, `KLINE_LIMIT` and `loadKlines(sym)` (cache `sim/data/<SYM>_1s_oct10.json`,
+   carry-forward fill), cut verbatim from `sim/oct10-alarm.ts`. `oct10-alarm.ts` imports `loadKlines`, `MAINT`,
+   `START`; everything else unchanged. Run `npx tsx sim/oct10-alarm.ts SOLUSDT|BTCUSDT|ETHUSDT`: 124 / 84 / 167.
+   Data: try the Binance download; if blocked, copy `margin-reserve/sim/data/*.json` (ignored) and note it in the PR.
+2. **`sim/lanes.ts`** (~60 lines). Header comment from the prototype (four lanes, same capital), Soterp -> Talos.
+   Exports `Lane = "none" | "static" | "rescueOnly" | "talos"`, `LANES`, `Klines = {lo, hi, cl}`, `LaneEvent {t, kind}`,
+   `LaneResult`, constants `RESERVE_X`, `LAND_SECS = 1 + ceil(TAU_FAST_SECS + 2)` (imported from the SDK instead of
+   the literal 8.4; same 12), `TAKER`, `SLIP`, `HORIZON_SECS`, `WARMUP_SECS = 3600`, `NOTIONAL = 1000`,
+   `SHRINK_FRACTION = 0.25`, `SHRINK_COOLDOWN_SECS = 60`, `CCTP_FAST_FEE = 1e-4`, `FORWARD_FEE_USDC = 0.25` (each with
+   a source link), and `runLane(lane, d, e, side, lev, coin, record = false)` with the prototype's loop line for line.
+   `MAINT` comes from `sim/klines.ts`. Pure: reads `d`, never writes it.
+3. **`tests/unit/lanes.test.ts`** (~90 lines, one test per Done-when item plus guards). Synthetic paths built in the
+   test: `flat(n, p)`, `ramp(n, p0, pctPerSec)` returning `{lo, hi, cl}` with `lo = hi = cl`; coin `SOL`, entry 0.
+   - _steady fall_: SOL 20x long on a 0.01%/s fall for 1 h: `none` liquidated, `static` not (or liquidated strictly
+     later); `liqT` set only when `liquidated`.
+   - _rescue lands LAND_SECS later, net of fees_: `rescueOnly` with `record` on a fall that trips the alarm, then
+     flat: exactly one `alarm_rescue_sent` and one `rescue_landed`, `landed.t - sent.t === LAND_SECS`,
+     `rescues === 1`. Fees: with `m = m0 + RESERVE_X * m0 * (1 - CCTP_FAST_FEE) - FORWARD_FEE_USDC` the edge is
+     `px* = (q * P0 - m) / (q * (1 - mm))`; a jump after the landing to `px* * (1 + 1e-6)` survives and to
+     `px* * (1 - 1e-6)` is liquidated, which pins the net amount without exposing internal state.
+   - _shrink rules_: `talos` on a long fall: first `shrink_25` strictly after `rescue_landed`; consecutive shrink
+     times differ by >= 60; `finalExposure` (if survived) equals `0.75 ** shrinks` within 1e-12; `rescueOnly` on the
+     same path has `shrinks === 0` and no `shrink_25` event.
+   - _same capital_: the same edge formula with `m = 3 * m0` decides `static` (jump just above survives, just below
+     liquidates) and with `m = m0` decides `none`; `rescueOnly`/`talos` hold `RESERVE_X * m0` off-venue (shown by the
+     fees test). No mutation: `assert.deepEqual` of a deep copy of the input after every lane.
+   - _short mirrors long_: the steady rise gives the short the same outcomes and event kinds as the long on the fall.
+   - _guards_: flat path, no lane fires an alarm; a path shorter than the horizon ends cleanly; `none` and `static`
+     never record rescue or shrink events.
+4. **`sim/oct10-lanes.ts`** (~70 lines). Thin CLI: loops SOL/BTC/ETH x 10/20 x long/short x entries every 300 s,
+   calls `loadKlines` and `runLane`, prints the table, picks `featured` (first SOL 20x long: `none` liquidated,
+   `talos` survives with a rescue) and `featuredRescue` (first SOL 10x long saved with no shrink), writes
+   `sim/out/oct10-lanes.json` with typed `LanesOut`. Logic and selection identical to the prototype.
+5. **Run and commit data** (no code; needs 4). `npx tsx sim/oct10-lanes.ts`: confirm 864; 375 / 84 / 84 / 0; featured SOL 20x
+   long 18:00 and SOL 10x long 21:00 with alarm 21:12:29, landed 21:12:41, bare liq 21:14:21. Diff the JSON against
+   the prototype's `margin-reserve/sim/out/oct10-lanes.json` if present (only the `soterp` -> `talos` key may differ).
+   Commit `sim/out/oct10-lanes.json` (~150 KB). Any difference is explained before touching code.
+6. **Docs** (~70 lines). `docs/oct10-replay.md` ported from `margin-reserve/docs/oct10-replay.md`: setup, caveats up
+   front (in-sample floors, spot as the mark proxy, no funding / fast allowance / keeper downtime), the table from the
+   run, the honest reading (rescue alone = parked margin, 84 = 84: the difference is where the money waits; zero needs
+   the shrink and costs size), shrink survivors' average size left (SOL 20x ~27%, 10x ~75%) reported separately from
+   the featured 20x case (survives at 18%), the two featured timelines, reproduce command. `docs/alarm.md` line 92:
+   replace the forward reference with a link to `oct10-replay.md`.
+7. **Checks**: `npm run lint`, `typecheck`, `test:unit`, `lint:rust`, `test:program` (untouched, stays green). Stage
+   files by name (the `node_modules` symlink is untracked).
+
+Files: `sim/klines.ts` (new, shared kline cache), `sim/oct10-alarm.ts` (imports the loader), `sim/lanes.ts` (new, pure
+lane sim), `sim/oct10-lanes.ts` (new, CLI), `sim/out/oct10-lanes.json` (new, chart data), `tests/unit/lanes.test.ts`
+(new), `docs/oct10-replay.md` (new), `docs/alarm.md` (link), this PRD. About 340 lines of code and docs in total.
