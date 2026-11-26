@@ -5,6 +5,7 @@
 import "dotenv/config";
 import { ExchangeClient, HttpTransport, InfoClient } from "@nktkas/hyperliquid";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { roundPx } from "./hl.js";
 
 // Both guards run before any client exists, so a wrong setup never reaches the network.
 const network = process.env.HL_NETWORK ?? "testnet";
@@ -52,7 +53,6 @@ const asset = meta.universe.findIndex((u) => u.name === COIN);
 if (asset < 0) throw new Error(`unknown coin ${COIN}`);
 const szDecimals = meta.universe[asset].szDecimals;
 const mid = Number((await info.allMids())[COIN]);
-const roundPx = (p: number) => Number(p.toPrecision(5)).toFixed(Math.max(0, 6 - szDecimals - 1)); // as hl.ts shrink
 const size = (NOTIONAL / mid).toFixed(szDecimals);
 
 await attempt("main: approveAgent (fresh agent, named)", "allowed", () =>
@@ -63,7 +63,9 @@ await attempt(`agent: updateLeverage ${COIN} isolated 5x`, "allowed", () =>
 );
 await attempt(`agent: open ~$${NOTIONAL} ${COIN} long (IOC)`, "allowed", () =>
   agentEx.order({
-    orders: [{ a: asset, b: true, p: roundPx(mid * 1.02), s: size, r: false, t: { limit: { tif: "Ioc" } } }],
+    orders: [
+      { a: asset, b: true, p: roundPx(mid * 1.02, szDecimals), s: size, r: false, t: { limit: { tif: "Ioc" } } },
+    ],
     grouping: "na",
   }),
 );
@@ -96,7 +98,9 @@ if (vault)
 else console.log("skipping vaultTransfer: set HL_TESTNET_VAULT to a testnet vault address to test it");
 await attempt(`agent: close the ${COIN} long (reduce-only IOC)`, "allowed", () =>
   agentEx.order({
-    orders: [{ a: asset, b: false, p: roundPx(mid * 0.98), s: size, r: true, t: { limit: { tif: "Ioc" } } }],
+    orders: [
+      { a: asset, b: false, p: roundPx(mid * 0.98, szDecimals), s: size, r: true, t: { limit: { tif: "Ioc" } } },
+    ],
     grouping: "na",
   }),
 );

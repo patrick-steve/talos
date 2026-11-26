@@ -36,4 +36,5 @@ route and its t3 is not a fast-transfer number.
 - **t3 to t4** is one agent action; zero for cross.
 - t3 comes from HyperCore's clock and the others from the keeper's, so a few hundred ms of skew is possible; the raw
   row time is kept so it can be checked.
-- `jq -c '{coin, fast, s: .secondsSinceAlarm, error}' docs/rescue-log.jsonl` gives one row per rescue.
+- `jq -c 'select(.secondsSinceAlarm) | {coin, fast, s: .secondsSinceAlarm, error}' docs/rescue-log.jsonl` gives one row
+  per keeper rescue (it skips the `watch-credit` lines, which have another shape).

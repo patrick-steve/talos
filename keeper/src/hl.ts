@@ -11,9 +11,25 @@ import type { Side } from "../../sdk/src/alarm.js";
 export const CREDIT_TYPES = ["send", "deposit", "cDeposit"];
 export const SHRINK_SLIPPAGE = 0.01; // the reduce-only IOC is priced 1% through the mark so it fills
 // Perps prices: 5 significant figures and at most 6 - szDecimals decimals (docs, "Tick and lot size").
-// We round to one decimal fewer, the same rounding agent-check's orders use.
 const PX_SIG_FIGS = 5;
 const MAX_PX_DECIMALS = 6;
+
+/** A valid perps order price. One decimal under the limit is still a valid tick, and it is the rounding the
+ *  prototype's testnet orders were accepted with, so we keep it rather than sit on the edge of the rule. */
+export const roundPx = (px: number, szDecimals: number) =>
+  Number(px.toPrecision(PX_SIG_FIGS)).toFixed(Math.max(0, MAX_PX_DECIMALS - szDecimals - 1));
+
+type LedgerDelta = { type: string; usdc?: string; amount?: string; user?: string; destination?: string };
+
+/** Flattens ledger rows for the credit watch. A `send` counts only when it arrives at `user`: an outgoing send of
+ *  the trader's own must not pass for the CCTP credit. */
+export function toLedgerRows(user: string, rows: { time: number; delta: unknown }[]): LedgerRow[] {
+  const me = user.toLowerCase();
+  return rows
+    .map((u) => ({ time: u.time, d: u.delta as LedgerDelta }))
+    .filter(({ d }) => d.type !== "send" || (d.destination?.toLowerCase() === me && d.user?.toLowerCase() !== me))
+    .map(({ time, d }) => ({ time, type: d.type, usdc: Number(d.usdc ?? d.amount ?? 0) }));
+}
 
 export interface LedgerRow {
   time: number; // ms, HyperCore's clock
@@ -84,11 +100,7 @@ export class HlReader {
 
   /** Non-funding ledger rows from `sinceMs`, flattened to the fields the credit watch needs. */
   async ledger(user: `0x${string}`, sinceMs: number): Promise<LedgerRow[]> {
-    const rows = await this.info.userNonFundingLedgerUpdates({ user, startTime: sinceMs });
-    return rows.map((u) => {
-      const d = u.delta as { type: string; usdc?: string; amount?: string };
-      return { time: u.time, type: d.type, usdc: Number(d.usdc ?? d.amount ?? 0) };
-    });
+    return toLedgerRows(user, await this.info.userNonFundingLedgerUpdates({ user, startTime: sinceMs }));
   }
 }
 
@@ -121,9 +133,8 @@ export class Agent {
     const s = (size * fraction).toFixed(szDecimals);
     if (Number(s) <= 0) return null;
     const px = side === "long" ? mark * (1 - SHRINK_SLIPPAGE) : mark * (1 + SHRINK_SLIPPAGE);
-    const p = Number(px.toPrecision(PX_SIG_FIGS)).toFixed(Math.max(0, MAX_PX_DECIMALS - szDecimals - 1));
     return this.ex.order({
-      orders: [{ a: asset, b: side === "short", p, s, r: true, t: { limit: { tif: "Ioc" } } }],
+      orders: [{ a: asset, b: side === "short", p: roundPx(px, szDecimals), s, r: true, t: { limit: { tif: "Ioc" } } }],
       grouping: "na",
     });
   }

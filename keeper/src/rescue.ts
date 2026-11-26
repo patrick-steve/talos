@@ -2,7 +2,7 @@
 // waits for the HyperCore credit, tops up isolated margin and, opt-in, shrinks. Every side effect goes through deps.
 import type { PublicKey } from "@solana/web3.js";
 import type { FeeQuote } from "../../sdk/src/cctp.js";
-import { SIDE_LONG, type ReserveAccount } from "../../sdk/src/program.js";
+import { SIDE_LONG, type ReserveAccount, type ReserveParams } from "../../sdk/src/program.js";
 import type { WatchConfig } from "./config.js";
 import type { Emit } from "./events.js";
 import { CREDIT_TYPES, type Agent, type HlReader } from "./hl.js";
@@ -17,7 +17,7 @@ export const CREDIT_TIMEOUT_MS = 120_000;
 export const CREDIT_LOOKBACK_MS = 5_000; // the venue's clock may trail ours
 export const SHRINK_FRACTION = 0.25;
 export const SHRINK_GAP_MS = 60_000;
-const RESCUE_WINDOW_SECS = 3600n; // programs/talos/src/lib.rs RESCUE_WINDOW_SECS
+const RESCUE_WINDOW_SECS = 3600n; // programs/talos/src/constants.rs RESCUE_WINDOW_SECS
 const ERROR_MAX = 300;
 
 /** Mirror of `pyth::alarm_crossed` (programs/talos/src/pyth.rs), so an uncrossed alarm costs no transaction. */
@@ -32,7 +32,13 @@ export interface RescueChain {
   readReserve(): Promise<ReserveAccount>;
   vaultBalance(mint: PublicKey): Promise<bigint>;
   /** Posts `update` and runs `rescue`; resolves once confirmed. */
-  sendRescue(a: { amount: bigint; maxFee: bigint; update: PriceUpdate }): Promise<{ sig: string; pythTxs: string[] }>;
+  sendRescue(a: {
+    amount: bigint;
+    maxFee: bigint;
+    update: PriceUpdate;
+    feedIdHex: string;
+    mint: PublicKey;
+  }): Promise<{ sig: string; pythTxs: string[] }>;
 }
 
 export interface RescuerDeps {
@@ -61,6 +67,7 @@ export interface RescueLogLine {
   pythPriceE8?: string;
   sig?: string;
   pythTxs?: string[];
+  attempts?: number; // sends made; when more than one, the fee and price are the last attempt's
   credited?: number;
   margin?: "isolated" | "cross" | "none";
   t: Partial<Record<Step, number>>;
@@ -70,6 +77,8 @@ export interface RescueLogLine {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, ERROR_MAX);
 const min = (...xs: bigint[]) => xs.reduce((a, b) => (b < a ? b : a));
+const max = (a: bigint, b: bigint) => (b > a ? b : a);
+export const feedHex = (p: ReserveParams) => "0x" + Buffer.from(p.pythFeedId).toString("hex");
 
 export class Rescuer {
   private inFlight = false;
@@ -96,6 +105,9 @@ export class Rescuer {
     const { reserve, t: t0 } = ctx;
     const r = await chain.readReserve();
     if (r.paused) return emit({ type: "error", reserve, error: "reserve is paused" });
+    const want = r.params.side === SIDE_LONG ? "long" : "short";
+    if (want !== ctx.pos.side)
+      return emit({ type: "error", reserve, error: `reserve protects a ${want}, position is ${ctx.pos.side}` });
     const nowS = BigInt(Math.floor(now() / 1000));
     if (r.lastRescueTs > 0n && nowS - r.lastRescueTs < BigInt(r.params.cooldownSecs)) return; // one still landing
 
@@ -143,22 +155,35 @@ export class Rescuer {
   ) {
     const { chain, price, quoteFee, emit, now, sleep } = this.d;
     const { reserve, pos } = ctx;
-    const feedIdHex = "0x" + Buffer.from(r.params.pythFeedId).toString("hex");
-    let maxFee = 0n;
-    let t1 = 0;
+    const feedIdHex = feedHex(r.params);
+    // Any attempt we sent may be the one that lands, so the credit watch starts at the first send and allows the
+    // largest fee of them all.
+    let firstT1 = 0;
+    let worstFee = 0n;
     let landed = false;
     let lastError = "";
+    const landedLate = async () => {
+      if (!firstT1) return false;
+      const again = await chain.readReserve().catch(() => null);
+      if (!again || again.lastRescueTs === r.lastRescueTs) return false;
+      stamp("solana_confirmed", now(), { landed: "reread" });
+      return true;
+    };
     for (let attempt = 1; attempt <= MAX_ATTEMPTS && !landed; attempt++) {
       if (attempt > 1) await sleep(RETRY_MS);
       try {
         const update = await price.latest(feedIdHex);
         if (!alarmCrossed(r.params.side, update.priceE8, r.params.alarmPriceE8, r.params.priceToleranceBps)) {
+          if (await landedLate()) {
+            landed = true;
+            break;
+          }
           emit({ type: "rescue_skipped", reserve, priceE8: update.priceE8, alarmPriceE8: r.params.alarmPriceE8 });
-          if (t1) line.error = "alarm no longer crossed after a failed send";
+          if (firstT1) line.error = "alarm no longer crossed after a failed send";
           return;
         }
         const quote = await quoteFee(amount);
-        maxFee = min(quote.maxFee, r.params.maxFeeCap);
+        const maxFee = min(quote.maxFee, r.params.maxFeeCap);
         const fast = maxFee === quote.maxFee; // a fee under the quote silently runs a ~28 s standard transfer
         Object.assign(line, {
           maxFee: maxFee.toString(),
@@ -170,22 +195,21 @@ export class Rescuer {
           emit({ type: "rescue_planned", reserve, amount, maxFee, fast, priceE8: update.priceE8 });
           return;
         }
-        t1 = now();
-        stamp("rescue_sent", t1, { amount, maxFee, fast, priceE8: update.priceE8, attempt });
-        const { sig, pythTxs } = await chain.sendRescue({ amount, maxFee, update });
+        const t1 = now();
+        const sent = { amount, maxFee, fast, priceE8: update.priceE8, attempt };
+        if (firstT1) emit({ type: "rescue_sent", reserve, t: t1, secondsSinceAlarm: (t1 - ctx.t) / 1000, ...sent });
+        else stamp("rescue_sent", (firstT1 = t1), sent); // the log keeps the first send as t1
+        worstFee = max(worstFee, maxFee);
+        line.attempts = attempt;
+        const { sig, pythTxs } = await chain.sendRescue({ amount, maxFee, update, feedIdHex, mint: r.mint });
         Object.assign(line, { sig, pythTxs });
         stamp("solana_confirmed", now(), { sig, pythTxs: pythTxs.length });
         landed = true;
       } catch (e) {
         lastError = message(e);
         // A send can fail on our side after it landed: the reserve says which, and a landed rescue is never resent.
-        const again = await chain.readReserve().catch(() => null);
-        if (t1 && again && again.lastRescueTs !== r.lastRescueTs) {
-          stamp("solana_confirmed", now(), { landed: "reread" });
-          landed = true;
-        } else {
-          emit({ type: "error", reserve, error: lastError, attempt });
-        }
+        if (await landedLate()) landed = true;
+        else emit({ type: "error", reserve, error: lastError, attempt });
       }
     }
     if (!landed) {
@@ -193,7 +217,7 @@ export class Rescuer {
       return emit({ type: "rescue_failed", reserve, error: lastError, attempts: MAX_ATTEMPTS });
     }
 
-    const credit = await this.waitForCredit(t1 - CREDIT_LOOKBACK_MS, amount - maxFee);
+    const credit = await this.waitForCredit(firstT1 - CREDIT_LOOKBACK_MS, amount - worstFee);
     if (!credit) {
       line.error = `no HyperCore credit within ${CREDIT_TIMEOUT_MS / 1000} s`;
       return emit({ type: "error", reserve, error: line.error, sig: line.sig });

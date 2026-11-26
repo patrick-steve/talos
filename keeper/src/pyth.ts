@@ -29,6 +29,12 @@ export interface PriceSource {
   latest(feedIdHex: string): Promise<PriceUpdate>;
 }
 
+/** `price * 10^expo` scaled to 1e8, truncated like the program's `to_e8`. */
+export function toE8(price: bigint, expo: number) {
+  const shift = expo + PRICE_DECIMALS;
+  return shift >= 0 ? price * 10n ** BigInt(shift) : price / 10n ** BigInt(-shift);
+}
+
 export function hermesPrice(url = HERMES_URL): PriceSource {
   const hermes = new HermesClient(url);
   return {
@@ -36,11 +42,9 @@ export function hermesPrice(url = HERMES_URL): PriceSource {
       const r = await hermes.getLatestPriceUpdates([feedIdHex], { encoding: "base64" });
       const p = r.parsed?.[0]?.price;
       if (!p) throw new Error(`Hermes returned no parsed price for ${feedIdHex}`);
-      const shift = p.expo + PRICE_DECIMALS;
       const raw = BigInt(p.price);
       if (raw <= 0n) throw new Error(`Hermes price ${p.price} is not positive`); // the program rejects it too
-      const priceE8 = shift >= 0 ? raw * 10n ** BigInt(shift) : raw / 10n ** BigInt(-shift);
-      return { data: r.binary.data, priceE8, publishTime: p.publish_time };
+      return { data: r.binary.data, priceE8: toE8(raw, p.expo), publishTime: p.publish_time };
     },
   };
 }

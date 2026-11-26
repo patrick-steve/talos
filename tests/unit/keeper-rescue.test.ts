@@ -19,7 +19,8 @@ import {
 } from "../../sdk/src/program.js";
 import type { WatchConfig } from "../../keeper/src/config.js";
 import type { EmitInput } from "../../keeper/src/events.js";
-import type { LedgerRow } from "../../keeper/src/hl.js";
+import { roundPx, toLedgerRows, type LedgerRow } from "../../keeper/src/hl.js";
+import { toE8 } from "../../keeper/src/pyth.js";
 import { Rescuer, alarmCrossed, type RescueLogLine } from "../../keeper/src/rescue.js";
 
 const HL_USER = "0x5632c831ae74093163f171e122199a244749e78e";
@@ -64,7 +65,8 @@ function reserveAccount(params: Partial<ReserveParams> = {}, over: Partial<Reser
   };
 }
 
-type SendMode = "ok" | "throw" | "land"; // land: the rescue lands on chain, then our side throws
+// land: the rescue lands on chain, then our side throws; late: our side throws and it lands 500 ms later
+type SendMode = "ok" | "throw" | "land" | "late";
 type Quote = typeof QUOTE;
 
 /** By default the credit row appears 3 s after the send, on the venue's clock. */
@@ -80,6 +82,7 @@ function rig(
     sends?: SendMode[];
     ledger?: (since: number, now: number, sentAt: number) => LedgerRow[];
     isolated?: boolean;
+    posSide?: Side;
     agent?: boolean;
     dryRun?: boolean;
   } = {},
@@ -87,6 +90,7 @@ function rig(
   let now = T0;
   let r = o.reserve ?? reserveAccount();
   let sentAt = 0;
+  let landAt = Infinity;
   const prices = [...(o.prices ?? [99n * E8])];
   const quotes = [...(o.quotes ?? [QUOTE])];
   const modes = [...(o.sends ?? [])];
@@ -98,7 +102,10 @@ function rig(
   const agentCalls: unknown[][] = [];
   const rescuer = new Rescuer(CFG, {
     chain: {
-      readReserve: async () => r,
+      readReserve: async () => {
+        if (now >= landAt) [r, landAt] = [{ ...r, lastRescueTs: BigInt(Math.floor(landAt / 1000)) }, Infinity];
+        return r;
+      },
       vaultBalance: async () => o.vault ?? 200n * USDC,
       sendRescue: async ({ amount, maxFee, update }) => {
         sends.push({ amount, maxFee, priceE8: update.priceE8 });
@@ -106,6 +113,7 @@ function rig(
         now += 400;
         const mode = modes.shift() ?? "ok";
         if (mode === "land") r = { ...r, lastRescueTs: BigInt(Math.floor(now / 1000)) };
+        if (mode === "late") landAt = now + 500;
         if (mode !== "ok") throw new Error(`send ${mode}`);
         return { sig: "SIG", pythTxs: ["P1", "SIG"] };
       },
@@ -151,7 +159,7 @@ function rig(
       reserve: "R",
       pos: {
         coin: "SOL",
-        side: "long",
+        side: o.posSide ?? "long",
         size: 2,
         entryPx: 120,
         liqPx: 95,
@@ -259,6 +267,41 @@ test("one transfer in flight: concurrent alarms, on-chain cooldown, three failur
   assert.deepEqual(Object.keys(landed.logs[0].t).sort(), [...STEPS].sort());
 });
 
+test("a send that lands after the re-read: a recovered price still finds it, and the credit allows the first fee", async () => {
+  const recovered = rig({ sends: ["late"], prices: [99n * E8, 101n * E8] });
+  await recovered.alarm();
+  assert.equal(recovered.sends.length, 1);
+  assert.equal(recovered.of("solana_confirmed")[0].landed, "reread");
+  assert.equal(recovered.of("rescue_skipped").length, 0);
+  assert.equal(recovered.logs[0].error, undefined);
+  assert.equal(recovered.of("margin_added").length, 1);
+
+  // Attempt 1 (larger fee) lands late; attempt 2 (smaller fee) throws. Its credit is net of attempt 1's fee and
+  // arrives 3 s after the first send.
+  const big = { bps: 2, forwardFeeHigh: 300_000n };
+  const net1 = Number(50n * USDC - maxFeeFor(50n * USDC, big.bps, big.forwardFeeHigh)) / 1e6;
+  const first = T0 + 50; // the fake Hermes takes 50 ms
+  const g = rig({
+    sends: ["late", "throw"],
+    quotes: [big, QUOTE],
+    ledger: (_since, now) => (now >= first + 3000 ? [{ time: first + 3000, type: "deposit", usdc: net1 }] : []),
+  });
+  await g.alarm();
+  assert.equal(g.sends.length, 2);
+  assert.equal(g.of("hl_credited")[0].usdc, net1);
+  assert.equal(g.logs[0].t.rescue_sent, first);
+  assert.equal(g.logs[0].attempts, 2);
+});
+
+test("a position on the side the reserve does not protect is an error: no send, top-up or shrink", async () => {
+  for (const vault of [200n * USDC, 0n]) {
+    const g = rig({ reserve: reserveAccount({ shrinkOptIn: true }), vault, posSide: "short" });
+    await g.alarm();
+    assert.deepEqual([g.sends.length, g.agentCalls.length, g.logs.length], [0, 0, 0]);
+    assert.match(String(g.of("error")[0]?.error), /reserve protects a long, position is short/);
+  }
+});
+
 test("price guard at the tolerance edge (the program's vectors): not crossed sends nothing", async () => {
   const cases: [number, bigint, boolean][] = [
     [SIDE_LONG, 10_050_000_000n, true],
@@ -268,7 +311,8 @@ test("price guard at the tolerance edge (the program's vectors): not crossed sen
   ];
   for (const [side, priceE8, fires] of cases) {
     assert.equal(alarmCrossed(side, priceE8, 100n * E8, 50), fires);
-    const g = rig({ reserve: reserveAccount({ side }), prices: [priceE8] });
+    const posSide = side === SIDE_LONG ? "long" : "short";
+    const g = rig({ reserve: reserveAccount({ side }), prices: [priceE8], posSide });
     await g.alarm();
     assert.equal(g.sends.length, fires ? 1 : 0, `side ${side} price ${priceE8}`);
     assert.equal(g.of("rescue_skipped").length, fires ? 0 : 1);
@@ -371,6 +415,29 @@ test("a paused reserve is an error and sends nothing", async () => {
   await g.alarm();
   assert.equal(g.sends.length, 0);
   assert.match(String(g.of("error")[0]?.error), /paused/);
+});
+
+test("ledger rows: a send counts only when it arrives at the trader", () => {
+  const STRANGER = "0x0000000000000000000000000000000000000001";
+  const rows = toLedgerRows(HL_USER, [
+    { time: 1, delta: { type: "send", user: STRANGER, destination: HL_USER.toUpperCase(), usdc: "49.9" } },
+    { time: 2, delta: { type: "send", user: HL_USER, destination: STRANGER, usdc: "60" } },
+    { time: 3, delta: { type: "cDeposit", amount: "49.8" } },
+  ]);
+  assert.deepEqual(rows, [
+    { time: 1, type: "send", usdc: 49.9 },
+    { time: 3, type: "cDeposit", usdc: 49.8 },
+  ]);
+});
+
+test("Hermes expo to 1e8 (the program's to_e8 vectors) and the order price rounding", () => {
+  assert.equal(toE8(7_113_467_945n, -8), 7_113_467_945n);
+  assert.equal(toE8(71_134_679_450n, -9), 7_113_467_945n);
+  assert.equal(toE8(7_113n, 0), 711_300_000_000n);
+  assert.equal(toE8(711_346n, -4), 7_113_460_000n);
+  assert.equal(roundPx(71.13467, 2), "71.135"); // 5 significant figures, 6 - 2 - 1 decimals
+  assert.equal(roundPx(0.123456, 0), "0.12346");
+  assert.equal(roundPx(97_123.4, 5), "97123");
 });
 
 test("agent-check refuses to start without the testnet key or off testnet", () => {

@@ -93,8 +93,9 @@ short, cross, 20x) for 30 s. 30 `tick` events, 0 `error`; first tick mark 71.19,
 `Rescuer.onAlarm(ctx)` (`keeper/src/rescue.ts`) runs on every crossed tick the watcher reports. t0 is `ctx.t`, the
 tick that started this rescue.
 
-1. **One in flight.** A second call while one is running returns at once. Re-read the reserve: paused is an `error`;
-   inside the on-chain cooldown (`lastRescueTs + cooldownSecs`) it returns, because the last rescue is still landing.
+1. **One in flight.** A second call while one is running returns at once. Re-read the reserve: paused is an `error`,
+   and so is a position on the side the reserve does not protect (nothing is sent, topped up or shrunk); inside the
+   on-chain cooldown (`lastRescueTs + cooldownSecs`) it returns, because the last rescue is still landing.
 2. **Amount** = min(vault, `maxPerRescue`, hourly cap left in the 3600 s window). A vault under 1 USDC emits
    `reserve_empty`, an amount under 1 USDC emits `refused_cap`; both then try the shrink.
 3. **Up to 3 attempts**, 1 s apart, each with a fresh Hermes price for the reserve's own `pythFeedId` and a fresh Iris
@@ -103,10 +104,12 @@ tick that started this rescue.
    transaction. `maxFee` = min(`maxFeeFor` of the quote ([cctp.md](cctp.md)), `maxFeeCap`); a clamped fee is logged
    `fast: false`, because it runs as a ~28 s standard transfer. The flow posts the price with the receiver SDK
    (`closeUpdateAccounts: true`, priority fee 200,000 micro-lamports, each tx sent with `maxRetries: 3`) and runs
-   `rescue` in the same set (`keeper/src/pyth.ts`). After a throw it re-reads the reserve: if `lastRescueTs` moved, the
-   rescue landed and is never resent (`solana_confirmed` with `landed: "reread"`).
-4. **Credit watch.** Poll `userNonFundingLedgerUpdates` every 500 ms for 120 s for a `send`, `deposit` or `cDeposit`
-   row at or after t1 - 5 s worth at least `amount - maxFee`.
+   `rescue` in the same set (`keeper/src/pyth.ts`). After a throw, and before giving up on a price that has since
+   recovered, it re-reads the reserve: if `lastRescueTs` moved, an earlier send landed and is never resent
+   (`solana_confirmed` with `landed: "reread"`).
+4. **Credit watch.** Poll `userNonFundingLedgerUpdates` every 500 ms for 120 s for a `send` to the trader, `deposit` or
+   `cDeposit` row at or after the first send's t1 - 5 s worth at least `amount` minus the largest `maxFee` sent (any
+   attempt may be the one that landed). The trader's own outgoing sends never count.
 5. **Top-up.** Cross margin uses the credit as it lands, so there is no agent call. Isolated: the agent calls
    `updateIsolatedMargin` with the credited USDC. Isolated without an agent key is an `error`: the credit sits in the
    free balance.
@@ -114,7 +117,7 @@ tick that started this rescue.
    least 60 s ago: a reduce-only IOC for 25% of the size, priced 1% through the mark; for isolated, the freed margin
    (withdrawable after minus before) goes back into the position.
 
-`DRY_RUN=1` never reaches the executor (the watcher skips `onAlarm`), loads no keypair, and the live chain adapter
+Any `DRY_RUN` other than empty or `0` is a dry run, so a typo cannot run the keeper live. A dry run never reaches the executor (the watcher skips `onAlarm`), loads no keypair, and the live chain adapter
 refuses to send. The executor's own dry-run mode stops at `rescue_planned` with no send, agent call or log line.
 
 ## Latency log
@@ -154,7 +157,9 @@ git); `npm run watch-credit` writes its manual transfers to the same file. How t
 `keeper/src/main.ts` builds, per position: a `RescueChain` (the reserve read with `decodeReserve`, the vault balance at
 `vaultAta`, and `postWithRescue` with `rescueIx` and a fresh CCTP event keypair), `hermesPrice(HERMES_URL)`,
 `quoteMaxFee` from Iris, the `HlReader`, an `Agent` from `process.env[agentKeyEnv]`, and the log writer. Live mode needs
-`KEEPER_KEYPAIR_PATH`, the keypair set as `keeper` in the reserve params. Every dependency is an interface, so F-12's
+`KEEPER_KEYPAIR_PATH`, the keypair set as `keeper` in the reserve params; it refuses to start without it. If public
+Hermes answers `401 unauthorized` (it did from the build machine on 2026-11-26), set `HERMES_URL` to a keyed endpoint,
+or every rescue attempt fails before it sends. Every dependency is an interface, so F-12's
 sandbox can inject a mock price (`PriceSource`) and a simulated position (the watcher's `read`) without touching the
 executor.
 
