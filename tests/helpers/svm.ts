@@ -128,9 +128,13 @@ export function createSvm({
       if (!a) throw new Error(`no token account at ${addr.toBase58()}`);
       return AccountLayout.decode(Buffer.from(a.data)).amount;
     },
-    /** Sends one tx (first signer pays). The blockhash is expired after, so identical txs can be resent. */
+    /**
+     * Sends one tx (first signer pays). The blockhash is expired after, so identical txs can be resent.
+     * cuLimit 0 leaves out the compute-budget ix, for txs (a CCTP receive) that only fit a legacy tx without it.
+     */
     send(ixs: TransactionInstruction[], signers: Keypair[], cuLimit = DEFAULT_CU_LIMIT): SendResult {
-      const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: cuLimit }), ...ixs);
+      const budget = cuLimit ? [ComputeBudgetProgram.setComputeUnitLimit({ units: cuLimit })] : [];
+      const tx = new Transaction().add(...budget, ...ixs);
       tx.recentBlockhash = svm.latestBlockhash();
       tx.feePayer = signers[0].publicKey;
       tx.sign(...signers);
