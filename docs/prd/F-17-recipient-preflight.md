@@ -1,6 +1,6 @@
 # F-17: Recipient preflight
 
-**Task:** B-28 / B-31 follow-up (found in the first live devnet sandbox run, Nov 27) · **Depends on:** F-16 · **PR:** <#, filled at ship>
+**Task:** B-28 / B-31 follow-up (found in the first live devnet sandbox run, Nov 27) · **Depends on:** F-16 · **PR:** [#18](https://github.com/patrick-steve/talos/pull/18)
 
 ## What it is
 
