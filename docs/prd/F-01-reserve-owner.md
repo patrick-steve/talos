@@ -36,7 +36,8 @@ Users: the trader (owner CLI, web app), the keeper (`update_alarm`, reads `Reser
   `parseRescueSent`: F-05 (and F-02 for the SDK's `cctp.ts`).
 - `sandbox_set_price`, `MockPrice`, `SandboxOnly`: F-09.
 - `set_keeper` / `revoke_keeper` (B-11 wording): not separate instructions. The owner changes or revokes the keeper
-  through `update_params` (a new keeper key, or `set_paused`), as the prototype does. No follow-up needed.
+  through `update_params` (a new keeper key), as the prototype does; `set_paused` blocks rescues but not keeper
+  alarm moves. No follow-up needed.
 - `in_flight_until`, `max_lent_bps` and Jupiter Lend (B-10/B-14 wording): the prototype uses `cooldown_secs`
   instead of in-flight tracking, and lending is cut (B-14). Not in the layout.
 - `sdk/src/web3.ts`: the prototype's re-export existed for a separate `tests/` package; Talos is one package. Dropped.
@@ -98,7 +99,7 @@ Files after this PR: `programs/talos/src/{lib,state,errors,constants}.rs`, `sdk/
 - `anchor-spl` is already linked by F-00 with `use anchor_spl as _;`; that line goes once the token CPIs use it.
 - Keeper moves are bounded relative to the current alarm, so repeated 30 s steps can drift far over time; this is
   the prototype's accepted trade-off (docs/security-model.md: "move the alarm a little at a time"); the owner
-  can pause or change the keeper.
+  can change the keeper through `update_params`.
 
 ## Plan
 

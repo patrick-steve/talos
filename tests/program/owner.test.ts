@@ -13,6 +13,7 @@ import {
 import {
   ERR,
   SIDE_LONG,
+  SIDE_SHORT,
   decodeReserve,
   depositIx,
   initReserveIx,
@@ -28,6 +29,7 @@ import { PROGRAM_ID, USDC_MINT, createSvm, expectErrorCode, type SendResult } fr
 
 /** Anchor framework errors (anchor-lang ErrorCode). */
 const CONSTRAINT_HAS_ONE = 2001;
+const CONSTRAINT_ASSOCIATED = 2009;
 const CONSTRAINT_ADDRESS = 2012;
 const CONSTRAINT_TOKEN_OWNER = 2015;
 
@@ -35,6 +37,8 @@ const HL = "0x" + "11".repeat(20);
 const SOL_FEED = "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d";
 const USDC = (x: number) => BigInt(Math.round(x * 1e6));
 const E8 = (x: number) => BigInt(Math.round(x * 1e8));
+/** Rent-exempt minimum for an 82-byte SPL mint. */
+const MINT_RENT_LAMPORTS = 1_461_600;
 const ALARM_UPDATED = createHash("sha256").update("event:AlarmUpdated").digest().subarray(0, 8);
 
 /** AlarmUpdated events from "Program data:" log lines. */
@@ -125,7 +129,13 @@ test("init_reserve rejects a zero recipient and a non-USDC mint", () => {
     },
     data,
   );
-  s.h.svm.setAccount(fakeMint, { lamports: 1_461_600, data, owner: TOKEN_PROGRAM_ID, executable: false, rentEpoch: 0 });
+  s.h.svm.setAccount(fakeMint, {
+    lamports: MINT_RENT_LAMPORTS,
+    data,
+    owner: TOKEN_PROGRAM_ID,
+    executable: false,
+    rentEpoch: 0,
+  });
   const ix = initReserveIx({ owner: s.owner.publicKey, hlRecipient: HL, params: s.params(), mint: fakeMint });
   expectErrorCode(s.h.send([ix], [s.owner]), CONSTRAINT_ADDRESS);
 });
@@ -146,8 +156,7 @@ test("init_reserve rejects each out-of-bounds parameter", () => {
     ["default keeper", { keeper: PublicKey.default }],
   ];
   for (const [name, over] of bad) {
-    const r = s.init(s.params(over));
-    assert.equal(r.code, ERR.InvalidParams, name);
+    assert.doesNotThrow(() => expectErrorCode(s.init(s.params(over)), ERR.InvalidParams), name);
   }
 });
 
@@ -159,10 +168,13 @@ test("init_reserve accepts every parameter at its bound", () => {
     keeperAlarmMoveBps: 2000,
     maxPerHour: USDC(50),
   };
-  for (const maxPriceAgeSecs of [5, 120]) {
+  for (const [maxPriceAgeSecs, side] of [
+    [5, SIDE_LONG],
+    [120, SIDE_SHORT],
+  ]) {
     const s = setup({ init: false });
-    ok(s.init(s.params({ ...edge, maxPriceAgeSecs })));
-    assert.equal(s.state().params.maxPriceAgeSecs, maxPriceAgeSecs);
+    ok(s.init(s.params({ ...edge, maxPriceAgeSecs, side })));
+    assert.deepEqual([s.state().params.maxPriceAgeSecs, s.state().params.side], [maxPriceAgeSecs, side]);
   }
 });
 
@@ -185,6 +197,20 @@ test("withdraw: owner only, within the vault, to their own token account, even w
   expectErrorCode(s.move(withdrawIx, s.owner, 0n), ERR.ZeroAmount);
   expectErrorCode(s.move(withdrawIx, s.owner, USDC(90) + 1n), ERR.InsufficientReserve);
   expectErrorCode(s.move(withdrawIx, s.owner, USDC(1), s.strangerUsdc), CONSTRAINT_TOKEN_OWNER);
+
+  // A substituted vault: another reserve's ATA, or a non-ATA token account the reserve owns.
+  const other = vaultAta(reservePda(s.owner.publicKey, "0x" + "22".repeat(20)));
+  const loose = Keypair.generate().publicKey;
+  s.h.setTokenAccount(other, reservePda(s.owner.publicKey, "0x" + "22".repeat(20)), USDC(5));
+  s.h.setTokenAccount(loose, s.reserve, USDC(5));
+  for (const [vault, code] of [
+    [other, CONSTRAINT_TOKEN_OWNER],
+    [loose, CONSTRAINT_ASSOCIATED],
+  ] as const) {
+    const ix = withdrawIx({ owner: s.owner.publicKey, reserve: s.reserve, ownerToken: s.ownerUsdc, amount: USDC(1) });
+    ix.keys[2].pubkey = vault;
+    expectErrorCode(s.h.send([ix], [s.owner]), code);
+  }
 
   ok(s.h.send([setPausedIx({ owner: s.owner.publicKey, reserve: s.reserve, paused: true })], [s.owner]));
   ok(s.move(withdrawIx, s.owner, USDC(90)));
@@ -245,6 +271,8 @@ test("update_alarm: keeper moves within the step and interval; owner sets any al
   ok(o);
   assert.deepEqual(alarmEvents(o.logs), [{ byKeeper: false, old: E8(59.85), new: E8(50) }]);
   ok(alarm(s.owner, 120));
+  s.h.advance(30);
+  expectErrorCode(alarm(s.keeper, 132.1), ERR.AlarmMoveTooLarge); // over 10% upward
   const st = s.state();
   assert.equal(st.params.alarmPriceE8, E8(120));
   assert.equal(st.hlRecipient, HL);

@@ -34,7 +34,7 @@ export const ERR = {
   Overflow: 6019,
 } as const;
 
-/** Anchor discriminators: sha256("global:<ix>")[..8], sha256("account:Reserve")[..8], sha256("event:AlarmUpdated")[..8]. */
+/** Anchor discriminators: sha256("global:<ix>")[..8] and sha256("account:Reserve")[..8]. */
 export const DISC = {
   initReserve: [138, 245, 71, 225, 153, 4, 3, 43],
   deposit: [242, 35, 198, 137, 82, 225, 242, 182],

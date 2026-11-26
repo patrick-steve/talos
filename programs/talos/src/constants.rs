@@ -9,7 +9,7 @@ pub const USDC_MINT: Pubkey = pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTD
 #[cfg(feature = "devnet")]
 pub const USDC_MINT: Pubkey = pubkey!("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU");
 
-/// Pyth vs. Hyperliquid mark price slack (measured gap is about 0.1%); more lets rescues fire early.
+/// Pyth vs. Hyperliquid mark price slack; more lets rescues fire early.
 pub const MAX_PRICE_TOLERANCE_BPS: u16 = 200;
 /// Fresher than 5 s is rarely landable; older than 2 min no longer proves where the market is.
 pub const MIN_PRICE_AGE_SECS: u32 = 5;
