@@ -1,6 +1,6 @@
 # F-04: Jupiter Perps CPI proof as one command
 
-**Task:** F-04 (B-42) in `tasks/01-implementation.md` · **Depends on:** F-00 · **PR:** <#, filled at ship>
+**Task:** F-04 (B-42) in `tasks/01-implementation.md` · **Depends on:** F-00 · **PR:** [#4](https://github.com/patrick-steve/talos/pull/4)
 
 ## What it is
 
