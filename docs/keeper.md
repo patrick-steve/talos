@@ -1,9 +1,10 @@
-# Keeper: watcher and event stream
+# Keeper: watcher, rescue executor and event stream
 
-The keeper is the off-chain half of Talos. This part (F-08) only watches: it reads each protected perps position once
-per tick, works out how far it is from liquidation, asks the alarm engine ([alarm.md](alarm.md), `decide()`) whether to
-send the backup, and publishes every step as an event. It never signs or sends anything. The rescue itself (Pyth post,
-`rescue` instruction, CCTP credit, agent top-up or shrink) is F-11 and plugs in through one hook.
+The keeper is the off-chain half of Talos. The watcher (F-08) reads each protected perps position once per tick, works
+out how far it is from liquidation, asks the alarm engine ([alarm.md](alarm.md), `decide()`) whether to send the
+backup, and publishes every step as an event. The rescue executor (F-11, `keeper/src/rescue.ts`) plugs in through the
+watcher's `onAlarm` hook: it posts a fresh Pyth price and calls `rescue` in the same transaction set, waits for the
+CCTP credit on HyperCore, tops up isolated margin with the trader's agent key and, opt-in, shrinks the position.
 
 ## The loop
 
@@ -36,9 +37,24 @@ bigints are sent as strings.
 | `alarm`           | distance falls below the alarm distance        | `mark`, `liqPx`, `distance`, `alarm`, `dryRun`                      |
 | `alarm_cleared`   | distance back above the alarm, or no liq price | same as `alarm`                                                     |
 | `position_closed` | a watched position is gone                     | none                                                                |
-| `error`           | read or evaluation failed                      | `error` (message, at most 300 characters)                           |
+| `error`           | read, evaluation or a rescue step failed       | `error` (message, at most 300 characters), `attempt` when retried   |
 
-`distance` and `alarm` are fractions of the mark (0.014 = 1.4%). F-11 and F-12 add their own types.
+Rescue events (`keeper/src/rescue.ts`). The four timed ones carry `secondsSinceAlarm = (t - t0) / 1000`:
+
+| Type               | When                                                | Payload                                          |
+| ------------------ | --------------------------------------------------- | ------------------------------------------------ |
+| `rescue_planned`   | executor dry run only, instead of sending           | `amount`, `maxFee`, `fast`, `priceE8`            |
+| `rescue_sent`      | t1, just before the Pyth post + `rescue` flow       | `amount`, `maxFee`, `fast`, `priceE8`, `attempt` |
+| `solana_confirmed` | t2, the flow confirmed                              | `sig`, `pythTxs` (count), or `landed: "reread"`  |
+| `hl_credited`      | t3, the credit row's own time on HyperCore          | `usdc`, `ledgerType`                             |
+| `margin_added`     | t4, isolated margin added (cross: t4 = t3)          | `margin` (`isolated` or `cross`), `usdc`         |
+| `rescue_skipped`   | the Hermes price has not crossed the on-chain alarm | `priceE8`, `alarmPriceE8`                        |
+| `rescue_failed`    | three attempts failed and none landed               | `error`, `attempts`                              |
+| `reserve_empty`    | vault below 1 USDC                                  | `vault`                                          |
+| `refused_cap`      | the per-rescue or hourly cap leaves under 1 USDC    | `hourlyLeft`, `maxPerRescue`                     |
+| `shrunk`           | the opt-in shrink ran                               | `fraction` (0.25), `readdedUsdc`                 |
+
+`distance` and `alarm` are fractions of the mark (0.014 = 1.4%). F-12 adds its own types.
 
 `startEvents(port, logFile, routes)` also takes POST routes (JSON body up to 10 kB; a throw or bad JSON returns 400 with
 `{ error }`), answers `OPTIONS` with 204 and CORS for any origin. The watcher passes none; F-12's sandbox uses them.
@@ -48,16 +64,17 @@ bigints are sent as strings.
 `keeper/config.json`, or the path in `KEEPER_CONFIG`; see `keeper/config.example.json`. Checked at start; a bad field
 stops the keeper with `config: <field> ...`.
 
-| Field                     | Default  | Meaning                                   |
-| ------------------------- | -------- | ----------------------------------------- |
-| `rpc`                     | none     | Solana RPC (used by F-11)                 |
-| `testnetHl`               | `false`  | read the perps testnet instead of mainnet |
-| `tickMs`                  | `1000`   | poll interval, positive integer           |
-| `eventsPort`              | `8787`   | event server port, positive integer       |
-| `positions[].owner`       | required | reserve owner's Solana pubkey             |
-| `positions[].hlUser`      | required | owner's perps address, `0x` + 40 hex      |
-| `positions[].coin`        | required | market, e.g. `SOL`                        |
-| `positions[].agentKeyEnv` | none     | env var with the agent key (used by F-11) |
+| Field                     | Default                               | Meaning                                                           |
+| ------------------------- | ------------------------------------- | ----------------------------------------------------------------- |
+| `rpc`                     | `SOLANA_RPC_URL`, then public mainnet | Solana RPC for the reserve and the rescue                         |
+| `rescueLog`               | `docs/rescue-log.jsonl`               | rescue latency log; a relative path is from the working directory |
+| `testnetHl`               | `false`                               | read the perps testnet instead of mainnet                         |
+| `tickMs`                  | `1000`                                | poll interval, positive integer                                   |
+| `eventsPort`              | `8787`                                | event server port, positive integer                               |
+| `positions[].owner`       | required                              | reserve owner's Solana pubkey                                     |
+| `positions[].hlUser`      | required                              | owner's perps address, `0x` + 40 hex                              |
+| `positions[].coin`        | required                              | market, e.g. `SOL`                                                |
+| `positions[].agentKeyEnv` | none                                  | env var with the trader's agent key (never logged)                |
 
 ## Running dry
 
@@ -71,10 +88,100 @@ Smoke run, 2026-11-26: `DRY_RUN=1` against public mainnet address `0x5632c831ae7
 short, cross, 20x) for 30 s. 30 `tick` events, 0 `error`; first tick mark 71.19, liquidation 783.24, distance 10.0
 (1000%), alarm 1.4% (the SOL floor). Parsing of the live response held.
 
-## F-11 hook
+## Rescue flow
 
-```ts
-new Watcher(cfg, { read, emit, dryRun, onAlarm: async ({ reserve, pos, mark, decision, t }) => { ... } });
+`Rescuer.onAlarm(ctx)` (`keeper/src/rescue.ts`) runs on every crossed tick the watcher reports. t0 is `ctx.t`, the
+tick that started this rescue.
+
+1. **One in flight.** A second call while one is running returns at once. Re-read the reserve: paused is an `error`,
+   and so is a position on the side the reserve does not protect (nothing is sent, topped up or shrunk); inside the
+   on-chain cooldown (`lastRescueTs + cooldownSecs`) it returns, because the last rescue is still landing.
+2. **Amount** = min(vault, `maxPerRescue`, hourly cap left in the 3600 s window). A vault under 1 USDC emits
+   `reserve_empty`, an amount under 1 USDC emits `refused_cap`; both then try the shrink.
+3. **Up to 3 attempts**, 1 s apart, each with a fresh Hermes price for the reserve's own `pythFeedId` and a fresh Iris
+   quote. If the price has not crossed the on-chain alarm (`alarmCrossed`, the bigint mirror of the program's
+   `pyth::alarm_crossed`, tolerance included) it emits `rescue_skipped` and stops, so an uncrossed alarm costs no
+   transaction. `maxFee` = min(`maxFeeFor` of the quote ([cctp.md](cctp.md)), `maxFeeCap`); a clamped fee is logged
+   `fast: false`, because it runs as a ~28 s standard transfer. The flow posts the price with the receiver SDK
+   (`closeUpdateAccounts: true`, priority fee 200,000 micro-lamports, each tx sent with `maxRetries: 3`) and runs
+   `rescue` in the same set (`keeper/src/pyth.ts`). After a throw, and before giving up on a price that has since
+   recovered, it re-reads the reserve: if `lastRescueTs` moved, an earlier send landed and is never resent
+   (`solana_confirmed` with `landed: "reread"`).
+4. **Credit watch.** Poll `userNonFundingLedgerUpdates` every 500 ms for 120 s for a `send` to the trader, `deposit` or
+   `cDeposit` row at or after the first send's t1 - 5 s worth at least `amount` minus the largest `maxFee` sent (any
+   attempt may be the one that landed). The trader's own outgoing sends never count.
+5. **Top-up.** Cross margin uses the credit as it lands, so there is no agent call. Isolated: the agent calls
+   `updateIsolatedMargin` with the credited USDC. Isolated without an agent key is an `error`: the credit sits in the
+   free balance.
+6. **Shrink** (opt-in, `shrinkOptIn`), only when the reserve cannot pay, an agent key is set and the last shrink was at
+   least 60 s ago: a reduce-only IOC for 25% of the size, priced 1% through the mark; for isolated, the freed margin
+   (withdrawable after minus before) goes back into the position.
+
+Any `DRY_RUN` other than empty or `0` is a dry run, so a typo cannot run the keeper live. A dry run never reaches the executor (the watcher skips `onAlarm`), loads no keypair, and the live chain adapter
+refuses to send. The executor's own dry-run mode stops at `rescue_planned` with no send, agent call or log line.
+
+## Latency log
+
+Every rescue that reached a send appends one JSON line to `rescueLog` (default `docs/rescue-log.jsonl`, ignored by
+git); `npm run watch-credit` writes its manual transfers to the same file. How to read it: [rescue-log.md](rescue-log.md).
+
+```json
+{
+  "reserve": "<reserve PDA>",
+  "coin": "SOL",
+  "amount": "50000000",
+  "maxFee": "246000",
+  "fast": true,
+  "quote": { "bps": 1, "forwardFeeHigh": "200000" },
+  "pythPriceE8": "9900000000",
+  "sig": "<rescue tx>",
+  "pythTxs": ["<price post tx>", "<rescue tx>"],
+  "credited": 49.9,
+  "margin": "isolated",
+  "t": { "alarm": 0, "rescue_sent": 0, "solana_confirmed": 0, "hl_credited": 0, "margin_added": 0 },
+  "secondsSinceAlarm": {
+    "alarm": 0,
+    "rescue_sent": 0.05,
+    "solana_confirmed": 0.45,
+    "hl_credited": 3.05,
+    "margin_added": 3.6
+  }
+}
 ```
 
-`AlarmContext` is exported from `keeper/src/watch.ts`. `main.ts` currently wires no hook and says so at start.
+`t` values are ms since epoch (zeros above are placeholders). A step not reached is absent, never zero; a failure adds
+`error`. Amounts are USDC base units as strings; `credited` is USDC.
+
+## Live wiring
+
+`keeper/src/main.ts` builds, per position: a `RescueChain` (the reserve read with `decodeReserve`, the vault balance at
+`vaultAta`, and `postWithRescue` with `rescueIx` and a fresh CCTP event keypair), `hermesPrice(HERMES_URL)`,
+`quoteMaxFee` from Iris, the `HlReader`, an `Agent` from `process.env[agentKeyEnv]`, and the log writer. Live mode needs
+`KEEPER_KEYPAIR_PATH`, the keypair set as `keeper` in the reserve params; it refuses to start without it. If public
+Hermes answers `401 unauthorized` (it did from the build machine on 2026-11-26), set `HERMES_URL` to a keyed endpoint,
+or every rescue attempt fails before it sends. Every dependency is an interface, so F-12's
+sandbox can inject a mock price (`PriceSource`) and a simulated position (the watcher's `read`) without touching the
+executor.
+
+## agent-check
+
+```bash
+npm run agent-check
+```
+
+B-05. Approves a fresh agent named `talos-check` on the perps TESTNET and tries what matters for Talos: isolated
+leverage, open and close a ~$12 order, `updateIsolatedMargin`, then `withdraw3`, `usdSend` and `agentSendAsset` to a
+stranger (all must be refused) and, with `HL_TESTNET_VAULT` set, a `vaultTransfer`. It prints a table and flags
+surprises. It needs `HL_TESTNET_MAIN_PRIVATE_KEY` with about 20 testnet USDC in perps. Before any client is built it
+exits 1 without that key or with `HL_NETWORK` set to anything but `testnet`, and its transport is hard-wired to testnet.
+Not run yet: it needs the user's testnet key.
+
+## Hook
+
+```ts
+new Watcher(cfg, { read, emit, dryRun, onAlarm: rescuer.onAlarm });
+```
+
+`AlarmContext` (`reserve`, `pos`, `mark`, `decision`, `t`) is exported from `keeper/src/watch.ts`. The watcher calls
+the hook again on every crossed tick after the previous call finishes; retries, cooldown and the one-in-flight rule
+belong to the executor.

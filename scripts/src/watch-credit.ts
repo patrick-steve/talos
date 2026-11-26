@@ -5,6 +5,7 @@ import "dotenv/config";
 import { appendFileSync } from "node:fs";
 import { Connection } from "@solana/web3.js";
 import { IRIS_MAINNET, SOLANA_DOMAIN } from "../../sdk/src/cctp.js";
+import { CREDIT_TYPES } from "../../keeper/src/hl.js";
 
 /** The fields we read from Iris `/v2/messages` (https://developers.circle.com/cctp/concepts/forwarding-service). */
 interface IrisMessage {
@@ -52,8 +53,6 @@ while (Date.now() - started < 120_000) {
 
 /** HyperCore info API: https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint */
 const HYPERCORE_INFO_URL = "https://api.hyperliquid.xyz/info";
-// Ledger delta types a forwarder credit has shown up as on the prototype's runs (it varies with the forward path).
-const CREDIT_TYPES = ["send", "deposit", "cDeposit"];
 let credit: LedgerUpdate | undefined;
 while (Date.now() - started < 180_000) {
   const r = await fetch(HYPERCORE_INFO_URL, {

@@ -19,6 +19,7 @@
     "test-transfer": "tsx scripts/src/test-transfer.ts",
     "watch-credit": "tsx scripts/src/watch-credit.ts",
     "keeper": "tsx keeper/src/main.ts",
+    "agent-check": "tsx keeper/src/agent-check.ts",
     "sweep": "tsx scripts/src/sweep.ts",
     "build:sandbox": "anchor build --arch v0 -- --features sandbox && cp target/deploy/talos.so target/deploy/talos_sandbox.so && anchor build --arch v0",
     "lint:rust": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo clippy --all-targets --features sandbox -- -D warnings",

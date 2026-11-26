@@ -1,8 +1,41 @@
-// Read side of the perps venue for the keeper: a trader's position and the mark price.
-// Sources: info endpoint `clearinghouseState` and `allMids`,
-// https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint
-import { HttpTransport, InfoClient } from "@nktkas/hyperliquid";
+// Perps venue side of the keeper: read a position, the mark and the ledger (for the CCTP credit), and act with the
+// trader's agent key (add isolated margin, shrink).
+// Sources: info endpoint `clearinghouseState`, `allMids`, `meta`, `userNonFundingLedgerUpdates`,
+// https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/info-endpoint ; exchange endpoint
+// `updateIsolatedMargin`, `order`, https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint
+import { ExchangeClient, HttpTransport, InfoClient } from "@nktkas/hyperliquid";
+import { privateKeyToAccount } from "viem/accounts";
 import type { Side } from "../../sdk/src/alarm.js";
+
+// Ledger delta types a forwarder credit has shown up as on the prototype's runs (it varies with the forward path).
+export const CREDIT_TYPES = ["send", "deposit", "cDeposit"];
+export const SHRINK_SLIPPAGE = 0.01; // the reduce-only IOC is priced 1% through the mark so it fills
+// Perps prices: 5 significant figures and at most 6 - szDecimals decimals (docs, "Tick and lot size").
+const PX_SIG_FIGS = 5;
+const MAX_PX_DECIMALS = 6;
+
+/** A valid perps order price. One decimal under the limit is still a valid tick, and it is the rounding the
+ *  prototype's testnet orders were accepted with, so we keep it rather than sit on the edge of the rule. */
+export const roundPx = (px: number, szDecimals: number) =>
+  Number(px.toPrecision(PX_SIG_FIGS)).toFixed(Math.max(0, MAX_PX_DECIMALS - szDecimals - 1));
+
+type LedgerDelta = { type: string; usdc?: string; amount?: string; user?: string; destination?: string };
+
+/** Flattens ledger rows for the credit watch. A `send` counts only when it arrives at `user`: an outgoing send of
+ *  the trader's own must not pass for the CCTP credit. */
+export function toLedgerRows(user: string, rows: { time: number; delta: unknown }[]): LedgerRow[] {
+  const me = user.toLowerCase();
+  return rows
+    .map((u) => ({ time: u.time, d: u.delta as LedgerDelta }))
+    .filter(({ d }) => d.type !== "send" || (d.destination?.toLowerCase() === me && d.user?.toLowerCase() !== me))
+    .map(({ time, d }) => ({ time, type: d.type, usdc: Number(d.usdc ?? d.amount ?? 0) }));
+}
+
+export interface LedgerRow {
+  time: number; // ms, HyperCore's clock
+  type: string;
+  usdc: number;
+}
 
 export interface Position {
   coin: string;
@@ -24,6 +57,7 @@ export interface Snapshot {
 
 export class HlReader {
   private readonly info: InfoClient;
+  private universe?: { name: string; szDecimals: number }[];
 
   constructor(testnet = false) {
     this.info = new InfoClient({ transport: new HttpTransport({ isTestnet: testnet }) });
@@ -55,5 +89,53 @@ export class HlReader {
     const px = (await this.info.allMids())[coin];
     if (px === undefined) throw new Error(`no mark for ${coin}`);
     return Number(px);
+  }
+
+  async assetIndex(coin: string) {
+    this.universe ??= (await this.info.meta()).universe;
+    const asset = this.universe.findIndex((u) => u.name === coin);
+    if (asset < 0) throw new Error(`unknown coin ${coin}`);
+    return { asset, szDecimals: this.universe[asset].szDecimals };
+  }
+
+  /** Non-funding ledger rows from `sinceMs`, flattened to the fields the credit watch needs. */
+  async ledger(user: `0x${string}`, sinceMs: number): Promise<LedgerRow[]> {
+    return toLedgerRows(user, await this.info.userNonFundingLedgerUpdates({ user, startTime: sinceMs }));
+  }
+}
+
+/** The trader's agent key: can trade and move margin, cannot withdraw. */
+export class Agent {
+  private readonly ex: ExchangeClient;
+
+  constructor(
+    privateKey: `0x${string}`,
+    private readonly reader: HlReader,
+    testnet = false,
+  ) {
+    this.ex = new ExchangeClient({
+      transport: new HttpTransport({ isTestnet: testnet }),
+      wallet: privateKeyToAccount(privateKey),
+    });
+  }
+
+  /** Isolated positions only: move `usdc` from the account's free balance into the position's margin. */
+  async addIsolatedMargin(coin: string, side: Side, usdc: number) {
+    const ntli = Math.floor(usdc * 1e6);
+    if (ntli <= 0) return null;
+    const { asset } = await this.reader.assetIndex(coin);
+    return this.ex.updateIsolatedMargin({ asset, isBuy: side === "long", ntli });
+  }
+
+  /** Reduce the position by `fraction` with an aggressive reduce-only IOC. */
+  async shrink(coin: string, side: Side, size: number, fraction: number, mark: number) {
+    const { asset, szDecimals } = await this.reader.assetIndex(coin);
+    const s = (size * fraction).toFixed(szDecimals);
+    if (Number(s) <= 0) return null;
+    const px = side === "long" ? mark * (1 - SHRINK_SLIPPAGE) : mark * (1 + SHRINK_SLIPPAGE);
+    return this.ex.order({
+      orders: [{ a: asset, b: side === "short", p: roundPx(px, szDecimals), s, r: true, t: { limit: { tif: "Ioc" } } }],
+      grouping: "na",
+    });
   }
 }
