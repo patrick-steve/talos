@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { ComputeBudgetProgram, Connection, Keypair, Transaction } from "@solana/web3.js";
 import { getAccount, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { buildDepositForBurnWithHook, quoteMaxFee, USDC_MINT_MAINNET } from "../../sdk/src/cctp.js";
+import { simulateSigned } from "./simulate.js";
 
 const SEND = process.argv.includes("--send");
 const rpc = process.env.SOLANA_RPC_URL ?? "https://api.mainnet-beta.solana.com";
@@ -55,7 +56,7 @@ console.log({
   eventAccount: eventKeypair.publicKey.toBase58(),
 });
 
-const sim = await conn.simulateTransaction(tx);
+const sim = await simulateSigned(conn, tx);
 console.log(
   "simulation:",
   sim.value.err ? `FAILED ${JSON.stringify(sim.value.err)}` : "ok",

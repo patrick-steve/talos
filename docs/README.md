@@ -12,7 +12,7 @@ it exists and how it was checked.
 - [alarm.md](alarm.md): the alarm rule, its floors and the Oct 10, 2025 alarm-timing replay.
 - [oct10-replay.md](oct10-replay.md): the Oct 10, 2025 same-capital lanes replay (no backup, parked, rescue, shrink).
 - [keeper.md](keeper.md): the keeper's watcher, rescue executor, agent top-up and shrink, event stream, `agent-check`.
-- [rescue-log.md](rescue-log.md): how each live rescue is timed and logged (empty until the first live rescue).
+- [rescue-log.md](rescue-log.md): how live rescues are timed and logged, and the live runs so far.
 - [sandbox.md](sandbox.md): the devnet-only judge sandbox build and its keeper crash endpoints.
 - [deploy.md](deploy.md): the keeper VM, `scripts/deploy-keeper.sh`, its security choices, updates and logs.
 - [sdk.md](sdk.md): the SDK a wallet calls to protect a position, with every default.
@@ -41,4 +41,5 @@ it exists and how it was checked.
 - [F-15](prd/F-15-fee-drain-guard.md): fee-drain guard, `max_fee` at most 5% of the rescue and counted in the hourly cap.
 - [F-16](prd/F-16-alarm-drift-guard.md): hourly bound on the keeper's total alarm drift.
 - [F-17](prd/F-17-recipient-preflight.md): refuse a reserve whose HyperCore address can't receive (testnet needs mainnet state).
+- [F-18](prd/F-18-live-run-log.md): the first mainnet transfer and devnet sandbox runs, and the dry-run blockhash fix.
 - [F-19](prd/F-19-server-deploy.md): keeper server deploy, one script and docs for a Linux VM.

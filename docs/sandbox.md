@@ -83,10 +83,12 @@ agent, so there is no top-up and no shrink. A `MockPrice` older than the reserve
 is skipped (`rescue_skipped` with `stale: true`) instead of sent, since the program would reject it: press crash again.
 Presses run one at a time, so the simulated mark always matches the `MockPrice` that landed last.
 
-Real: the devnet `rescue`, the CCTP V2 burn and attestation, and the credit to the testnet perps balance. Simulated:
-the position and its liquidation price.
+Real: the devnet `rescue`, the CCTP V2 burn and attestation, and the credit to the testnet perps balance (that last step
+has not been seen live yet: see [rescue-log.md](rescue-log.md#live-runs)). Simulated: the position and its liquidation
+price.
 
-A judge, once the sandbox program, a funded reserve and the keeper are deployed (B-15):
+The sandbox program runs on devnet at `G1mvfq7VmbYgbNZnceTptk5VJSpFJa3Pj9NQQx8r1JPY`, with a funded reserve and the
+keeper on a server; its first runs are in [rescue-log.md](rescue-log.md#live-runs). A judge:
 
 1. Open the app's sandbox view; it streams `/events`.
 2. Press crash (or `curl /crash`). Watch `sandbox_price`, `alarm`, `rescue_sent`, `solana_confirmed`, `hl_credited` and
@@ -135,4 +137,5 @@ npm run build:sandbox
 
 This builds with `--features sandbox`, copies the result to `target/deploy/talos_sandbox.so`, then rebuilds the
 mainnet `talos.so` last so that a normal deploy or test never picks up the sandbox binary. The two sandbox suites
-check which build they loaded. Deploying the sandbox to devnet needs devnet SOL and faucet USDC and is not done here (B-15).
+check which build they loaded. The sandbox build is deployed on devnet (program id above); deploying it needs devnet SOL
+and faucet USDC.
