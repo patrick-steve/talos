@@ -1,6 +1,6 @@
 # F-14: Security model and final README
 
-**Task:** F-14 (B-06 doc, B-44) in `tasks/01-implementation.md` · **Depends on:** F-00 to F-13 (merged) · **PR:** <#, filled at ship>
+**Task:** F-14 (B-06 doc, B-44) in `tasks/01-implementation.md` · **Depends on:** F-00 to F-13 (merged) · **PR:** [#15](https://github.com/patrick-steve/talos/pull/15)
 
 ## What it is
 
