@@ -1,6 +1,6 @@
 # F-10: SDK high-level API: `protect`, `getReserve`, `onRescue`, `withdraw`, `setPaused`
 
-**Task:** B-33 in tasks/01-implementation.md · **Depends on:** F-05 (rescue, `parseRescueSent`), F-03 (alarm math) · **PR:** <#, filled at ship>
+**Task:** B-33 in tasks/01-implementation.md · **Depends on:** F-05 (rescue, `parseRescueSent`), F-03 (alarm math) · **PR:** [#10](https://github.com/patrick-steve/talos/pull/10)
 
 ## What it is
 
