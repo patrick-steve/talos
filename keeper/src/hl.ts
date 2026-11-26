@@ -5,7 +5,12 @@
 // `updateIsolatedMargin`, `order`, https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint
 import { ExchangeClient, HttpTransport, InfoClient } from "@nktkas/hyperliquid";
 import { privateKeyToAccount } from "viem/accounts";
+import { PublicKey } from "@solana/web3.js";
 import type { Side } from "../../sdk/src/alarm.js";
+import { reservePda } from "../../sdk/src/program.js";
+import { checkRecipient } from "../../sdk/src/recipient.js";
+import type { WatchConfig } from "./config.js";
+import type { Emit } from "./events.js";
 
 // Ledger delta types a forwarder credit has shown up as on the prototype's runs (it varies with the forward path).
 export const CREDIT_TYPES = ["send", "deposit", "cDeposit"];
@@ -138,4 +143,30 @@ export class Agent {
       grouping: "na",
     });
   }
+}
+
+/** Testnet only: drops (with an `error` event) each position whose address Circle's testnet forwarder would not
+ *  credit, so the keeper never burns USDC into a silent failure (docs/sandbox.md). Mainnet makes no request. */
+export async function receivable(
+  positions: WatchConfig[],
+  o: { testnet: boolean; emit: Emit; fetch?: typeof globalThis.fetch },
+): Promise<WatchConfig[]> {
+  if (!o.testnet) return positions;
+  const ok = await Promise.all(
+    positions.map(async (p) => {
+      const error = await checkRecipient(p.hlUser, { testnet: true, fetch: o.fetch }).then(
+        (r) => (r.ok ? null : r.note),
+        (e: unknown) => `recipient check failed: ${(e as Error).message}`,
+      );
+      if (error)
+        o.emit({
+          type: "error",
+          reserve: reservePda(new PublicKey(p.owner), p.hlUser).toBase58(),
+          hlUser: p.hlUser,
+          error,
+        });
+      return !error;
+    }),
+  );
+  return positions.filter((_, i) => ok[i]);
 }
