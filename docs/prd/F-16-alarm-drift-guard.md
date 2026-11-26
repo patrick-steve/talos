@@ -1,6 +1,6 @@
 # F-16: Alarm-drift guard
 
-**Task:** B-06 follow-up (found by the F-14 review) · **Depends on:** F-14 · **PR:** <#, filled at ship>
+**Task:** B-06 follow-up (found by the F-14 review) · **Depends on:** F-14 · **PR:** [#17](https://github.com/patrick-steve/talos/pull/17)
 
 ## What it is
 
