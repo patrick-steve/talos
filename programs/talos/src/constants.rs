@@ -19,6 +19,9 @@ pub const MAX_PRICE_AGE_SECS: u32 = 120;
 pub const MIN_COOLDOWN_SECS: u32 = 10;
 /// 2 USDC per rescue: Circle usually charges the full `maxFee`, so this caps what a keeper can burn.
 pub const MAX_FEE_CAP: u64 = 2_000_000;
+/// `max_fee` is at most 5% of `amount`, so a stolen keeper key burns at most that share of what it moves. Circle's
+/// fast fee was 1 bp + 0.248 USDC forward fee on 2026-11-26 (docs/cctp.md); the keeper's 1.2x quote fits from ~6 USDC.
+pub const MAX_FEE_BPS_OF_AMOUNT: u64 = 500;
 /// A keeper alarm step is at most 20% of the current alarm...
 pub const MAX_KEEPER_ALARM_MOVE_BPS: u16 = 2_000;
 /// ...and steps are at least 30 s apart, so a keeper can't chain them in one burst.

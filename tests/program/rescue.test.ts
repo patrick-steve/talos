@@ -106,7 +106,7 @@ test("a valid rescue burns through Circle's real CCTP V2 to the forwarder with t
   );
   assert.equal(evt.pythPublishTime, s.h.now());
   const st = s.state();
-  assert.deepEqual([st.rescueCount, st.totalRescued, st.windowSpent], [1, USDC(20), USDC(20)]);
+  assert.deepEqual([st.rescueCount, st.totalRescued, st.windowSpent], [1, USDC(20), USDC(20.3)]); // the window counts max_fee too
   assert.equal(st.lastRescueTs, s.h.now());
 });
 
@@ -181,9 +181,29 @@ test("rescue rate limits: cooldown, hourly window and its reset, vault balance",
   expectErrorCode(again(5, 20), ERR.Cooldown);
   ok(again(30, 50)); // 70 of 80 this hour
   expectErrorCode(again(31, 11), ERR.OverHourlyCap);
-  ok(again(3600, 5)); // new window
-  assert.equal(s.h.tokenBalance(s.vault), USDC(15));
-  expectErrorCode(again(31, 16), ERR.InsufficientReserve);
+  ok(again(3600, 10)); // new window
+  assert.equal(s.h.tokenBalance(s.vault), USDC(10));
+  expectErrorCode(again(31, 11), ERR.InsufficientReserve);
   const st = s.state();
-  assert.deepEqual([st.rescueCount, st.totalRescued, st.windowSpent], [3, USDC(75), USDC(5)]);
+  assert.deepEqual([st.rescueCount, st.totalRescued, st.windowSpent], [3, USDC(80), USDC(10.3)]);
+});
+
+test("rescue refuses a max_fee over 5% of the amount", () => {
+  const s = setup();
+  const params = s.params({ maxFeeCap: USDC(2) });
+  ok(s.h.send([updateParamsIx({ owner: s.owner.publicKey, reserve: s.reserve, params })], [s.owner]));
+  expectErrorCode(s.rescue(USDC(20), USDC(1.000001)).send(), ERR.FeeOverAmountShare);
+  assert.equal(s.h.tokenBalance(s.vault), USDC(90));
+  ok(s.rescue(USDC(20), USDC(1)).send());
+  assert.equal(s.h.tokenBalance(s.vault), USDC(70));
+});
+
+test("rescue counts max_fee in the hourly cap", () => {
+  const s = setup();
+  ok(s.rescue(USDC(50)).send());
+  s.h.advance(31);
+  setPrice(s.h, s.price, { price: 69.9 });
+  // 79.8 of amounts fits the 80 cap; 80.4 with fees does not.
+  expectErrorCode(s.rescue(USDC(29.8)).send(), ERR.OverHourlyCap);
+  assert.equal(s.state().windowSpent, USDC(50.3));
 });

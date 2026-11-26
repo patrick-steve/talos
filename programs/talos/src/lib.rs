@@ -194,6 +194,10 @@ pub mod talos {
             ReserveError::FeeTooHigh
         );
         require!(
+            (max_fee as u128) * 10_000 <= (amount as u128) * MAX_FEE_BPS_OF_AMOUNT as u128,
+            ReserveError::FeeOverAmountShare
+        );
+        require!(
             r.last_rescue_ts == 0 || now - r.last_rescue_ts >= p.cooldown_secs as i64,
             ReserveError::Cooldown
         );
@@ -205,6 +209,7 @@ pub mod talos {
         let spent = r
             .window_spent
             .checked_add(amount)
+            .and_then(|s| s.checked_add(max_fee))
             .ok_or(ReserveError::Overflow)?;
         require!(spent <= p.max_per_hour, ReserveError::OverHourlyCap);
 

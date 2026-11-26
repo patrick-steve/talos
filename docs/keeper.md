@@ -50,9 +50,10 @@ Rescue events (`keeper/src/rescue.ts`). The four timed ones carry `secondsSinceA
 | `margin_added`     | t4, isolated margin added (cross: t4 = t3)                                                                                 | `margin` (`isolated` or `cross`), `usdc`                                    |
 | `margin_added`     | sandbox: t4 = t3, nothing added                                                                                            | `sandbox: true`, `usdc`, `note`                                             |
 | `rescue_skipped`   | the Hermes (or MockPrice) price has not crossed the on-chain alarm; sandbox: the MockPrice is older than `maxPriceAgeSecs` | `priceE8`, `alarmPriceE8`; stale: `stale: true`, `note`                     |
+| `rescue_skipped`   | 5% of the amount (the program's fee limit) is under the quote's forward fee; then tries the shrink                         | `reason: "fee_share"`, `amount`, `shareCap`, `forwardFeeHigh`               |
 | `rescue_failed`    | three attempts failed and none landed                                                                                      | `error`, `attempts`                                                         |
 | `reserve_empty`    | vault below 1 USDC                                                                                                         | `vault`                                                                     |
-| `refused_cap`      | the per-rescue or hourly cap leaves under 1 USDC                                                                           | `hourlyLeft`, `maxPerRescue`                                                |
+| `refused_cap`      | the per-rescue cap, or the hourly cap left less the fee room, leaves under 1 USDC                                          | `hourlyLeft`, `maxPerRescue`                                                |
 | `shrunk`           | the opt-in shrink ran                                                                                                      | `fraction` (0.25), `readdedUsdc`                                            |
 
 `distance` and `alarm` are fractions of the mark (0.014 = 1.4%). The judge sandbox (`keeper/src/sandbox.ts`) adds
@@ -101,13 +102,17 @@ tick that started this rescue.
 1. **One in flight.** A second call while one is running returns at once. Re-read the reserve: paused is an `error`,
    and so is a position on the side the reserve does not protect (nothing is sent, topped up or shrunk); inside the
    on-chain cooldown (`lastRescueTs + cooldownSecs`) it returns, because the last rescue is still landing.
-2. **Amount** = min(vault, `maxPerRescue`, hourly cap left in the 3600 s window). A vault under 1 USDC emits
+2. **Amount** = min(vault, `maxPerRescue`, hourly cap left in the 3600 s window less a fee room of
+   min(`maxFeeCap`, ⌈left × 500 / 10,500⌉), since the window counts `maxFee` too). A vault under 1 USDC emits
    `reserve_empty`, an amount under 1 USDC emits `refused_cap`; both then try the shrink.
 3. **Up to 3 attempts**, 1 s apart, each with a fresh Hermes price for the reserve's own `pythFeedId` and a fresh Iris
    quote. If the price has not crossed the on-chain alarm (`alarmCrossed`, the bigint mirror of the program's
    `pyth::alarm_crossed`, tolerance included) it emits `rescue_skipped` and stops, so an uncrossed alarm costs no
-   transaction. `maxFee` = min(`maxFeeFor` of the quote ([cctp.md](cctp.md)), `maxFeeCap`); a clamped fee is logged
-   `fast: false`, because it runs as a ~28 s standard transfer. The flow posts the price with the receiver SDK
+   transaction. `maxFee` = min(`maxFeeFor` of the quote ([cctp.md](cctp.md)), `maxFeeCap`, 5% of the amount); when
+   that 5% is under the quote's forward fee the rescue is too small to send (a policy choice: it could only run as
+   a standard transfer), so it skips with `rescue_skipped` (`fee_share`) and tries the shrink, like `refused_cap`.
+   A fee under the unpadded fast fee (`fastFeeFor`) logs `fast: false`, because it runs as a ~28 s standard
+   transfer. The flow posts the price with the receiver SDK
    (`closeUpdateAccounts: true`, priority fee 200,000 micro-lamports, each tx sent with `maxRetries: 3`) and runs
    `rescue` in the same set (`keeper/src/pyth.ts`). After a throw, and before giving up on a price that has since
    recovered, it re-reads the reserve: if `lastRescueTs` moved, an earlier send landed and is never resent

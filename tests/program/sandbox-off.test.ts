@@ -79,7 +79,7 @@ test("mainnet build: sandbox_set_price fails SandboxOnly and a MockPrice can't t
     reserve,
     priceUpdate: fake,
     messageSentEventData: ev.publicKey,
-    amount: USDC(5),
+    amount: USDC(10),
     maxFee: USDC(0.3),
   });
   expectErrorCode(h.send([ix], [keeper, ev]), ERR.InvalidPriceAccount);

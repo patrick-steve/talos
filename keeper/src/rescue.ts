@@ -1,7 +1,7 @@
 // Rescue executor, the Watcher's onAlarm hook: sizes the rescue, sends it with a fresh Pyth price (one in flight),
 // waits for the HyperCore credit, tops up isolated margin and, opt-in, shrinks. Every side effect goes through deps.
 import type { PublicKey } from "@solana/web3.js";
-import type { FeeQuote } from "../../sdk/src/cctp.js";
+import { fastFeeFor, type FeeQuote } from "../../sdk/src/cctp.js";
 import { SIDE_LONG, type ReserveAccount, type ReserveParams } from "../../sdk/src/program.js";
 import type { WatchConfig } from "./config.js";
 import type { Emit } from "./events.js";
@@ -18,6 +18,7 @@ export const CREDIT_LOOKBACK_MS = 5_000; // the venue's clock may trail ours
 export const SHRINK_FRACTION = 0.25;
 export const SHRINK_GAP_MS = 60_000;
 const RESCUE_WINDOW_SECS = 3600n; // programs/talos/src/constants.rs RESCUE_WINDOW_SECS
+const MAX_FEE_BPS_OF_AMOUNT = 500n; // programs/talos/src/constants.rs MAX_FEE_BPS_OF_AMOUNT
 const ERROR_MAX = 300;
 
 /** Mirror of `pyth::alarm_crossed` (programs/talos/src/pyth.rs), so an uncrossed alarm costs no transaction. */
@@ -82,6 +83,7 @@ export interface RescueLogLine {
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, ERROR_MAX);
 const min = (...xs: bigint[]) => xs.reduce((a, b) => (b < a ? b : a));
 const max = (a: bigint, b: bigint) => (b > a ? b : a);
+const ceilDiv = (a: bigint, b: bigint) => (a + b - 1n) / b;
 export const feedHex = (p: ReserveParams) => "0x" + Buffer.from(p.pythFeedId).toString("hex");
 
 export class Rescuer {
@@ -117,7 +119,12 @@ export class Rescuer {
 
     const vault = await chain.vaultBalance(r.mint);
     const hourlyLeft = r.params.maxPerHour - (nowS - r.windowStart < RESCUE_WINDOW_SECS ? r.windowSpent : 0n);
-    const amount = min(vault, r.params.maxPerRescue, hourlyLeft);
+    // The window counts amount + maxFee, so leave room for the largest fee the program would accept.
+    const feeRoom = min(
+      r.params.maxFeeCap,
+      ceilDiv(hourlyLeft * MAX_FEE_BPS_OF_AMOUNT, 10_000n + MAX_FEE_BPS_OF_AMOUNT),
+    );
+    const amount = min(vault, r.params.maxPerRescue, hourlyLeft - feeRoom);
     if (vault < MIN_RESCUE) {
       emit({ type: "reserve_empty", reserve, vault });
       return this.maybeShrink(ctx, r);
@@ -193,8 +200,22 @@ export class Rescuer {
           return;
         }
         const quote = await quoteFee(amount);
-        const maxFee = min(quote.maxFee, r.params.maxFeeCap);
-        const fast = maxFee === quote.maxFee; // a fee under the quote silently runs a ~28 s standard transfer
+        const shareCap = (amount * MAX_FEE_BPS_OF_AMOUNT) / 10_000n; // the program refuses more
+        if (shareCap < quote.forwardFeeHigh) {
+          // Policy: when 5% can't even cover the forward fee the rescue is too small to be worth sending (it could
+          // only run as a slow standard transfer), so treat it like an amount under the minimum and try the shrink.
+          if (await landedLate()) {
+            landed = true;
+            break;
+          }
+          const { forwardFeeHigh } = quote;
+          emit({ type: "rescue_skipped", reserve, reason: "fee_share", amount, shareCap, forwardFeeHigh });
+          if (firstT1) line.error = "fee_share after a failed send";
+          return this.maybeShrink(ctx, r);
+        }
+        const maxFee = min(quote.maxFee, r.params.maxFeeCap, shareCap);
+        // Under the unpadded fast fee, Circle silently runs a ~28 s standard transfer.
+        const fast = maxFee >= fastFeeFor(amount, quote.bps, quote.forwardFeeHigh);
         Object.assign(line, {
           maxFee: maxFee.toString(),
           fast,

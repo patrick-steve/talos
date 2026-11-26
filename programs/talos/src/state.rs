@@ -26,7 +26,7 @@ pub struct ReserveParams {
     pub max_price_age_secs: u32,
     /// Most USDC (base units) a single rescue can send.
     pub max_per_rescue: u64,
-    /// Most USDC a rolling one-hour window can send.
+    /// Most USDC (amount plus `max_fee`) a fixed one-hour window (`RESCUE_WINDOW_SECS`) can send.
     pub max_per_hour: u64,
     /// Minimum seconds between rescues (one transfer in flight).
     pub cooldown_secs: u32,
