@@ -1,18 +1,25 @@
 //! Talos: a per-trader USDC reserve on Solana that tops up the owner's HyperCore perps balance over CCTP V2.
+//! When the position nears liquidation the keeper calls `rescue`, which checks a fresh Pyth price against the
+//! owner's alarm and burns USDC over CCTP V2 (fast) to the owner's own HyperCore perps balance.
 //!
-//! Owner-side rules enforced here:
-//! - The HyperCore recipient is fixed at init and is part of the reserve's address.
+//! Rules enforced here (the keeper can only trigger, never redirect):
+//! - The HyperCore recipient is fixed at init, is part of the reserve's address and is the only destination
+//!   the program can build.
+//! - Rescues need a fully verified, fresh Pyth price that has crossed the alarm, within the owner's
+//!   per-rescue, hourly, cooldown and maxFee caps.
 //! - Owner-chosen parameters are checked against hard bounds on every write.
 //! - The keeper may only nudge the alarm, by a bounded step at most every 30 s.
 //! - No admin: the owner can always withdraw, even while paused. Nobody else can move funds.
 //!
-//! Instructions arrive feature by feature (see docs/prd/). Unaudited hackathon code.
+//! Unaudited hackathon code.
 use anchor_lang::prelude::*;
 use anchor_spl::associated_token::AssociatedToken;
 use anchor_spl::token::{self, Mint, Token, TokenAccount, Transfer};
 
+pub mod cctp;
 pub mod constants;
 pub mod errors;
+pub mod pyth;
 pub mod state;
 
 use constants::*;
@@ -148,6 +155,109 @@ pub mod talos {
         });
         Ok(())
     }
+
+    /// Keeper only. Sends `amount` USDC to the owner's HyperCore perps balance via CCTP V2 fast.
+    pub fn rescue(ctx: Context<Rescue>, amount: u64, max_fee: u64) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let reserve_key = ctx.accounts.reserve.key();
+        let r = &mut ctx.accounts.reserve;
+        let p = r.params;
+
+        require!(!r.paused, ReserveError::Paused);
+        require_keys_eq!(ctx.accounts.keeper.key(), p.keeper, ReserveError::NotKeeper);
+        require!(amount > 0, ReserveError::ZeroAmount);
+        require!(amount <= p.max_per_rescue, ReserveError::OverRescueCap);
+        require!(
+            ctx.accounts.vault.amount >= amount,
+            ReserveError::InsufficientReserve
+        );
+        require!(
+            max_fee <= p.max_fee_cap && max_fee < amount,
+            ReserveError::FeeTooHigh
+        );
+        require!(
+            r.last_rescue_ts == 0 || now - r.last_rescue_ts >= p.cooldown_secs as i64,
+            ReserveError::Cooldown
+        );
+
+        if now - r.window_start >= RESCUE_WINDOW_SECS {
+            r.window_start = now;
+            r.window_spent = 0;
+        }
+        let spent = r
+            .window_spent
+            .checked_add(amount)
+            .ok_or(ReserveError::Overflow)?;
+        require!(spent <= p.max_per_hour, ReserveError::OverHourlyCap);
+
+        let (price_e8, publish_time) =
+            read_rescue_price(&ctx.accounts.price_update, &p.pyth_feed_id)?;
+        require!(
+            publish_time >= now - p.max_price_age_secs as i64,
+            ReserveError::StalePrice
+        );
+        require!(
+            pyth::alarm_crossed(p.side, price_e8, p.alarm_price_e8, p.price_tolerance_bps),
+            ReserveError::AlarmNotCrossed
+        );
+
+        r.window_spent = spent;
+        r.last_rescue_ts = now;
+        r.rescue_count = r
+            .rescue_count
+            .checked_add(1)
+            .ok_or(ReserveError::Overflow)?;
+        r.total_rescued = r
+            .total_rescued
+            .checked_add(amount)
+            .ok_or(ReserveError::Overflow)?;
+
+        let owner = r.owner;
+        let recipient = r.hl_recipient;
+        let bump = r.bump;
+        let rescue_count = r.rescue_count;
+        let seeds: &[&[u8]] = &[RESERVE_SEED, owner.as_ref(), recipient.as_ref(), &[bump]];
+
+        let a = &ctx.accounts;
+        cctp::deposit_for_burn_with_hook(
+            cctp::BurnAccounts {
+                owner: &a.reserve.to_account_info(),
+                event_rent_payer: &a.keeper.to_account_info(),
+                sender_authority_pda: &a.sender_authority_pda,
+                burn_token_account: &a.vault.to_account_info(),
+                denylist_account: &a.denylist_account,
+                message_transmitter: &a.message_transmitter,
+                token_messenger: &a.token_messenger,
+                remote_token_messenger: &a.remote_token_messenger,
+                token_minter: &a.token_minter,
+                local_token: &a.local_token,
+                burn_token_mint: &a.mint.to_account_info(),
+                message_sent_event_data: &a.message_sent_event_data.to_account_info(),
+                message_transmitter_program: &a.message_transmitter_program,
+                token_messenger_minter_program: &a.token_messenger_minter_program,
+                token_program: &a.token_program.to_account_info(),
+                system_program: &a.system_program.to_account_info(),
+                event_authority: &a.cctp_event_authority,
+            },
+            amount,
+            max_fee,
+            &recipient,
+            &[seeds],
+        )?;
+
+        emit!(RescueSent {
+            reserve: reserve_key,
+            owner,
+            hl_recipient: recipient,
+            amount,
+            max_fee,
+            pyth_price_e8: price_e8,
+            pyth_publish_time: publish_time,
+            alarm_price_e8: p.alarm_price_e8,
+            rescue_count,
+        });
+        Ok(())
+    }
 }
 
 #[derive(Accounts)]
@@ -213,4 +323,57 @@ pub struct UpdateAlarm<'info> {
     pub signer: Signer<'info>,
     #[account(mut)]
     pub reserve: Account<'info, Reserve>,
+}
+
+/// Rescue price: a fully verified Pyth update for the reserve's feed, as (USD e8, publish time).
+fn read_rescue_price(acc: &AccountInfo, feed_id: &[u8; 32]) -> Result<(u64, i64)> {
+    let px = pyth::read_price_update(acc)?;
+    require!(px.feed_id == *feed_id, ReserveError::WrongPriceFeed);
+    Ok((pyth::to_e8(px.price, px.exponent)?, px.publish_time))
+}
+
+#[derive(Accounts)]
+pub struct Rescue<'info> {
+    /// Must equal reserve.params.keeper (checked in the handler). Pays the CCTP event rent.
+    #[account(mut)]
+    pub keeper: Signer<'info>,
+    #[account(mut)]
+    pub reserve: Account<'info, Reserve>,
+    #[account(mut, associated_token::mint = reserve.mint, associated_token::authority = reserve)]
+    pub vault: Account<'info, TokenAccount>,
+    #[account(mut, address = reserve.mint)]
+    pub mint: Account<'info, Mint>,
+    /// CHECK: owner, discriminator, verification level and feed id are checked in pyth.rs.
+    pub price_update: UncheckedAccount<'info>,
+    /// Fresh keypair; CCTP stores the outgoing message here.
+    #[account(mut)]
+    pub message_sent_event_data: Signer<'info>,
+
+    // Circle's accounts. CCTP validates its own PDAs; we pin the two program ids.
+    /// CHECK: validated by CCTP.
+    pub sender_authority_pda: UncheckedAccount<'info>,
+    /// CHECK: validated by CCTP (seeds = ["denylist_account", reserve]).
+    pub denylist_account: UncheckedAccount<'info>,
+    /// CHECK: validated by CCTP.
+    #[account(mut)]
+    pub message_transmitter: UncheckedAccount<'info>,
+    /// CHECK: validated by CCTP.
+    pub token_messenger: UncheckedAccount<'info>,
+    /// CHECK: validated by CCTP (destination domain must match).
+    pub remote_token_messenger: UncheckedAccount<'info>,
+    /// CHECK: validated by CCTP.
+    pub token_minter: UncheckedAccount<'info>,
+    /// CHECK: validated by CCTP.
+    #[account(mut)]
+    pub local_token: UncheckedAccount<'info>,
+    /// CHECK: validated by CCTP.
+    pub cctp_event_authority: UncheckedAccount<'info>,
+    /// CHECK: pinned to Circle's program id.
+    #[account(address = MESSAGE_TRANSMITTER_V2 @ ReserveError::WrongProgram)]
+    pub message_transmitter_program: UncheckedAccount<'info>,
+    /// CHECK: pinned to Circle's program id.
+    #[account(address = TOKEN_MESSENGER_MINTER_V2 @ ReserveError::WrongProgram)]
+    pub token_messenger_minter_program: UncheckedAccount<'info>,
+    pub token_program: Program<'info, Token>,
+    pub system_program: Program<'info, System>,
 }
