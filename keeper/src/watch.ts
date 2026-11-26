@@ -53,9 +53,9 @@ export class Watcher {
       // Live mode waits for 60 one-second returns so a cold sigma of 0 never sets the alarm; dry run shows it at once.
       if (pos.liqPx == null || (!dryRun && !this.vol.warm)) return;
 
-      const d = decide({ side: pos.side, mark, liqPx: pos.liqPx, sigma: this.vol.sigma, coin: this.c.coin });
-      const { distance, alarm, alarmPrice } = d;
       const sigma = this.vol.sigma;
+      const d = decide({ side: pos.side, mark, liqPx: pos.liqPx, sigma, coin: this.c.coin });
+      const { distance, alarm, alarmPrice } = d;
       emit({
         type: "tick",
         reserve,
