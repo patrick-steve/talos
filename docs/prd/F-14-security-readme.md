@@ -79,14 +79,14 @@ Files after this PR: `docs/security-model.md`, `docs/README.md`, `tests/unit/doc
 
 ## Done when
 
-- [ ] `docs/README.md` lists every doc and PRD and all its links resolve: `tests/unit/docs.test.ts`.
-- [ ] Every relative link in `README.md` and `docs/security-model.md` resolves: `tests/unit/docs.test.ts`.
-- [ ] README program ID matches `declare_id!` and every `npm run` it names exists: `tests/unit/docs.test.ts`.
-- [ ] No prototype names left in `README.md` or `docs/`: `tests/unit/docs.test.ts`.
-- [ ] README "For wallets" block still runs verbatim: `tests/program/sdk.test.ts` drift test passes.
-- [ ] Each security-model guard row names a test in `tests/program/` that exists and passes (`npm run test:program`);
+- [x] `docs/README.md` lists every doc and PRD and all its links resolve: `tests/unit/docs.test.ts`.
+- [x] Every relative link in `README.md` and `docs/security-model.md` resolves: `tests/unit/docs.test.ts`.
+- [x] README program ID matches `declare_id!` and every `npm run` it names exists: `tests/unit/docs.test.ts`.
+- [x] No prototype names left in `README.md` or `docs/`: `tests/unit/docs.test.ts`.
+- [x] README "For wallets" block still runs verbatim: `tests/program/sdk.test.ts` drift test passes.
+- [x] Each security-model guard row names a test in `tests/program/` that exists and passes (`npm run test:program`);
       checked by hand in review, file names by `tests/unit/docs.test.ts` link check.
-- [ ] Every number in "What's verified" equals the output of its command in this PR's run, pasted in the PR body.
+- [x] Every number in "What's verified" equals the output of its command in this PR's run, pasted in the PR body.
 
 ## Checks that gate the PR
 
