@@ -93,3 +93,55 @@ dry-run `deposit` print, pasted in the PR. Never run with `--send`.
   can state "the keeper can't withdraw" with a test to point to.
 - `withdraw` works while paused (program rule, F-01): docs say pause first, then withdraw, to leave cleanly.
 - `import.meta.main` needs Node 24 (repo engine is `>=24`); fallback is comparing `process.argv[1]` to the file URL.
+
+## Plan
+
+Steps in order. Steps 1 to 3 are the code path; 4 and 5 are independent of each other and of 2 to 3 once step 1's
+exported names are fixed; 6 runs last.
+
+1. **`scripts/src/reserve.ts` (~150 lines)**: module header, then:
+   - `UsageError`, `USAGE` text (the seven commands with their flags, as in the prototype header).
+   - `parseArgs(argv)`: command from `argv[0]`, positional amount or price from `argv[1]`, flags from a fixed allow
+     list per command (unknown flag or command throws). `--hl` required (no `HL_RECIPIENT` fallback, so a stray env
+     value can't pick the reserve), checked with `/^0x[0-9a-fA-F]{40}$/`. Amounts and prices: finite and `> 0`.
+     `--coin` must be a key of `PYTH_FEEDS` (default `SOL`); `--side long|short`; `--keeper` via `new PublicKey`;
+     integer flags (`--tol-bps`, `--max-age`, `--cooldown`, `--keeper-move-bps`) non-negative integers.
+   - `plan(c, owner, mint)`: one SDK call per command (table in Design); `init` fills `ReserveParams` from flags with
+     `DEFAULTS` and `PYTH_FEEDS`. Returns `{ summary, ixs }`.
+   - `describe(ix)`: program id, instruction name looked up from `DISC` by the first 8 data bytes, accounts with
+     `signer`/`writable` flags.
+   - `status(conn, owner, hl, log)`: `getReserve`; prints the prototype's field set, or `no reserve yet at <pda>`.
+   - `run(argv, deps)`: parse, then `status` read only, or log plan + `describe` per ix; call `deps.sign(ixs)` only on
+     `--send`, then `status`. Returns the exit code.
+   - Entry point under `if (import.meta.main)`: `dotenv/config`, keypair from `SOLANA_KEYPAIR_PATH` (read only after
+     parse succeeds), `Connection(SOLANA_RPC_URL)`, mint from `USDC_MINT` or `USDC_MINT_MAINNET`, and a `sign` that
+     prepends `setComputeUnitPrice(50_000)`, signs, sends and confirms. `UsageError` prints usage, exit 1.
+     Check first that `import.meta.main` is set under `tsx` on Node 24; if not, use the `argv[1]` fallback.
+2. **`package.json` (+1)**: `"reserve": "tsx scripts/src/reserve.ts"`.
+3. **`.env.example` (+2)**: add `reserve` to the readers of `SOLANA_RPC_URL` and `SOLANA_KEYPAIR_PATH` (owner key for
+   `reserve`), and an optional `USDC_MINT=` line.
+4. **`tests/unit/owner-cli.test.ts` (~130 lines)**: a fixed owner `Keypair` (generated, never funded), a fake `conn`
+   counting `getAccountInfo` calls and returning canned Reserve bytes (built the way
+   `tests/unit/program-sdk.test.ts` builds its `decodeReserve` round-trip) and a vault token account (`AccountLayout`),
+   a fake `sign` that records its argument, a `log` that collects lines. Cases:
+   - parse: each of the seven commands with valid input returns the expected values (`deposit 25` gives 25, `init`
+     picks up `--shrink`, caps and side).
+   - refusal: `deposit 0`, `deposit -5`, `deposit abc`, `--hl 0x123`, missing `--hl`, `--coin DOGE`, `--side up`,
+     `--keeper nope`, `frobnicate`, `deposit 5 --bogus` all throw `UsageError` via `run`, and `conn` + `sign` saw 0 calls.
+   - dry `deposit 25`: one ix, `keys` and `data` deep-equal `depositIx(...)` from the SDK; `sign` never called.
+   - dry `withdraw`, `pause`, `unpause`, `set-alarm`, `init`: each equals its SDK builder byte for byte; the only
+     signer key in each is the owner.
+   - `--send`: `sign` called once with exactly the planned ixs (fake sign, no network).
+   - `status`: reserve present prints owner, alarm, paused, vault USDC, and `sign` uncalled; reserve absent prints
+     `no reserve`, returns 0.
+   - guard: read `scripts/src/reserve.ts` and assert no `TransactionInstruction(` construction (`DISC` is
+     only read, for names in the summary).
+   - guard: summary contains the instruction name (`deposit`, `setPaused`, ...) so the plan print is meaningful.
+5. **`docs/owner-cli.md` (~70 lines)** + **`README.md` (+1 docs line)**: setup (`.env`), each command with an example,
+   dry run vs `--send`, the safety rules: withdraw works when paused (pause, then withdraw to leave), the keeper can't
+   withdraw (F-01 test in `tests/program/owner.test.ts`), the owner key is a hot key so keep only reserve funds on it.
+6. **Checks**: `npm run lint`, `typecheck`, `test:unit`, `lint:rust`, `test:program` in WSL (no program change, so no
+   rebuild). Feature check: `npm run reserve -- status --hl 0x..` read-only on mainnet and a dry-run `deposit 25`,
+   output pasted in the PR. Never `--send`.
+
+Total new code about 280 lines (script 150, test 130) plus docs.
