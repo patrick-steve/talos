@@ -1,0 +1,111 @@
+// Keeper event stream (B-27): every step with a millisecond timestamp, to a JSONL log and to
+// Server-Sent Events at http://<host>:<port>/events for the app's distance, alarm and latency views.
+import { appendFileSync, mkdirSync } from "node:fs";
+import { createServer, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import { dirname } from "node:path";
+
+// F-11 (rescue) and F-12 (sandbox) extend this union.
+export type EventType = "watching" | "tick" | "alarm" | "alarm_cleared" | "position_closed" | "error";
+
+export interface KeeperEvent {
+  type: EventType;
+  t: number;
+  reserve: string;
+  [k: string]: unknown;
+}
+
+export type EmitInput = Omit<KeeperEvent, "t"> & { t?: number };
+export type Emit = (e: EmitInput) => void;
+export type Route = (body: unknown) => Promise<unknown>;
+
+export interface Events {
+  emit: Emit;
+  close: () => Promise<void>;
+  port: number;
+}
+
+const RECENT_MAX = 500; // replayed to each new SSE client
+const BODY_MAX = 10_000; // bytes; routes take small JSON commands only
+const CONSOLE_MAX = 220; // characters per console line; the JSONL log keeps the full event
+
+const toJson = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x));
+
+function json(res: ServerResponse, status: number, body: unknown) {
+  res.writeHead(status, { "Content-Type": "application/json" }).end(toJson(body));
+}
+
+/** Resolves once listening, so `port: 0` reports the port actually bound. */
+export function startEvents(port: number, logFile: string, routes: Record<string, Route> = {}): Promise<Events> {
+  const clients = new Set<ServerResponse>();
+  const recent: KeeperEvent[] = [];
+  mkdirSync(dirname(logFile), { recursive: true });
+
+  const server = createServer((req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    const path = req.url?.split("?")[0] ?? "";
+    if (req.method === "OPTIONS") {
+      res.setHeader("Access-Control-Allow-Methods", "POST, GET");
+      res.setHeader("Access-Control-Allow-Headers", "content-type");
+      res.writeHead(204).end();
+    } else if (path === "/events") {
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+        Connection: "keep-alive",
+      });
+      res.flushHeaders(); // a new client with nothing to replay still gets its response now
+      for (const e of recent) res.write(`data: ${toJson(e)}\n\n`);
+      clients.add(res);
+      req.on("close", () => clients.delete(res));
+    } else if (path === "/recent") {
+      json(res, 200, recent);
+    } else if (req.method === "POST" && routes[path]) {
+      // JSON only: a text/plain POST skips the browser preflight, so any page could otherwise call a route.
+      if (!req.headers["content-type"]?.startsWith("application/json")) {
+        return json(res, 415, { error: "content-type must be application/json" });
+      }
+      let body = "";
+      let tooBig = false;
+      req.on("data", (c) => {
+        if (tooBig) return; // keep draining so the client still gets the 400
+        body += c;
+        tooBig = body.length > BODY_MAX;
+      });
+      req.on("end", () => {
+        if (tooBig) return json(res, 400, { error: `body over ${BODY_MAX} bytes` });
+        Promise.resolve()
+          .then(() => routes[path](body ? JSON.parse(body) : {}))
+          .then((out) => json(res, 200, out ?? { ok: true }))
+          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+      });
+    } else {
+      res.writeHead(404).end();
+    }
+  });
+
+  const emit: Emit = (e) => {
+    const ev = { t: Date.now(), ...e } as KeeperEvent;
+    const line = toJson(ev);
+    // Ticks arrive every second per position: live stream only, kept out of the log and replay.
+    if (ev.type !== "tick") {
+      recent.push(ev);
+      if (recent.length > RECENT_MAX) recent.shift();
+      appendFileSync(logFile, line + "\n");
+      console.log(new Date(ev.t).toISOString(), ev.type, line.slice(0, CONSOLE_MAX));
+    }
+    for (const c of clients) c.write(`data: ${line}\n\n`);
+  };
+
+  const close = () =>
+    new Promise<void>((resolve, reject) => {
+      for (const c of clients) c.end();
+      server.close((err) => (err ? reject(err) : resolve()));
+      server.closeAllConnections(); // idle keep-alive sockets would otherwise hold close() open
+    });
+
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, "127.0.0.1", () => resolve({ emit, close, port: (server.address() as AddressInfo).port }));
+  });
+}

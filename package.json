@@ -17,6 +17,7 @@
     "verify:cctp": "tsx scripts/src/verify-cctp.ts",
     "test-transfer": "tsx scripts/src/test-transfer.ts",
     "watch-credit": "tsx scripts/src/watch-credit.ts",
+    "keeper": "tsx keeper/src/main.ts",
     "lint:rust": "cargo fmt --check && cargo clippy --all-targets -- -D warnings",
     "check": "npm run lint && npm run typecheck && npm run test:unit && npm run lint:rust && npm run test:program"
   },
