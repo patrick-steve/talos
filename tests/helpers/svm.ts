@@ -19,6 +19,8 @@ export const FIXTURES: Record<Network, URL> = {
   devnet: new URL("../fixtures/devnet/", import.meta.url),
 };
 export const TALOS_SO = new URL("../../target/deploy/talos.so", import.meta.url);
+/** The judge sandbox build (`npm run build:sandbox`), docs/sandbox.md. */
+export const TALOS_SANDBOX_SO = new URL("../../target/deploy/talos_sandbox.so", import.meta.url);
 
 /** Rent-exempt minimum for a 165-byte SPL token account. */
 const TOKEN_ACCOUNT_LAMPORTS = 2_039_280;
@@ -43,7 +45,9 @@ interface FixtureAccount {
 
 function readProgram(url: URL): Buffer {
   if (!existsSync(url))
-    throw new Error(`missing ${url.pathname}: run npm run fetch:fixtures (or anchor build --arch v0)`);
+    throw new Error(
+      `missing ${url.pathname}: run npm run fetch:fixtures (or anchor build --arch v0, or npm run build:sandbox)`,
+    );
   return readFileSync(url);
 }
 

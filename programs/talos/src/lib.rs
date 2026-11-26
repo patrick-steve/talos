@@ -156,6 +156,24 @@ pub mod talos {
         Ok(())
     }
 
+    /// Judge sandbox: the owner or keeper sets a mock price for their own reserve. Errors with `SandboxOnly`
+    /// unless the program was built with the devnet-only `sandbox` feature.
+    pub fn sandbox_set_price(ctx: Context<SandboxSetPrice>, price_e8: u64) -> Result<()> {
+        require!(cfg!(feature = "sandbox"), ReserveError::SandboxOnly);
+        require!(price_e8 > 0, ReserveError::InvalidPrice);
+        let r = &ctx.accounts.reserve;
+        let s = ctx.accounts.signer.key();
+        require!(
+            s == r.owner || s == r.params.keeper,
+            ReserveError::NotOwnerOrKeeper
+        );
+        let m = &mut ctx.accounts.mock_price;
+        m.reserve = r.key();
+        m.price_e8 = price_e8;
+        m.publish_time = Clock::get()?.unix_timestamp;
+        Ok(())
+    }
+
     /// Keeper only. Sends `amount` USDC to the owner's HyperCore perps balance via CCTP V2 fast.
     pub fn rescue(ctx: Context<Rescue>, amount: u64, max_fee: u64) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
@@ -191,7 +209,7 @@ pub mod talos {
         require!(spent <= p.max_per_hour, ReserveError::OverHourlyCap);
 
         let (price_e8, publish_time) =
-            read_rescue_price(&ctx.accounts.price_update, &p.pyth_feed_id)?;
+            read_rescue_price(&ctx.accounts.price_update, &reserve_key, &p.pyth_feed_id)?;
         require!(
             publish_time >= now - p.max_price_age_secs as i64,
             ReserveError::StalePrice
@@ -325,11 +343,36 @@ pub struct UpdateAlarm<'info> {
     pub reserve: Account<'info, Reserve>,
 }
 
-/// Rescue price: a fully verified Pyth update for the reserve's feed, as (USD e8, publish time).
-fn read_rescue_price(acc: &AccountInfo, feed_id: &[u8; 32]) -> Result<(u64, i64)> {
+/// Rescue price as (USD e8, publish time): a fully verified Pyth update for the reserve's feed, or (sandbox build
+/// only) this reserve's MockPrice. Without the feature a program-owned account fails Pyth's owner check.
+fn read_rescue_price(
+    acc: &AccountInfo,
+    reserve: &Pubkey,
+    feed_id: &[u8; 32],
+) -> Result<(u64, i64)> {
+    #[cfg(feature = "sandbox")]
+    if acc.owner == &crate::ID {
+        let m = MockPrice::try_deserialize(&mut &acc.data.borrow()[..])?;
+        require_keys_eq!(m.reserve, *reserve, ReserveError::InvalidPriceAccount);
+        return Ok((m.price_e8, m.publish_time));
+    }
+    let _ = reserve;
     let px = pyth::read_price_update(acc)?;
     require!(px.feed_id == *feed_id, ReserveError::WrongPriceFeed);
     Ok((pyth::to_e8(px.price, px.exponent)?, px.publish_time))
+}
+
+#[derive(Accounts)]
+pub struct SandboxSetPrice<'info> {
+    #[account(mut)]
+    pub signer: Signer<'info>,
+    pub reserve: Account<'info, Reserve>,
+    #[account(
+        init_if_needed, payer = signer, space = 8 + MockPrice::INIT_SPACE,
+        seeds = [MOCK_PRICE_SEED, reserve.key().as_ref()], bump,
+    )]
+    pub mock_price: Account<'info, MockPrice>,
+    pub system_program: Program<'info, System>,
 }
 
 #[derive(Accounts)]
@@ -343,7 +386,8 @@ pub struct Rescue<'info> {
     pub vault: Account<'info, TokenAccount>,
     #[account(mut, address = reserve.mint)]
     pub mint: Account<'info, Mint>,
-    /// CHECK: owner, discriminator, verification level and feed id are checked in pyth.rs.
+    /// CHECK: owner, discriminator, verification level and feed id are checked in pyth.rs (or, sandbox build
+    /// only, a MockPrice bound to this reserve: read_rescue_price).
     pub price_update: UncheckedAccount<'info>,
     /// Fresh keypair; CCTP stores the outgoing message here.
     #[account(mut)]

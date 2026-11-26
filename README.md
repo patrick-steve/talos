@@ -46,14 +46,14 @@ wsl -e bash -lc 'source ~/.cargo/env; export PATH=$HOME/node24/bin:$HOME/.local/
 
 ```bash
 npm install
-anchor build --arch v0        # target/deploy/talos.so (SBPF v0: LiteSVM 0.8 can't load v3)
+npm run build:sandbox         # target/deploy/talos_sandbox.so, then talos.so (anchor build --arch v0: LiteSVM 0.8 can't load SBPF v3)
 npm run fetch:fixtures        # Circle's .so files into tests/fixtures/mainnet/, and refreshes the committed JSON state
 npm run fetch:fixtures:devnet # same for tests/fixtures/devnet/ (git checkout tests/fixtures keeps the pinned state)
 npm run check                 # lint, typecheck, unit tests, cargo fmt + clippy, LiteSVM program tests
 ```
 
 CI runs lint, typecheck, unit tests and the Rust checks. It skips `test:program`, which needs the Solana toolchain and
-an `anchor build`; run it locally before opening a PR.
+`npm run build:sandbox` (rerun it after every program change); run it locally before opening a PR.
 
 ## License
 

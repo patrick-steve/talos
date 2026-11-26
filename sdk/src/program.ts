@@ -34,9 +34,10 @@ export const ERR = {
   AlarmMoveTooLarge: 6017,
   WrongProgram: 6018,
   Overflow: 6019,
+  SandboxOnly: 6020,
 } as const;
 
-/** Anchor discriminators: sha256("global:<ix>"), sha256("account:Reserve") and sha256("event:RescueSent"), [..8]. */
+/** Anchor discriminators: sha256("global:<ix>"), sha256("account:<Account>") and sha256("event:RescueSent"), [..8]. */
 export const DISC = {
   initReserve: [138, 245, 71, 225, 153, 4, 3, 43],
   deposit: [242, 35, 198, 137, 82, 225, 242, 182],
@@ -45,7 +46,9 @@ export const DISC = {
   setPaused: [91, 60, 125, 192, 176, 225, 166, 218],
   updateAlarm: [54, 159, 40, 138, 119, 122, 202, 92],
   rescue: [42, 111, 16, 88, 147, 101, 209, 62],
+  sandboxSetPrice: [164, 0, 222, 45, 126, 71, 10, 233],
   reserveAccount: [43, 242, 204, 202, 26, 247, 59, 127],
+  mockPriceAccount: [2, 6, 235, 132, 88, 250, 211, 139],
   rescueSentEvent: [185, 213, 33, 104, 227, 198, 176, 186],
 } as const;
 
@@ -318,6 +321,30 @@ export function rescueIx(a: {
       meta(MESSAGE_TRANSMITTER_V2),
       meta(TOKEN_MESSENGER_MINTER_V2),
       meta(TOKEN_PROGRAM_ID),
+      meta(SystemProgram.programId),
+    ],
+  });
+}
+
+/** Judge sandbox (devnet `sandbox` build only): the reserve's mock price account. */
+export const mockPricePda = (reserve: PublicKey, programId = PROGRAM_ID) =>
+  PublicKey.findProgramAddressSync([Buffer.from("mock_price"), reserve.toBuffer()], programId)[0];
+
+/** Judge sandbox: owner or keeper sets the mock price; pass `mockPricePda(reserve)` as `priceUpdate` to `rescueIx`. */
+export function sandboxSetPriceIx(a: {
+  signer: PublicKey;
+  reserve: PublicKey;
+  priceE8: bigint;
+  programId?: PublicKey;
+}) {
+  const programId = a.programId ?? PROGRAM_ID;
+  return new TransactionInstruction({
+    programId,
+    data: new W().raw(DISC.sandboxSetPrice).u64(a.priceE8).done(),
+    keys: [
+      meta(a.signer, true, true),
+      meta(a.reserve),
+      meta(mockPricePda(a.reserve, programId), true),
       meta(SystemProgram.programId),
     ],
   });

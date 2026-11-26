@@ -15,6 +15,8 @@ export const SOLANA_DOMAIN = 5;
 export const HYPEREVM_DOMAIN = 19;
 /** CctpForwarder on HyperEVM: https://developers.circle.com/cctp/references/hypercore-contract-addresses */
 export const CCTP_FORWARDER_MAINNET = "0xb21D281DEdb17AE5B501F6AA8256fe38C4e45757";
+/** Its HyperEVM testnet deployment, the devnet build's destination (same Circle page). */
+export const CCTP_FORWARDER_TESTNET = "0x02e39ECb8368b41bF68FF99ff351aC9864e5E2a2";
 /** Circle's attestation API: https://developers.circle.com/cctp/concepts/fees */
 export const IRIS_MAINNET = "https://iris-api.circle.com";
 /** min_finality for a fast transfer: https://developers.circle.com/cctp/concepts/finality-and-block-confirmations */
