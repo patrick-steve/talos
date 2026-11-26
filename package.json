@@ -22,9 +22,12 @@
     "agent-check": "tsx keeper/src/agent-check.ts",
     "sweep": "tsx scripts/src/sweep.ts",
     "reserve": "tsx scripts/src/reserve.ts",
+    "app:dev": "npm --prefix app run dev",
+    "app:build": "npm --prefix app run build",
+    "app:lint": "npm --prefix app run lint",
     "build:sandbox": "anchor build --arch v0 -- --features sandbox && cp target/deploy/talos.so target/deploy/talos_sandbox.so && anchor build --arch v0",
     "lint:rust": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo clippy --all-targets --features sandbox -- -D warnings",
-    "check": "npm run lint && npm run typecheck && npm run test:unit && npm run lint:rust && npm run test:program"
+    "check": "npm run lint && npm run typecheck && npm run test:unit && npm run lint:rust && npm run test:program && npm run app:lint && npm run app:build"
   },
   "dependencies": {
     "@nktkas/hyperliquid": "^0.33.3",
