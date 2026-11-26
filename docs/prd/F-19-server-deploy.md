@@ -102,3 +102,53 @@ program change) but run as part of `npm run check`. Feature-specific: `bash -n` 
 - sslip.io and Let's Encrypt are third-party; if either is down the endpoint falls back to no HTTPS. A custom domain
   is passed as HOST.
 - The public sandbox endpoints are unauthenticated by design; their blast radius is the devnet reserve's caps.
+
+## Plan
+
+Steps 1, 2 and 4 are independent; 3 needs 1 and 2 (it installs them); 5 needs 1-3; 6 needs 4; 7 is last.
+
+1. **`deploy/talos-keeper.service`** (~16 lines): the live unit with `User=talos`, `/opt/talos` paths,
+   `KEEPER_CONFIG=/opt/talos/keeper-config.json`, `KEEPER_KEYPAIR_PATH=/opt/talos/keys/keeper.json`,
+   `ExecStart=/opt/talos/app/node_modules/.bin/tsx keeper/src/main.ts`, `Restart=always`, `RestartSec=5`,
+   `After/Wants=network-online.target`, `WantedBy=multi-user.target`.
+2. **`deploy/Caddyfile.template`** (~5 lines): the live Caddyfile with `{{HOST}}` in place of the sslip.io name.
+3. **`scripts/deploy-keeper.sh`** (~90 lines): `set -euo pipefail`; parse `HOST [SSH_KEY]`, `SSH_USER` default
+   `azureuser`; `ssh_()` wrapper adding `-i` when given; derive `SITE` (`a.b.c.d` -> `a-b-c-d.sslip.io`, else HOST).
+   Remote phases, each a `sudo bash -s` heredoc with values as `"$@"` arguments, quoted heredoc so nothing expands
+   locally:
+   - base: swapfile (2 GiB, fstab line) if `swapon --show` is empty; NodeSource `setup_24.x` + `nodejs` unless
+     `node -v` starts `v24`; Caddy keyring + list + `apt-get install caddy` unless `command -v caddy`; a
+     system user `talos` (`useradd --system`, shell `nologin`, home `/opt/talos`) unless `id talos`; `install -d` app/keys (keys 700).
+   - ship: `git archive HEAD` piped over `ssh_` into `tar -x` in a fresh `/opt/talos/app.new`, then swap `app.new` -> `app`, `chown -R talos`, `sudo -u talos npm ci` (dev deps kept:
+     `tsx` is one).
+   - state: adopt `~$SSH_USER/keeper-config.json` or copy `keeper/config.sandbox.example.json` when
+     `/opt/talos/keeper-config.json` is absent; set `rescueLog` with `node -e` (JSON in, JSON out); adopt
+     `~$SSH_USER/keys/keeper-devnet.json` (mv) or generate with `node -e` + `@solana/web3.js` `Keypair.generate()`
+     from the app dir, `chmod 600`, `chown talos`; print the pubkey; exit 1 with the path to edit if the config still
+     contains `<`.
+   - services: from the shipped `/opt/talos/app/deploy/`, `sed "s/{{HOST}}/$SITE/"` the template into
+     `/etc/caddy/Caddyfile` and install the unit (same name as the hand-made one, so it is overwritten);
+     `daemon-reload`, `enable`, `restart talos-keeper caddy`, `systemctl --no-pager status talos-keeper`, print
+     `https://$SITE`.
+
+   The deployer key path (`id.json`) and `scp` are never mentioned.
+
+4. **`docs/deploy.md`** (~60 lines): what runs where; first deploy (Azure VM size, NSG 22/80/443, static IP, then
+   the script); the keeper-key step (fund with devnet SOL, set as the reserve's keeper via the owner CLI);
+   security choices (as in Design); update = re-run; logs (`journalctl -u talos-keeper -f`,
+   `/opt/talos/rescue-log.jsonl`); cost; the live box's one-time move from `azureuser` paths.
+5. **`tests/unit/deploy.test.ts`** (~45 lines), reads files only except `bash -n`:
+   - `bash -n scripts/deploy-keeper.sh` exits 0 (`spawnSync`; `{ skip }` when `bash --version` fails).
+   - script text: contains `set -euo pipefail` and `git archive`, has no `id.json`, no `scp`, no `keys/` outside the
+     server-side `~/keys/keeper-devnet.json` adoption (assert every `keys/` match is that path or `/opt/talos/keys`).
+   - unit: `User=talos`, no `User=root`, `ExecStart=` ends `tsx keeper/src/main.ts`, both `Environment=` keys,
+     `Restart=always`.
+   - Caddyfile: contains `{{HOST}}`, `reverse_proxy 127.0.0.1:<n>` where `n` is the `eventsPort` default parsed from
+     `keeper/src/config.ts` (`posInt("eventsPort", c.eventsPort, 8787)`), and `flush_interval -1`.
+   - guard: the script's `sed` placeholder equals the template's (`{{HOST}}` in both).
+6. **Docs links**: `docs/README.md` gets `- [deploy.md](deploy.md): ...` (existing `docs.test.ts` then covers it);
+   one line under `## Live wiring` in `docs/keeper.md` pointing to `deploy.md`. ~2 lines.
+7. **Checks**: `npm run lint`, `typecheck`, `test:unit`, `bash -n`; `shellcheck` if installed in WSL (not at PRD
+   time; the PR says so). No SSH, no run against the live box.
+
+Rough total: ~220 lines, about half docs.
