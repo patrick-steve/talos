@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <!-- The small Talos mark (SHIELD.small in src/gauge.ts): --text sand on --surface charcoal. -->
+  <rect width="200" height="200" rx="40" fill="#1e1e1c"/>
+  <circle cx="100" cy="100" r="82" fill="none" stroke="#d8cbb3" stroke-width="22" stroke-dasharray="457.97 57.25" stroke-dashoffset="-28.62" transform="rotate(-90 100 100)"/>
+  <circle cx="100" cy="100" r="20" fill="#d8cbb3"/>
+  <path d="M82 2h36l-18 46z" fill="#d8cbb3"/>
+</svg>
