@@ -93,23 +93,23 @@ Message layout for CCTP V2, from circlefin/evm-cctp-contracts `src/messages/v2/M
 
 ## Done when
 
-- [ ] `solanaAtaHook(owner)` equals the last 57 bytes of the real 117-byte hook from mainnet receive `4QAgre…`, and
+- [x] `solanaAtaHook(owner)` equals the last 57 bytes of the real 117-byte hook from mainnet receive `4QAgre…`, and
       `sweepActionParams` gives its real ATA `AmRo9H7N…` with domain 5, base58 encoding and the perps source dex
       (`tests/unit/sweep.test.ts`).
-- [ ] `decodeMessage` reads the domains, nonce, mintRecipient, amount and feeExecuted at the tabled offsets for
+- [x] `decodeMessage` reads the domains, nonce, mintRecipient, amount and feeExecuted at the tabled offsets for
       every pinned receive (`tests/unit/sweep.test.ts`, fixture `mainnet-receives.json`).
-- [ ] `buildReceiveMessage` rebuilt from each pinned receive gives identical data and the same 20 accounts,
+- [x] `buildReceiveMessage` rebuilt from each pinned receive gives identical data and the same 20 accounts,
       except #1, the caller (`tests/unit/sweep.test.ts`).
-- [ ] The builder throws for a non-TMM recipient and for destination domain 6 (`tests/unit/sweep.test.ts`).
-- [ ] In LiteSVM with Circle's real programs: a receive mints 25 USDC to the trader, and the used-nonce PDA exists
+- [x] The builder throws for a non-TMM recipient and for destination domain 6 (`tests/unit/sweep.test.ts`).
+- [x] In LiteSVM with Circle's real programs: a receive mints 25 USDC to the trader, and the used-nonce PDA exists
       afterwards (`tests/program/sweep-receive.test.ts`).
-- [ ] A replayed message is refused and the balance is unchanged, and a message signed by a non-attester is refused
+- [x] A replayed message is refused and the balance is unchanged, and a message signed by a non-attester is refused
       (`tests/program/sweep-receive.test.ts`).
-- [ ] A fast, unfinalized (1000) sweep refills a Talos reserve vault, minus the fee (10 → 9.95 USDC)
+- [x] A fast, unfinalized (1000) sweep refills a Talos reserve vault, minus the fee (10 → 9.95 USDC)
       (`tests/program/sweep-receive.test.ts`).
-- [ ] `scripts/src/sweep.ts` can only reach `sendToEvmWithData` and the relay send after the `--send` / `--relay`
+- [x] `scripts/src/sweep.ts` can only reach `sendToEvmWithData` and the relay send after the `--send` / `--relay`
       gates (a static source check in `tests/unit/sweep.test.ts`; the script is never run with `--send`).
-- [ ] `npm run verify:receive` against mainnet prints `5/5 MATCH` (read-only). The count goes in the PR body and
+- [x] `npm run verify:receive` against mainnet prints `5/5 MATCH` (read-only). The count goes in the PR body and
       in `tasks/marketing/07-from-the-build.md`.
 
 ## Checks that gate the PR
