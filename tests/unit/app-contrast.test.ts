@@ -1,0 +1,95 @@
+// WCAG AA contrast for every colour pair the app draws, computed from app/src/tokens.css (OKLCH -> sRGB). Reads files only.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const css = readFileSync(new URL("../../app/src/tokens.css", import.meta.url), "utf8");
+
+type Oklch = [l: number, c: number, h: number];
+
+/** `--name: oklch(L% C H)` declarations from tokens.css. */
+const tokens: Record<string, Oklch> = Object.fromEntries(
+  [...css.matchAll(/--([\w-]+):\s*oklch\(([\d.]+)%\s+([\d.]+)\s+([\d.]+)\)/g)].map((m) => [
+    m[1],
+    [Number(m[2]) / 100, Number(m[3]), Number(m[4])],
+  ]),
+);
+
+/** OKLCH -> OKLab -> linear sRGB, Ottosson's matrices: https://bottosson.github.io/posts/oklab/ */
+function linear([L, C, H]: Oklch): number[] {
+  const a = C * Math.cos((H * Math.PI) / 180);
+  const b = C * Math.sin((H * Math.PI) / 180);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+}
+
+const clamp = (x: number) => Math.min(1, Math.max(0, x));
+const toSrgb = (x: number) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
+const rgb255 = (c: Oklch) => linear(c).map((x) => Math.round(clamp(toSrgb(clamp(x))) * 255));
+const hexToRgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+/** WCAG 2.x relative luminance and ratio: https://www.w3.org/TR/WCAG22/#dfn-relative-luminance */
+const luminance = (c: Oklch) => {
+  const [r, g, b] = linear(c).map(clamp);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+function ratio(fg: Oklch, bg: Oklch): number {
+  const [a, b] = [luminance(fg), luminance(bg)].sort((x, y) => y - x);
+  return (a + 0.05) / (b + 0.05);
+}
+
+// [foreground, background, minimum]: 4.5 for text, 3 for UI marks and large text (WCAG 1.4.3, 1.4.11).
+const PAIRS: [string, string, number][] = [
+  ...["surface", "raised"].flatMap((bg): [string, string, number][] => [
+    ["text", bg, 4.5],
+    ["text-2", bg, 4.5],
+    ["open", bg, 4.5], // status words in F-22/F-23
+    ["liq", bg, 4.5],
+    ["fast", bg, 4.5],
+    ["act", bg, 3], // CTA fill, gauge arc, pulse, focus ring: UI marks, never body text
+  ]),
+  ["act-ink", "act", 3], // the CTA label is 21px bold, WCAG large text; no ink reaches 4.5 on #2f6bff short of black
+];
+// Ring tracks and faint rules sit behind marks that carry the meaning, so they are decorative (no minimum).
+const DECORATIVE = ["line", "rule"];
+
+test("tokens.css declares every role the pair table and the decorative list name", () => {
+  for (const name of [...PAIRS.flatMap(([f, b]) => [f, b]), ...DECORATIVE]) assert.ok(tokens[name], `--${name}`);
+});
+
+test("every text/background and status/background pair meets WCAG AA", () => {
+  for (const [fg, bg, min] of PAIRS) {
+    const r = ratio(tokens[fg], tokens[bg]);
+    assert.ok(r >= min, `--${fg} on --${bg}: ${r.toFixed(2)}:1, needs ${min}:1`);
+  }
+});
+
+test("every token is inside the sRGB gamut and none is pure black or white", () => {
+  for (const [name, c] of Object.entries(tokens)) {
+    for (const x of linear(c)) assert.ok(x >= -1e-4 && x <= 1 + 1e-4, `--${name} out of gamut: ${x}`);
+    const hex = rgb255(c).join(",");
+    assert.ok(hex !== "0,0,0" && hex !== "255,255,255", `--${name} is pure black or white`);
+  }
+});
+
+test("the brand anchors round-trip to their hex within 1/255 per channel", () => {
+  for (const [name, hex] of [
+    ["surface", "#1e1e1c"],
+    ["text", "#d8cbb3"],
+    ["act", "#2f6bff"],
+  ]) {
+    const got = rgb255(tokens[name]);
+    hexToRgb(hex).forEach((want, i) => assert.ok(Math.abs(got[i] - want) <= 1, `--${name}: ${got} vs ${hex}`));
+  }
+});
+
+test("converter guard: black on white is 21:1 and white round-trips", () => {
+  assert.equal(ratio([0, 0, 0], [1, 0, 0]).toFixed(2), "21.00");
+  assert.deepEqual(rgb255([1, 0, 0]), [255, 255, 255]);
+});
