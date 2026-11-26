@@ -74,7 +74,8 @@ re-quoted for every transfer. On 2026-11-26 that was 1 bp plus 0.247972 USDC. In
 **The trap:** a `maxFee` below the fast fee does not fail. Circle accepts the burn and silently runs it as a
 standard transfer (~28 s on Solana) instead of a fast one. For a rescue that is the difference between
 topping up margin and being liquidated. One of the real transfers in our fixture (`8zLLxW7Z…`) asks for fast
-finality with `maxFee = 0`. `quoteMaxFee` throws when Iris has no fast row or no forward fee, instead of guessing.
+finality with `maxFee = 0`; Iris reports it executed at
+finality 2000 (standard) with `delayReason: insufficient_fee`. `quoteMaxFee` throws when Iris has no fast row or no forward fee, instead of guessing.
 
 ## Scripts
 
