@@ -89,7 +89,7 @@ alarm fired with < 10.4 s to spare (or never): 0 of 167
 - **Spot, not the perp mark.** Binance spot closes stand in for the venue's mark price.
 - **Not modelled:** funding, keeper downtime, Circle fast-transfer allowance limits, partial liquidation, and lead times
   beyond the p90.
-- This replay only times the alarm. What the backup money then does is the lanes replay (F-07).
+- This replay only times the alarm. What the backup money then does is the [lanes replay](oct10-replay.md).
 
 ### Reproduce
 

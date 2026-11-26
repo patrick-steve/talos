@@ -13,7 +13,7 @@ export const LANES: Lane[] = ["none", "static", "rescueOnly", "talos"];
 
 export const RESERVE_X = 2; // reserve, in multiples of the initial margin
 export const NOTIONAL = 1000; // USDC per position
-// Fast CCTP p90 plus about 2 s to post the Pyth price, plus the second the alarm is seen in: 12 s.
+// Fast CCTP p90 plus about 2 s to post the Pyth price, rounded up, plus 1 s of slack: 12 s.
 export const LAND_SECS = 1 + Math.ceil(TAU_FAST_SECS + 2);
 // Base taker fee, tier 0: https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees
 export const TAKER = 0.00045;
