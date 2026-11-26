@@ -1,6 +1,6 @@
 # F-00: Tooling, lint, CI, test harness and program skeleton
 
-**Task:** F-00 (B-00, B-01) in `tasks/01-implementation.md` · **Depends on:** none · **PR:** <#, filled at ship>
+**Task:** F-00 (B-00, B-01) in `tasks/01-implementation.md` · **Depends on:** none · **PR:** #1
 
 ## What it is
 
