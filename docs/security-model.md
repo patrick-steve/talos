@@ -42,7 +42,8 @@ constraint. Instructions are in [`lib.rs`](../programs/talos/src/lib.rs). Tests 
 The reserve is the PDA `["reserve", owner, hl_recipient]`, so the HyperCore recipient is part of its address and no
 instruction can change it. In `rescue` the program itself builds the CCTP hook (the recipient and perps dex),
 `mintRecipient` (the CctpForwarder) and `destinationCaller` ([`cctp.rs`](../programs/talos/src/cctp.rs)); the keeper
-passes only `amount` and `max_fee`. A stolen keeper key can't send a cent anywhere else (test "a valid rescue burns
+passes only `amount` and `max_fee`. A stolen keeper key can't send the principal anywhere else; the only other place
+money goes is Circle's fee, bounded below (test "a valid rescue burns
 through Circle's real CCTP V2 to the forwarder with the on-chain hook"). Byte layout: [cctp.md](cctp.md).
 
 ## The fresh-price rule
@@ -62,7 +63,8 @@ verified and fake price accounts").
 - **Cooldown:** at least `cooldown_secs` between rescues (10 s minimum), so one transfer is in flight at a time
   (`Cooldown`).
 - **Fee:** `max_fee <= max_fee_cap` and `< amount` (`FeeTooHigh`); `max_fee_cap` is at most `MAX_FEE_CAP` = 2 USDC.
-  Circle usually charges the full `maxFee`, so an uncapped keeper could burn fees.
+  Circle may keep up to `max_fee` of each burn, so without the cap a keeper could burn the vault in fees. The fee is
+  not tied to the amount: a rescue of `max_fee` plus one base unit is allowed.
 
 Tests: rescue.test.ts "rescue enforces the per-rescue cap, the fee cap and a non-zero amount" and "rescue rate
 limits: cooldown, hourly window and its reset, vault balance".
@@ -78,19 +80,26 @@ takes the last 10 USDC back while paused".
 
 The worst case: the attacker can
 
-- fire a rescue early (only once the real Pyth price is past the alarm, and the alarm moves at most one bounded step
-  per 30 s), sending the owner's USDC, within the caps, **only to the owner's own HyperCore address**;
-- waste up to `max_fee_cap` in Circle fees per rescue, within the per-rescue and hourly caps.
+- fire rescues early. Each alarm step is bounded, but the steps add up and can go either way, so within minutes
+  (for example about 3 steps, 1.5 min, from an alarm 30% away at a 10% step) the keeper can bring the alarm to the
+  market and then fire. The alarm does not hold back a stolen key; the hard limits are the fixed destination, the
+  caps, the cooldown and pausing. The USDC goes, within the caps, **only to the owner's own HyperCore address**;
+- turn the reserve into Circle fees instead of margin. Rescues of `max_fee_cap` plus one base unit, one per
+  `cooldown_secs`, can lose up to about min(`max_fee_cap` x 3,600 / `cooldown_secs`, `max_per_hour`) per hour (at the
+  bounds, 2 USDC every 10 s, up to 720 USDC an hour), until the owner pauses or the vault is empty.
 
-They can't send funds anywhere else, withdraw, change the recipient, caps or keeper, or pause and unpause. The owner
-fixes it with `update_params` (new keeper) or `set_paused`, then withdraws.
+They can't send the principal anywhere else, withdraw, change the recipient, caps or keeper, or pause and unpause.
+The owner fixes it with `update_params` (new keeper) or `set_paused`, then withdraws. Follow-up (program change, not
+in this repo yet): bound the fee by a share of `amount`, or require a minimum rescue amount.
 
 ## The agent key
 
 On Hyperliquid the keeper uses an agent key the trader approves. Hyperliquid documents that an agent can trade and
 move margin but can't sign user-signed actions such as withdrawals and transfers. The keeper uses it to add isolated
 margin and, only with `shrink_opt_in`, to shrink the position by 25% ([keeper.md](keeper.md)). A stolen agent key
-could trade the account badly: that is the trust ask, which is why shrink is opt-in. This rests on Hyperliquid's
+could trade the account badly: that is the trust ask. `shrink_opt_in` only limits what the keeper's own code does
+(`keeper/src/rescue.ts`); it does not stop a stolen agent key from trading. Hyperliquid documents that the trader can
+revoke an agent at any time and that an agent approval expires after at most 180 days. This rests on Hyperliquid's
 documentation: `npm run agent-check` tests it on the testnet but has not been run yet (it needs the trader's testnet
 key).
 
@@ -122,6 +131,9 @@ PDA (sweep-receive.test.ts: "a 25 USDC receive mints to the trader and creates t
 - **Failed forward:** if Circle's forward from HyperEVM to HyperCore fails, there is no documented refund path.
 - **Fast allowance:** Circle's fast-transfer allowance can run out; the burn then runs as a standard transfer
   (about 28 s on Solana instead of seconds), as it does when `maxFee` is below the fast fee ([cctp.md](cctp.md)).
+- **Fees from a stolen keeper:** the fee check does not tie `max_fee` to `amount`, so a stolen keeper key can turn
+  up to about min(`max_fee_cap` x 3,600 / `cooldown_secs`, `max_per_hour`) an hour into Circle fees until the owner
+  pauses (see above).
 - **Keeper down:** the alarm and the rescue both depend on the keeper. If it is down, nothing fires.
 - **Price gap:** Hyperliquid liquidates on its own mark price; Pyth can differ, which is what the tolerance is for.
 - **Jurisdiction:** whether the trader may use Hyperliquid at all depends on where they live.

@@ -23,7 +23,9 @@ what is left back to Solana.
 ```
 
 The keeper can push the button but can't take the car: the destination is fixed when the reserve is created, and
-every rescue needs a fresh, fully verified Pyth price past the owner's alarm.
+every rescue needs a fresh, fully verified Pyth price past the owner's alarm. The keeper can move that alarm in
+bounded steps, though, so the hard limits are the fixed destination and the caps; a stolen keeper key can still waste
+reserve on Circle fees until the owner pauses ([security model](docs/security-model.md#if-the-keepers-key-is-stolen)).
 
 ## What's verified
 
@@ -50,11 +52,13 @@ for the mark price, no funding, fast-allowance limits or keeper downtime ([alarm
 
 The full list, each with its test, is in [docs/security-model.md](docs/security-model.md).
 
-- Money only goes to the HyperCore address fixed at setup; the program builds the hook and both CCTP recipients.
+- The principal only goes to the HyperCore address fixed at setup (Circle keeps the fee); the program builds the hook
+  and both CCTP recipients.
 - Only the stored keeper can call `rescue`, and only with a fully verified Pyth price for the right feed, at most
   `max_price_age_secs` old, past the owner's alarm.
-- Per-rescue cap, hourly cap, cooldown between rescues, and a `maxFee` ceiling (at most 2 USDC).
-- The keeper may move the alarm only a bounded step (at most 20%, default 10%) at most every 30 s.
+- Per-rescue cap, hourly cap, cooldown between rescues, and a `maxFee` ceiling (at most 2 USDC per rescue, not tied to
+  the amount).
+- The keeper may move the alarm only a bounded step (at most 20%, default 10%) at most every 30 s; steps add up.
 - Circle's two program ids are pinned.
 - The owner can withdraw at any time, even while paused. There is no admin key.
 - The agent key can trade and add margin but can't withdraw; the sweep back is signed by the trader.

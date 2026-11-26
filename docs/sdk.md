@@ -52,7 +52,7 @@ Throws on a coin without a feed in `PYTH_FEEDS`, and on a `liqPx` or `depositUsd
 | `keeper`        | yes      | The keeper key allowed to trigger rescues. It can send USDC only to `hlUser`. |
 | `depositUsdc`   | yes      | USDC moved from the owner's associated token account into the vault.          |
 | `perRescueUsdc` | no       | Cap per rescue.                                                               |
-| `perHourUsdc`   | no       | Cap per rolling hour.                                                         |
+| `perHourUsdc`   | no       | Cap per fixed one-hour window (it opens at a rescue; see security-model.md).  |
 | `shrink`        | no       | Opt in to "shrink 25% instead of liquidation" when the reserve runs out.      |
 | `maxFeeUsdc`    | no       | Cap on the fast-transfer fee per rescue.                                      |
 | `mint`          | no       | USDC mint; default mainnet. Pass `USDC_MINT_DEVNET` on devnet.                |
