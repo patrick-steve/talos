@@ -164,6 +164,8 @@ git); `npm run watch-credit` writes its manual transfers to the same file. How t
 
 ## Live wiring
 
+The public sandbox keeper runs on a VM set up by `scripts/deploy-keeper.sh`; see [deploy.md](deploy.md).
+
 `keeper/src/main.ts` builds, per position: a `RescueChain` (the reserve read with `decodeReserve`, the vault balance at
 `vaultAta`, and `postWithRescue` with `rescueIx` and a fresh CCTP event keypair), `hermesPrice(HERMES_URL)`,
 `quoteMaxFee` from Iris, the `HlReader`, an `Agent` from `process.env[agentKeyEnv]`, and the log writer. Live mode needs

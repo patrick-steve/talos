@@ -14,6 +14,7 @@ it exists and how it was checked.
 - [keeper.md](keeper.md): the keeper's watcher, rescue executor, agent top-up and shrink, event stream, `agent-check`.
 - [rescue-log.md](rescue-log.md): how each live rescue is timed and logged (empty until the first live rescue).
 - [sandbox.md](sandbox.md): the devnet-only judge sandbox build and its keeper crash endpoints.
+- [deploy.md](deploy.md): the keeper VM, `scripts/deploy-keeper.sh`, its security choices, updates and logs.
 - [sdk.md](sdk.md): the SDK a wallet calls to protect a position, with every default.
 - [owner-cli.md](owner-cli.md): `npm run reserve`, the owner's CLI to create, fund, pause and empty a reserve.
 - [sweep.md](sweep.md): the sweep back from HyperCore to Solana, fallback relay and receive verifier.
