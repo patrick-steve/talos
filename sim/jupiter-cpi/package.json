@@ -1,0 +1,16 @@
+{
+  "name": "talos-jupiter-cpi-proof",
+  "private": true,
+  "type": "module",
+  "description": "Roadmap proof: a program-owned PDA can open and fund a Jupiter Perps position request via CPI.",
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@coral-xyz/anchor": "^0.29.0",
+    "@solana/spl-token": "^0.3.11",
+    "@solana/web3.js": "^1.98.0",
+    "@sqds/multisig": "^2.1.3",
+    "litesvm": "0.8.0"
+  }
+}

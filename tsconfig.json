@@ -11,5 +11,5 @@
     "types": ["node"]
   },
   "include": ["sdk/src", "keeper/src", "scripts/src", "sim", "tests"],
-  "exclude": ["node_modules", "sim/out"]
+  "exclude": ["node_modules", "sim/out", "sim/jupiter-cpi"]
 }
