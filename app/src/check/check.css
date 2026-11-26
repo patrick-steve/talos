@@ -178,53 +178,6 @@ a.wordmark {
   stroke-width: var(--stroke-w);
 }
 
-.check-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  font-size: var(--step--1);
-  color: var(--text-2);
-}
-
-.check-legend span::before {
-  content: "";
-  display: inline-block;
-  width: 0.9em;
-  height: 0.9em;
-  margin-right: 0.35em;
-  vertical-align: -0.1em;
-}
-
-.check-legend .key-price::before,
-.check-legend .key-liq::before {
-  height: 0;
-  border-top: 2px solid var(--stroke-price);
-}
-
-.check-legend .key-liq::before {
-  border-top-style: dashed;
-}
-
-.check-legend .key-alarm::before {
-  background: var(--stroke-act);
-  border-radius: 50%;
-}
-
-.check-legend .key-landed::before {
-  border: 2px solid var(--stroke-act);
-  border-radius: 50%;
-}
-
-.check-legend .key-cut::before {
-  width: 2px;
-  background: var(--stroke-act);
-}
-
-.check-legend .key-real::before {
-  background: var(--liq);
-  border-radius: 50%;
-}
-
 .check-rows {
   margin: 0;
   display: grid;

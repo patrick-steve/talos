@@ -24,6 +24,8 @@ export const CCTP_FAST_FEE = 1e-4;
 export const FORWARD_FEE_USDC = 0.25;
 export const SHRINK_FRACTION = 0.25;
 export const SHRINK_COOLDOWN_SECS = 60;
+// Maintenance rates of the Oct 10 replay's coins, 1 / (2 x max leverage): https://hyperliquid.gitbook.io/hyperliquid-docs/trading/margining
+export const MAINT: Record<string, number> = { BTC: 0.0125, ETH: 0.02, SOL: 0.025 };
 
 /** Per-second low, high and close; index = seconds from the path's start. */
 export interface Path {
@@ -64,7 +66,6 @@ export function runPosition(lane: Lane, path: Path, from: number, to: number, po
   let { q, m, reserve } = pos;
   const q0 = q;
   const rescuing = lane === "talos" || lane === "rescueOnly";
-  if (!rescuing) reserve = 0;
   let landAt = -1;
   let pending = 0;
   let lastShrink = -Infinity;

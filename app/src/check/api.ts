@@ -2,6 +2,7 @@
 // the address's fills and the venue's meta from Hyperliquid's info endpoint, 1 s spot klines from Binance.
 import {
   KLINES_PER_PAGE,
+  MAX_FILLS,
   MAX_LIQUIDATIONS,
   WINDOW_DAYS,
   binanceSymbol,
@@ -47,6 +48,7 @@ async function loadPath(liq: Liquidation, signal: AbortSignal) {
   const pair = binanceSymbol(liq.coin);
   if (!pair) return "noPair" as const;
   const w = pathWindow(liq);
+  if (w.to * 1000 > Date.now()) return "recent" as const; // the hour after hasn't happened yet
   const url = (t: number) =>
     `${KLINES}?symbol=${pair.symbol}&interval=1s&startTime=${t}&endTime=${w.to * 1000 - 1}&limit=${KLINES_PER_PAGE}`;
   try {
@@ -84,7 +86,9 @@ export async function runCheck(user: string, signal: AbortSignal, dispatch: (a: 
       get<{ universe: { name: string; maxLeverage: number }[] }>(INFO, signal, { type: "meta" }),
     ]);
     const all = liquidationsFromFills(fills, user);
-    send({ type: "found", n: all.length });
+    // The info endpoint serves only the newest 10,000 fills, so a capped history starts at its oldest fill.
+    const since = fills.length >= MAX_FILLS ? Math.min(...fills.map((f) => f.time)) : null;
+    send({ type: "found", n: all.length, since });
     if (!all.length) return;
     const liqs = all.slice(0, MAX_LIQUIDATIONS);
     const paths = await inParallel(liqs, PARALLEL, (l) => loadPath(l, signal));
@@ -97,7 +101,7 @@ export async function runCheck(user: string, signal: AbortSignal, dispatch: (a: 
         ? { liq: l, outcome: "unknown", why: p }
         : replayLiquidation(l, p.path, mm[l.coin], p.mult);
     });
-    send({ type: "done", results, found: all.length });
+    send({ type: "done", results });
   } catch {
     send({ type: "fail" });
   } finally {

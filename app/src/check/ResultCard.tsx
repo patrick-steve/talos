@@ -1,5 +1,6 @@
 // One liquidation's card: header, a mini chart in the story chart's language (chart.ts), both replay rows, and the
 // outcome as a word and a glyph, never colour alone.
+import type { ReactNode } from "react";
 import { clock, linePath, priceAt, scale, stepPath, type Point } from "../chart";
 import { GLYPH, GLYPH_BOX } from "../gauge";
 import { StateGlyph } from "../ShieldGauge";
@@ -12,6 +13,18 @@ const H = 180;
 const PAD = 14;
 const BAR = 12; // the size bar under the plot
 const END = 9; // the real liquidation's disc
+
+/** A legend entry: a sample of the chart's own mark, drawn with the same classes. */
+function Key({ mark, children }: { mark: ReactNode; children: ReactNode }) {
+  return (
+    <li>
+      <svg viewBox="0 0 32 8" className="dash-sample" fill="none">
+        {mark}
+      </svg>
+      {children}
+    </li>
+  );
+}
 
 function MiniChart({ r }: { r: Checked }) {
   const pts = r.points;
@@ -72,16 +85,24 @@ function MiniChart({ r }: { r: Checked }) {
           />
         </g>
       </svg>
-      <p className="check-legend" aria-hidden="true">
-        <span className="key-price">price</span>
-        <span className="key-liq">
+      <ul className="chart-legend" aria-hidden="true">
+        <Key mark={<path className="price" d="M0 4H32" />}>price</Key>
+        <Key mark={<path className="liq" d="M0 4H32" />}>
           liquidation line{moved && !slid && `, moved off the chart to ${usd(r.liqAfter)} when the backup landed`}
-        </span>
-        {r.alarm !== null && <span className="key-alarm">alarm</span>}
-        {moved && <span className="key-landed">backup landed</span>}
-        {r.cuts.length > 0 && <span className="key-cut">cut, size bar below</span>}
-        <span className="key-real">real liquidation</span>
-      </p>
+        </Key>
+        {r.alarm !== null && <Key mark={<circle className="alarm" r={3.5} cx={16} cy={4} />}>alarm</Key>}
+        {moved && <Key mark={<circle className="landed" r={3} cx={16} cy={4} />}>backup landed</Key>}
+        {r.cuts.length > 0 && <Key mark={<path className="cut" d="M16 0V8" />}>cut, size bar below</Key>}
+        <Key
+          mark={
+            <g className="end end-liquidated">
+              <circle r={4} cx={16} cy={4} />
+            </g>
+          }
+        >
+          real liquidation
+        </Key>
+      </ul>
     </figure>
   );
 }

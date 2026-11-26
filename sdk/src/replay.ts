@@ -50,7 +50,7 @@ export interface Liquidation {
 }
 
 export type Outcome = "saved" | "cut" | "tooFast" | "unknown";
-export type Unchecked = "noPair" | "basis" | "gap" | "fetch";
+export type Unchecked = "noPair" | "basis" | "gap" | "fetch" | "recent";
 export type Point = { t: number; price: number }; // t in unix seconds, as app/src/chart.ts
 
 export interface Checked {
@@ -59,7 +59,8 @@ export interface Checked {
   fast?: "beforeLanding" | "outrun"; // too fast: before the backup landed, or faster than one cut a minute
   margin: number; // about: implied from the liquidation, see impliedMargin
   leverage: number; // about
-  alarm: number | null; // unix seconds from here on
+  from: number; // unix seconds from here on: where the replay starts (an alarm here was already on)
+  alarm: number | null;
   landed: number | null;
   liqAfter: number; // the liquidation price once the backup landed
   backupLiq: number | null; // when backup only was liquidated
@@ -207,7 +208,8 @@ export function replayLiquidation(liq: Liquidation, raw: Path | null, mm: number
   const start = pathWindow(liq).from;
   const at = Math.floor(liq.time / 1000) - start;
   if (!(mm > 0)) return unknown("noPair");
-  if (!raw || at >= raw.cl.length) return unknown("gap");
+  // "Saved" means surviving the whole horizon, so a path that stops short of it can't be checked.
+  if (!raw || raw.cl.length < at + HORIZON_SECS) return unknown("gap");
   const k = liq.markPx / raw.cl[at];
   if (!(Math.abs(k / mult - 1) <= MAX_BASIS)) return unknown("basis");
   const scaled = (a: number[]) => a.map((x) => x * k);
@@ -246,6 +248,7 @@ export function replayLiquidation(liq: Liquidation, raw: Path | null, mm: number
     fast: outcome !== "tooFast" ? undefined : landed === undefined ? "beforeLanding" : "outrun",
     margin: m,
     leverage: (Math.abs(liq.q) * P0) / m,
+    from: start + from,
     alarm: abs(alarm),
     landed: abs(landed),
     liqAfter: (liq.q * P0 - mAfter) / (liq.q * (1 - s * mm)),

@@ -1,10 +1,12 @@
 // Every word the address check shows, from 09-landing-v2 section 4 and 08 section 3 (outside this repo), with the
 // numbers taken from the engine's constants. Rules (tested): "simulation" on every result, no em dash, never an address.
 import { clock } from "../chart.js";
+import { TAU_FAST_SECS } from "../../../sdk/src/alarm.js";
 import { LAND_SECS, RESERVE_X, SHRINK_FRACTION, SLIP, TAKER } from "../../../sdk/src/lanes.js";
 import {
   HORIZON_SECS,
   MAX_BASIS,
+  MAX_FILLS,
   MAX_LIQUIDATIONS,
   WINDOW_DAYS,
   type Checked,
@@ -26,6 +28,9 @@ const day = (ms: number) =>
   new Date(ms).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
 
 export const WINDOW = `in the last ${WINDOW_DAYS} days`;
+/** The window actually read: shorter when the history hit the fill cap (`since`, ms of the oldest fill). */
+const windowFrom = (since: number | null) => (since === null ? WINDOW : `since ${day(since)}`);
+const TRANSFER = `about ${Math.round(TAU_FAST_SECS + 2)} s`; // fast CCTP p90 plus posting the price (lanes.ts LAND_SECS)
 
 export const EXPLAINER = {
   intro: `We find each time this address was liquidated on Hyperliquid ${WINDOW}. For each one, we rewind to the hour before and play the real prices again, twice:`,
@@ -56,12 +61,12 @@ export const SLOW = "Big history, still replaying. This is all read-only.";
 export const found = (n: number) => `${plural(n, "liquidation")} found`;
 
 export const EMPTY = {
-  headline: `No liquidations found ${WINDOW}. Nice.`,
+  headline: (since: number | null) => `No liquidations found ${windowFrom(since)}. Nice.`,
   sub: "Here's what a Talos rescue looks like on a real crash instead.",
 };
 export const SAMPLE_LABEL = "Sample: Oct 10, 2025 crash, simulation, not your address";
 
-export function summary(s: Summary, shown: number, foundTotal: number) {
+export function summary(s: Summary, shown: number, foundTotal: number, since: number | null = null) {
   const kept = s.saved + s.cut;
   const avg = s.avgKept === null ? "" : `, at ${pct(s.avgKept)} of size on average`;
   const parts = [
@@ -78,7 +83,7 @@ export function summary(s: Summary, shown: number, foundTotal: number) {
     caveat: `Simulation · backup assumed ${RESERVE_X}x each position's margin`,
     cap:
       foundTotal > shown
-        ? `Showing the newest ${MAX_LIQUIDATIONS} of ${foundTotal} liquidations found ${WINDOW}.`
+        ? `Showing the newest ${MAX_LIQUIDATIONS} of ${foundTotal} liquidations found ${windowFrom(since)}.`
         : null,
   };
 }
@@ -95,6 +100,7 @@ const UNKNOWN: Record<Exclude<Replay, Checked>["why"], string> = {
   noPair: "There's no public 1-second price for this market, so we left it out rather than guess.",
   basis: `The spot price we replay on was over ${pct(MAX_BASIS)} from the venue's price here, so we left it out rather than guess.`,
   fetch: "We couldn't load the price for this one just now, so we left it out rather than guess.",
+  recent: `This was less than ${hours(HORIZON_SECS)} ago, and the replay needs the ${HORIZON_SECS / 60} minutes after it. Check again later.`,
 };
 
 const WORD = {
@@ -140,8 +146,12 @@ function story(r: Checked, real: number): string[] {
   if (r.outcome === "saved") {
     const lead = real - r.landed!;
     const before = lead > 0 ? `${secs(lead)} before your real liquidation` : "as your real liquidation hit";
+    const sent =
+      r.alarm === r.from
+        ? `The position was already inside the alarm when the replay starts (${t(r.from)}), so the backup went at once and landed ${t(r.landed!)}.`
+        : `Alarm ${t(r.alarm!)}, backup landed ${t(r.landed!)}, ${before}.`;
     return [
-      `Alarm ${t(r.alarm!)}, backup landed ${t(r.landed!)}, ${before}. Your liquidation price would have moved to ${usd(r.liqAfter)}, and the price never got there.`,
+      `${sent} Your liquidation price would have moved to ${usd(r.liqAfter)}, and the price never got there.`,
       k
         ? `Talos also cut ${times(k)} here; looking back, the backup alone would have been enough. You'd have held ${pct(r.kept)} of size from ${t(r.cuts[0])}.`
         : "No cut needed: full size.",
@@ -164,7 +174,7 @@ function story(r: Checked, real: number): string[] {
       limit,
     ];
   return [
-    `From alarm (${t(r.alarm)}) to your liquidation took ${r.backupLiq! - r.alarm} s. A backup needs about 10 s; we allow ${LAND_SECS}. The cut only starts once the backup is spent, so it couldn't help either.`,
+    `From alarm (${t(r.alarm)}) to your liquidation took ${r.backupLiq! - r.alarm} s. A backup needs ${TRANSFER}; we allow ${LAND_SECS}. The cut only starts once the backup is spent, so it couldn't help either.`,
     limit,
   ];
 }
@@ -179,8 +189,8 @@ export const NEXT = {
 } as const;
 
 export const METHOD = [
-  `This check is a simulation. For each liquidation on the address ${WINDOW} (the newest ${MAX_LIQUIDATIONS}), we take Binance spot 1-second prices from ${hours(HORIZON_SECS)} before it to ${hours(HORIZON_SECS)} after, scaled to match the venue's mark price at the liquidation second (the hour before that only warms up the alarm). We apply Talos's alarm rule, the same code the keeper runs, and assume a backup of ${RESERVE_X}x the position's margin landed ${LAND_SECS} s after the alarm, net of Circle's fees.`,
-  `The address's history gives each position's size and the price it was liquidated at, but not its margin or leverage, so we work them out from the liquidation itself: at the size it was liquidated at, the margin it had ${hours(HORIZON_SECS)} before (or since it opened, if later). That is why the card says "about".`,
+  `This check is a simulation. For each liquidation on the address ${WINDOW} (the newest ${MAX_LIQUIDATIONS}; the public history holds only the newest ${MAX_FILLS.toLocaleString("en-US")} trades, so for a very active address we read back only as far as those go), we take Binance spot 1-second prices from ${hours(HORIZON_SECS)} before it to ${hours(HORIZON_SECS)} after, scaled to match the venue's mark price at the liquidation second (the hour before that only warms up the alarm). We apply Talos's alarm rule, the same code the keeper runs, and assume a backup of ${RESERVE_X}x the position's margin landed ${LAND_SECS} s after the alarm, net of Circle's fees.`,
+  `The address's history gives each position's size and the price it was liquidated at, but not its margin or leverage, so we work them out from the liquidation itself: at the size it was liquidated at, the margin it had ${hours(HORIZON_SECS)} before (or since it opened, if later, or just after the price last crossed the liquidation price, since the account must have held more margin then). That is why the card says "about".`,
   `"Saved" means the replay was not liquidated in the ${hours(HORIZON_SECS)} after the real liquidation; "saved by the cuts" means it was only avoided with the opt-in ${pct(SHRINK_FRACTION)} cuts. Cuts assume a ${pct(SHRINK_FRACTION)} reduce-only order filled at the 1-second close with ${bp(SLIP)} slippage and a ${(TAKER * 100).toFixed(3)}% fee; cross-margin accounts with several positions are treated one position at a time.`,
-  `Limits: the backup size is assumed, not yours; real transfer times vary and we have timed 110 fast transfers; drops from alarm to liquidation faster than about 10 s can't be saved; we don't model funding, other positions in a cross-margin account, keeper downtime or partial liquidations. Spot stands in for the venue's mark, so a wick only one venue had can't be replayed. A past result says nothing about the next crash.`,
+  `Limits: the backup size is assumed, not yours; real transfer times vary, and ours is the 90th percentile of the fast transfers we timed; drops from alarm to liquidation faster than ${TRANSFER} can't be saved; we don't model funding, other positions in a cross-margin account, keeper downtime or partial liquidations. Spot stands in for the venue's mark, so a wick only one venue had can't be replayed. A past result says nothing about the next crash.`,
 ];

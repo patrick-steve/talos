@@ -67,12 +67,12 @@ cross-margin account one position at a time, which the card says.
 
 **Outcomes** (both lanes always run; card rows show both):
 
-| Outcome         | When                                                                                    | Gauge state (F-25) |
-| --------------- | --------------------------------------------------------------------------------------- | ------------------ |
-| saved by backup | backup-only survives the horizon (a "cut, not needed" note if the cuts lane cut anyway) | `saved`            |
-| saved by cuts   | backup-only liquidated, cuts lane survives; kept `finalExposure` of size                | `cut`              |
-| too fast        | both liquidated: before the backup landed, or faster than one cut a minute              | `tooFast`          |
-| couldn't check  | no pair, basis over 2%, a gap in the price data, or a fetch that failed for that one    | `unknown`          |
+| Outcome         | When                                                                                                                                                   | Gauge state (F-25) |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| saved by backup | backup-only survives the horizon (a "cut, not needed" note if the cuts lane cut anyway)                                                                | `saved`            |
+| saved by cuts   | backup-only liquidated, cuts lane survives; kept `finalExposure` of size                                                                               | `cut`              |
+| too fast        | both liquidated: before the backup landed, or faster than one cut a minute                                                                             | `tooFast`          |
+| couldn't check  | no pair, basis over 2%, a gap in the price data, a path short of the horizon (or a liquidation under an hour old), or a fetch that failed for that one | `unknown`          |
 
 **UI state machine** (pure reducer): `idle → invalid | loading(step 1..3, n found) → results | empty | error`; retry
 from `error`; `empty` and `error` both show the labelled Oct 10 sample (SOL 10x long, alarm 21:12:29, backup landed

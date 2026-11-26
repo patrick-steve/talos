@@ -126,6 +126,13 @@ test("missing or broken price data, and a spot price far from the mark, are coul
   const short = path(() => 100);
   for (const a of [short.lo, short.hi, short.cl]) a.length = AT; // data ends before the liquidation
   assert.equal((run(short) as { why: string }).why, "gap");
+  const early = path(
+    (dt) => (dt < 0 ? ramp(-100, 103, 0, 100)(dt) : 103),
+    (dt) => (dt === 0 ? 99.5 : Infinity),
+  );
+  for (const a of [early.lo, early.hi, early.cl]) a.length = AT + 100; // survives, but only 100 s of the hour after
+  assert.equal(checked(run(wick)).outcome, "saved", "the same wick with the full hour is saved");
+  assert.equal((run(early) as { why: string }).why, "gap", "not saved on a path short of the horizon");
   const basis = path(ramp(-100, 106, 0, 103)); // 3% from the mark at the liquidation second
   assert.equal((run(basis) as { why: string }).why, "basis");
   assert.equal(checked(run(path(ramp(-100, 104, 0, 101.5)))).outcome, "saved", "1.5% is scaled away");

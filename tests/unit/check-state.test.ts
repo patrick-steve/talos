@@ -14,6 +14,7 @@ const base: Checked = {
   outcome: "saved",
   margin: 16.4,
   leverage: 54.8,
+  from: 1_791_429_613,
   alarm: 1_791_429_613,
   landed: 1_791_429_625,
   liqAfter: 79318.9,
@@ -37,7 +38,7 @@ const REPLAYS: Replay[] = [
   },
   { ...base, outcome: "tooFast", fast: "beforeLanding", alarm: null, landed: null, backupLiq: 1_791_429_620 },
   { ...base, outcome: "tooFast", fast: "outrun", backupLiq: 1_791_429_700, cutsLiq: 1_791_429_700 },
-  ...(["gap", "noPair", "basis", "fetch"] as const).map((why): Replay => ({ liq, outcome: "unknown", why })),
+  ...(["gap", "noPair", "basis", "fetch", "recent"] as const).map((why): Replay => ({ liq, outcome: "unknown", why })),
 ];
 
 test("addresses: 0x and 40 hex characters, spaces trimmed", () => {
@@ -48,25 +49,33 @@ test("addresses: 0x and 40 hex characters, spaces trimmed", () => {
 test("an invalid input stays inline and never starts loading", () => {
   const s = run({ type: "submit", input: "0x123" });
   assert.deepEqual(s, { kind: "invalid", input: "0x123" });
-  assert.deepEqual(reduce(s, { type: "found", n: 3 }), s, "no run to report on");
+  assert.deepEqual(reduce(s, { type: "found", n: 3, since: null }), s, "no run to report on");
 });
 
 test("a valid address loads through the three steps in order, then shows results", () => {
   const s1 = run({ type: "submit", input: ` ${ADDR} ` });
-  assert.deepEqual(s1, { kind: "loading", address: ADDR.toLowerCase(), step: 1, found: null, slow: false });
-  const s2 = reduce(s1, { type: "found", n: 3 });
+  assert.deepEqual(s1, {
+    kind: "loading",
+    address: ADDR.toLowerCase(),
+    step: 1,
+    found: null,
+    since: null,
+    slow: false,
+  });
+  const s2 = reduce(s1, { type: "found", n: 3, since: null });
   assert.equal(s2.kind === "loading" && s2.step, 2);
   const s3 = reduce(reduce(s2, { type: "slow" }), { type: "replaying" });
-  assert.deepEqual(s3, { kind: "loading", address: ADDR.toLowerCase(), step: 3, found: 3, slow: true });
-  const done = reduce(s3, { type: "done", results: REPLAYS.slice(0, 3), found: 3 });
-  assert.equal(done.kind, "results");
+  assert.deepEqual(s3, { kind: "loading", address: ADDR.toLowerCase(), step: 3, found: 3, since: null, slow: true });
+  const done = reduce(s3, { type: "done", results: REPLAYS.slice(0, 3) });
+  assert.equal(done.kind === "results" && done.found, 3, "the count from the found step");
   assert.deepEqual(reduce(done, { type: "fail" }), done, "a late event changes nothing");
 });
 
 test("zero liquidations is the empty state; a failure is the error state, and retry loads again", () => {
-  assert.deepEqual(run({ type: "submit", input: ADDR }, { type: "found", n: 0 }), {
+  assert.deepEqual(run({ type: "submit", input: ADDR }, { type: "found", n: 0, since: null }), {
     kind: "empty",
     address: ADDR.toLowerCase(),
+    since: null,
   });
   const err = run({ type: "submit", input: ADDR }, { type: "fail" });
   assert.deepEqual(err, { kind: "error", address: ADDR.toLowerCase() });
@@ -83,21 +92,38 @@ test("over 10 found, the summary says how many were left out", () => {
   assert.equal(copy.summary(s, 3, 3).cap, null);
 });
 
+test("a history cut at 10,000 fills names the date it reaches back to, not 90 days", () => {
+  const since = Date.parse("2026-10-02T12:00:00Z");
+  const s = summarize(REPLAYS.slice(0, MAX_LIQUIDATIONS));
+  assert.equal(
+    copy.summary(s, MAX_LIQUIDATIONS, 14, since).cap,
+    "Showing the newest 10 of 14 liquidations found since Oct 2, 2026.",
+  );
+  assert.equal(copy.EMPTY.headline(since), "No liquidations found since Oct 2, 2026. Nice.");
+  assert.equal(copy.EMPTY.headline(null), "No liquidations found in the last 90 days. Nice.");
+  const empty = run({ type: "submit", input: ADDR }, { type: "found", n: 0, since });
+  assert.equal(empty.kind === "empty" && empty.since, since);
+});
+
 test("the summary counts both moves", () => {
   const s = summarize(REPLAYS);
   const t = copy.summary(s, REPLAYS.length, REPLAYS.length);
   assert.equal(t.headline, "Talos would have kept 3 of your 6 liquidated positions open.");
   assert.equal(
     t.sub,
-    "2 by the backup alone, at full size · 1 only with the cuts, at 56% of size on average · 3 too fast for either · 4 couldn't check",
+    "2 by the backup alone, at full size · 1 only with the cuts, at 56% of size on average · 3 too fast for either · 5 couldn't check",
   );
-  assert.match(copy.summary(summarize(REPLAYS.slice(6)), 4, 4).headline, /couldn't check any of these 4/);
+  assert.match(copy.summary(summarize(REPLAYS.slice(6)), 5, 5).headline, /couldn't check any of these 5/);
 });
 
 test("each card says what happened, with both rows", () => {
   const [saved, savedCut, cut, fast, jump, outrun, gap] = REPLAYS.map((r) => copy.card(r));
   assert.equal(saved.word, "Saved by the backup.");
-  assert.match(saved.story[0], /^Alarm 03:20:13, backup landed 03:20:25, 60 min before your real liquidation\./);
+  // The alarm on the replay's first second is not lead time: the card says the position started inside it.
+  assert.match(saved.story[0], /^The position was already inside the alarm when the replay starts \(03:20:13\)/);
+  assert.doesNotMatch(saved.story[0], /before your real liquidation/);
+  const later = copy.card({ ...base, from: base.from - 600 });
+  assert.match(later.story[0], /^Alarm 03:20:13, backup landed 03:20:25, 60 min before your real liquidation\./);
   assert.match(saved.story[0], /moved to \$79,319/);
   assert.deepEqual(saved.rows, [
     ["Backup only", "survived"],
@@ -136,7 +162,7 @@ test("copy rules: simulation on every result, no em dash, never an address", () 
     copy.INVALID,
     copy.FAILED,
     ...copy.STEPS,
-    copy.EMPTY.headline,
+    copy.EMPTY.headline(null),
     copy.EMPTY.sub,
     copy.SAMPLE_LABEL,
   ].filter((x): x is string => typeof x === "string");

@@ -99,8 +99,8 @@ function Next({ summary }: { summary: Summary | null }) {
 
 function status(s: State): string {
   if (s.kind === "loading") return `${copy.STEPS[s.step - 1]}${s.found ? ` ${copy.found(s.found)}.` : ""}`;
-  if (s.kind === "results") return copy.summary(summarize(s.results), s.results.length, s.found).headline;
-  if (s.kind === "empty") return copy.EMPTY.headline;
+  if (s.kind === "results") return copy.summary(summarize(s.results), s.results.length, s.found, s.since).headline;
+  if (s.kind === "empty") return copy.EMPTY.headline(s.since);
   if (s.kind === "error") return copy.FAILED;
   return "";
 }
@@ -131,7 +131,7 @@ export function Check() {
   const invalid = state.kind === "invalid";
   const done = state.kind === "results" ? state : null;
   const summary = done && summarize(done.results);
-  const sum = done && copy.summary(summary!, done.results.length, done.found);
+  const sum = done && copy.summary(summary!, done.results.length, done.found, done.since);
   const sample = <ResultCard r={SAMPLE} sample label={copy.SAMPLE_LABEL} />;
 
   return (
@@ -197,7 +197,7 @@ export function Check() {
       )}
       {state.kind === "empty" && (
         <div className="check-results">
-          <p className="check-headline">{copy.EMPTY.headline}</p>
+          <p className="check-headline">{copy.EMPTY.headline(state.since)}</p>
           <p>{copy.EMPTY.sub}</p>
           <div className="check-cards">{sample}</div>
           <p className="check-actions">
