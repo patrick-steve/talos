@@ -25,18 +25,19 @@ import {
 } from "@solana/web3.js";
 import * as multisig from "@sqds/multisig";
 import { FailedTransactionMetadata, LiteSVM } from "litesvm";
-import { CPI_BLOCKED, type Case, elfLength, verdict } from "./lib.js";
+import { JLP_POOL, JUP_PERPS_ID, SQUADS_V4_ID, type Case, elfLength, verdict } from "./lib.js";
 
 // anchor 0.29 is CommonJS and Node cannot see its BN re-export as a named ESM export.
 const { AnchorProvider, BN, BorshAccountsCoder, Program, Wallet } = anchor;
 type BN = InstanceType<typeof BN>;
 
-const JUP = new PublicKey("PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu");
-const SQDS = new PublicKey("SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf");
-const POOL = new PublicKey("5BUwFW4nRbftYTDMbgxykoFWqWHPzahFSNAaaaJtVKsq");
+const JUP = new PublicKey(JUP_PERPS_ID);
+const SQDS = new PublicKey(SQUADS_V4_ID);
+const POOL = new PublicKey(JLP_POOL);
 const SOL_CUSTODY = new PublicKey("7xS2gz2bTp3fwCC7knJvUWTEU9Tycczu6VhJYKgi1wdz");
 const SIDE_LONG = 1; // Jupiter Perps Side enum byte used in position seeds
 const LOOSE_SLIPPAGE = new BN("1000000000000"); // max acceptable price $1,000,000 (6 decimals)
+const MAX_COMPUTE_UNITS = 1_400_000; // per-transaction cap, https://solana.com/docs/core/fees#compute-unit-limit
 const DATA = join(import.meta.dirname, "data");
 
 const svm = new LiteSVM();
@@ -70,7 +71,7 @@ const [eventAuthority] = PublicKey.findProgramAddressSync([Buffer.from("__event_
 
 /** Sends one tx; quiet on success, prints the error and logs on failure. */
 function send(ixs: TransactionInstruction[], signers: Keypair[], label: string): Case {
-  const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: 1_400_000 }), ...ixs);
+  const tx = new Transaction().add(ComputeBudgetProgram.setComputeUnitLimit({ units: MAX_COMPUTE_UNITS }), ...ixs);
   tx.recentBlockhash = svm.latestBlockhash();
   tx.feePayer = signers[0].publicKey;
   tx.sign(...signers);
@@ -196,9 +197,8 @@ svm.airdrop(vaultPda, BigInt(LAMPORTS_PER_SOL)); // the vault pays rent for the 
 const v = wrapSol(creator.publicKey, vaultPda, 0.1 * LAMPORTS_PER_SOL);
 send(v.ixs, [creator], "setup: vault wSOL");
 
-/** Stores ix as Squads vault transaction #index, approves it, and executes it: Jupiter runs as a CPI. */
-async function viaVault(ix: TransactionInstruction, index: bigint, label: string): Promise<Case> {
-  const transactionIndex = index;
+/** Stores ix as Squads vault transaction #transactionIndex, approves it, and executes it: Jupiter runs as a CPI. */
+async function viaVault(ix: TransactionInstruction, transactionIndex: bigint, label: string): Promise<Case> {
   const message = new TransactionMessage({
     payerKey: vaultPda,
     recentBlockhash: svm.latestBlockhash(),
@@ -215,7 +215,7 @@ async function viaVault(ix: TransactionInstruction, index: bigint, label: string
       }),
     ],
     [creator],
-    `setup: vault transaction ${index}`,
+    `setup: vault transaction ${transactionIndex}`,
   );
   send(
     [
@@ -223,7 +223,7 @@ async function viaVault(ix: TransactionInstruction, index: bigint, label: string
       multisig.instructions.proposalApprove({ ...base, member: creator.publicKey }),
     ],
     [creator],
-    `setup: proposal ${index}`,
+    `setup: proposal ${transactionIndex}`,
   );
   const { instruction } = await multisig.instructions.vaultTransactionExecute({
     connection: svmConnection,
@@ -231,7 +231,8 @@ async function viaVault(ix: TransactionInstruction, index: bigint, label: string
     transactionIndex,
     member: creator.publicKey,
   });
-  return send([toLocal(instruction)], [creator], label);
+  const result = send([toLocal(instruction)], [creator], label);
+  return { ...result, viaCpi: result.logs.some((l) => l.startsWith(`Program ${JUP_PERPS_ID} invoke [2]`)) };
 }
 
 /** Whether the PositionRequest Jupiter created records the vault PDA as its owner. */
@@ -255,12 +256,11 @@ deposit.ownerMatches = ownerIsVault(new BN(3333));
 
 const cases = [control, open, deposit];
 for (const c of cases)
-  console.log(`${c.ok ? "OK    " : "FAILED"} ${c.label}${c.ownerMatches ? " (owner = vault PDA)" : ""}`);
+  console.log(
+    `${c.ok ? "OK    " : "FAILED"} ${c.label}${c.viaCpi ? " (Jupiter at invoke [2])" : ""}${c.ownerMatches ? " (owner = vault PDA)" : ""}`,
+  );
 const result = verdict(cases);
-console.log(
-  "CPINotAllowed seen:",
-  cases.some((c) => c.logs.some((l) => CPI_BLOCKED.test(l))),
-);
+console.log("CPINotAllowed seen:", result.cpiBlocked);
 for (const f of result.failures) console.log("failure:", f);
 console.log(result.line);
 process.exit(result.pass ? 0 : 1);

@@ -29,8 +29,9 @@ hedge on Solana without the program being turned away with error 6033 `CPINotAll
 | The vault PDA adds collateral only (`sizeUsdDelta = 0`, 0.02 SOL) via CPI                               | OK     |
 | Each CPI's `PositionRequest` records the vault PDA as owner; no `CPINotAllowed`/`6033`/`0x1791` in logs | OK     |
 
-The script prints `3/3 OK` and exits 0; any failed case, wrong owner or `CPINotAllowed` log line exits 1. So
-`CPINotAllowed` does not guard request creation; it must guard other instructions.
+The script prints `3/3 OK` and exits 0; any failed case, wrong owner, vault case where Jupiter is not at `invoke [2]`, or
+`CPINotAllowed` log line exits 1. So `CPINotAllowed` does not guard request creation; which instructions it guards, if
+any, is untested.
 
 ## What this does not prove
 

@@ -10,10 +10,18 @@ const E_SHNUM = 0x3c; // u16: section header count
 // Upgradeable loader state, https://github.com/anza-xyz/agave/blob/master/sdk/program/src/bpf_loader_upgradeable.rs
 // Program = tag 2 (u32) + programdata_address; ProgramData = tag (4) + slot (8) + Option<authority> (1 + 32).
 const LOADER_TAG_PROGRAM = 2;
+const PROGRAM_ACCOUNT_LEN = 36;
+export const PROGRAM_DATA_SLOT_OFFSET = 4;
 export const PROGRAM_DATA_HEADER = 45;
 
-// Jupiter Perps error 6033 = 0x1791 CPINotAllowed (from its on-chain IDL).
-export const CPI_BLOCKED = /CPINotAllowed|6033|0x1791/;
+// Mainnet program and account addresses used by fetch.ts and prove.ts.
+export const JUP_PERPS_ID = "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu";
+export const SQUADS_V4_ID = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
+export const JLP_POOL = "5BUwFW4nRbftYTDMbgxykoFWqWHPzahFSNAaaaJtVKsq";
+
+// Jupiter Perps error 6033 = 0x1791 CPINotAllowed (from its on-chain IDL), in the forms Anchor and the runtime log it.
+// Bare "6033" would also match compute-unit counts such as "consumed 146033 of 1400000".
+const CPI_BLOCKED = /CPINotAllowed|Error Number: 6033|custom program error: 0x1791/;
 
 /** Real ELF length: ProgramData accounts are zero-padded past the end of the section header table. */
 export function elfLength(bytes: Uint8Array): number {
@@ -27,26 +35,33 @@ export function elfLength(bytes: Uint8Array): number {
 
 /** The ProgramData account address stored in an upgradeable Program account. */
 export function programDataAddress(programAccount: Uint8Array): Uint8Array {
+  if (programAccount.length < PROGRAM_ACCOUNT_LEN)
+    throw new Error(`Program account is ${programAccount.length} bytes, expected ${PROGRAM_ACCOUNT_LEN}`);
   const tag = new DataView(programAccount.buffer, programAccount.byteOffset, 4).getUint32(0, true);
   if (tag !== LOADER_TAG_PROGRAM) throw new Error(`loader tag ${tag}, expected ${LOADER_TAG_PROGRAM} (Program)`);
-  return programAccount.slice(4, 36);
+  return programAccount.slice(4, PROGRAM_ACCOUNT_LEN);
 }
 
 export interface Case {
   label: string;
   ok: boolean;
   ownerMatches?: boolean;
+  /** Set on vault cases: whether Jupiter ran as a CPI (invoke depth 2) rather than at the top level. */
+  viaCpi?: boolean;
   logs: string[];
 }
 
-/** A case passes when it succeeded, recorded the right owner (if checked) and never hit CPINotAllowed. */
-export function verdict(cases: Case[]): { pass: boolean; line: string; failures: string[] } {
+/** A case passes when it succeeded, ran as a CPI and recorded the right owner (if checked), and never hit CPINotAllowed. */
+export function verdict(cases: Case[]): { pass: boolean; line: string; failures: string[]; cpiBlocked: boolean } {
+  const blocked = (c: Case) => c.logs.some((l) => CPI_BLOCKED.test(l));
   const failures = cases.flatMap((c) => {
     if (!c.ok) return [`${c.label}: transaction failed`];
+    if (c.viaCpi === false) return [`${c.label}: Jupiter did not run as a CPI`];
     if (c.ownerMatches === false) return [`${c.label}: PositionRequest owner is not the vault PDA`];
-    if (c.logs.some((l) => CPI_BLOCKED.test(l))) return [`${c.label}: CPINotAllowed in logs`];
+    if (blocked(c)) return [`${c.label}: CPINotAllowed in logs`];
     return [];
   });
   const passed = cases.length - failures.length;
-  return { pass: cases.length > 0 && failures.length === 0, line: `${passed}/${cases.length} OK`, failures };
+  const pass = cases.length > 0 && failures.length === 0;
+  return { pass, line: `${passed}/${cases.length} OK`, failures, cpiBlocked: cases.some(blocked) };
 }

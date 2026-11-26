@@ -39,11 +39,12 @@ test("programDataAddress: reads bytes 4..36 of a Program account", () => {
   assert.deepEqual(programDataAddress(acc), addr);
   acc[0] = 3; // ProgramData, not Program
   assert.throws(() => programDataAddress(acc), /expected 2/);
+  assert.throws(() => programDataAddress(new Uint8Array(3)), /3 bytes, expected 36/);
 });
 
 test("verdict: three clean cases pass", () => {
   const v = verdict([clean("a"), clean("b"), clean("c")]);
-  assert.deepEqual(v, { pass: true, line: "3/3 OK", failures: [] });
+  assert.deepEqual(v, { pass: true, line: "3/3 OK", failures: [], cpiBlocked: false });
 });
 
 test("verdict: a failed case fails the run and is named", () => {
@@ -62,7 +63,19 @@ test("verdict: a blocked-CPI log line fails", () => {
     const v = verdict([clean("a"), { ...clean("b"), logs: [log] }]);
     assert.equal(v.pass, false, log);
     assert.match(v.failures[0], /CPINotAllowed/, log);
+    assert.equal(v.cpiBlocked, true, log);
   }
+});
+
+test("verdict: a compute-unit count containing 6033 is not a blocked CPI", () => {
+  const logs = ["Program PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu consumed 146033 of 1396033 compute units"];
+  assert.equal(verdict([{ ...clean("a"), logs }]).pass, true);
+});
+
+test("verdict: a vault case where Jupiter did not run as a CPI fails", () => {
+  const v = verdict([clean("a"), { ...clean("b"), viaCpi: false }]);
+  assert.equal(v.pass, false);
+  assert.match(v.failures[0], /did not run as a CPI/);
 });
 
 test("verdict: an empty run does not pass", () => {

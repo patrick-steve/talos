@@ -6,11 +6,18 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { AnchorProvider, BorshAccountsCoder, Program, Wallet } from "@coral-xyz/anchor";
 import { Connection, Keypair, PublicKey, type AccountInfo } from "@solana/web3.js";
 import * as multisig from "@sqds/multisig";
-import { PROGRAM_DATA_HEADER, programDataAddress } from "./lib.js";
+import {
+  JLP_POOL,
+  JUP_PERPS_ID,
+  PROGRAM_DATA_HEADER,
+  PROGRAM_DATA_SLOT_OFFSET,
+  SQUADS_V4_ID,
+  programDataAddress,
+} from "./lib.js";
 
-const JUP = new PublicKey("PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu");
-const SQDS = new PublicKey("SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf");
-const POOL = new PublicKey("5BUwFW4nRbftYTDMbgxykoFWqWHPzahFSNAaaaJtVKsq");
+const JUP = new PublicKey(JUP_PERPS_ID);
+const SQDS = new PublicKey(SQUADS_V4_ID);
+const POOL = new PublicKey(JLP_POOL);
 const USDC = new PublicKey("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 const WSOL = new PublicKey("So11111111111111111111111111111111111111112");
 const CUSTODIES = 6; // JLP pool custodies on Nov 25, 2026; a different count means the pool layout moved
@@ -63,7 +70,7 @@ async function program(name: string, pk: PublicKey) {
   const programData = new PublicKey(programDataAddress((await get(pk)).data));
   const d = await get(programData);
   writeFileSync(join(DATA, `${name}.so`), d.data.subarray(PROGRAM_DATA_HEADER));
-  console.log("program", name, "last deployed slot", d.data.readBigUInt64LE(4).toString());
+  console.log("program", name, "last deployed slot", d.data.readBigUInt64LE(PROGRAM_DATA_SLOT_OFFSET).toString());
 }
 
 await program("jup_perps", JUP);

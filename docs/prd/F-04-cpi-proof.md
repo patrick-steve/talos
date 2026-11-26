@@ -73,8 +73,8 @@ Program IDs (mainnet): Jupiter Perps `PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJ
 - [ ] `npm run cpi-proof` in WSL (Node 24) prints `3/3 OK`, reports no `CPINotAllowed`, and exits 0 (feature check;
       output count in the PR).
 - [ ] A second run skips the download (no RPC calls) and still prints `3/3 OK`.
-- [ ] `verdict` fails on a failed case, a wrong owner, or a `CPINotAllowed`/`6033`/`0x1791` log line, and `prove.ts`
-      exits 1 on a failing verdict: `tests/unit/jupiter-cpi.test.ts`.
+- [ ] `verdict` fails on a failed case, a wrong owner, a vault case not run as a CPI, or a `CPINotAllowed`/`6033`/`0x1791`
+      log line (`tests/unit/jupiter-cpi.test.ts`); `prove.ts` exits 1 on a failing verdict (checked by review).
 - [ ] `elfLength` returns the section-header end for a real ELF header and ignores trailing zero padding;
       `programDataAddress` reads bytes 4..36: `tests/unit/jupiter-cpi.test.ts`.
 - [ ] `docs/jupiter-cpi-proof.md` states what is proven, what is not (keeper fulfilment, filled-position top-up,
