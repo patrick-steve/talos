@@ -1,0 +1,313 @@
+// The landing story's model: the steps of scenes 1-6, what the chart shows at each (the scene-state reducer), the
+// arithmetic the copy quotes and the time labels. Pure, no DOM: tests/unit/landing-story.test.ts loads it as is.
+import { chartLabel, priceAt, reveal, type End, type Lane, type Marks, type Point } from "../chart.js";
+
+type Ev = { t: number; kind: string; price: number };
+type Act = { entry: number; entryPrice: number; lev: number; points: number[][]; events: Record<LaneId, Ev[]> };
+type LaneId = "none" | "static" | "talos";
+/** The sim constants the arithmetic needs, copied from sim/lanes.ts by sim/landing-data.ts. */
+export type Sim = {
+  notional: number;
+  reserveX: number;
+  maint: number;
+  cctpFastFee: number;
+  forwardFeeUsdc: number;
+  taker: number;
+  slip: number;
+  shrinkFraction: number;
+};
+export type StoryData = { sim: Sim; act1: Act; act2: Act };
+export type Daily = { source: string; days: { date: string; close: number; low: number }[] };
+
+/** A long's liquidation price, as sim/lanes.ts: equity m + q (p - P0) meets maintenance q p mm. */
+export function liqPrice(entry: number, notional: number, margin: number, maint: number): number {
+  const q = notional / entry;
+  return (q * entry - margin) / (q * (1 - maint));
+}
+
+/** What reaches the margin: the reserve (reserveX x margin) less the CCTP fast fee and the forwarder fee. */
+export const landedBackup = (sim: Sim, margin: number) =>
+  sim.reserveX * margin * (1 - sim.cctpFastFee) - sim.forwardFeeUsdc;
+
+/** A long's profit at `price`, before fees and funding. */
+export const pnlAt = (entry: number, notional: number, price: number) => (notional / entry) * (price - entry);
+
+/** Act 2's Talos liquidation line: the backup lands, then each 25% cut realizes its part (sim/lanes.ts costs). */
+export function cutLine(act: Act, sim: Sim): { line: Point[]; left: number } {
+  const P0 = act.entryPrice;
+  let q = sim.notional / P0;
+  let m = sim.notional / act.lev;
+  const liq = () => cents((q * P0 - m) / (q * (1 - sim.maint)));
+  const line: Point[] = [{ t: act.entry, price: liq() }];
+  for (const e of act.events.talos) {
+    if (e.kind === "rescue_landed") m += landedBackup(sim, sim.notional / act.lev);
+    else if (e.kind === "shrink_25") {
+      const qc = sim.shrinkFraction * q;
+      m += qc * (e.price * (1 - sim.slip) - P0) - sim.taker * qc * e.price;
+      q -= qc;
+    } else continue;
+    line.push({ t: e.t, price: line[line.length - 1].price }, { t: e.t, price: liq() });
+  }
+  return { line, left: (q * P0) / sim.notional };
+}
+
+const cents = (p: number) => Math.round(p * 100) / 100;
+const pts = (a: Act): Point[] => a.points.map(([t, price]) => ({ t, price }));
+function at(a: Act, lane: LaneId, kind: string): number {
+  const e = a.events[lane].find((v) => v.kind === kind);
+  if (!e) throw new Error(`story data: no ${kind} on ${lane}`);
+  return e.t;
+}
+
+/** Everything the copy quotes, computed from the data. */
+export function facts(d: StoryData, daily: Daily) {
+  const { sim, act1, act2 } = d;
+  const margin = sim.notional / act1.lev;
+  const monday = daily.days[daily.days.length - 1];
+  const cuts = act2.events.talos.filter((e) => e.kind === "shrink_25").map((e) => e.t);
+  const parkedAt = at(act2, "static", "liquidated");
+  return {
+    margin,
+    liqBefore: liqPrice(act1.entryPrice, sim.notional, margin, sim.maint),
+    liqAfter: liqPrice(act1.entryPrice, sim.notional, margin + landedBackup(sim, margin), sim.maint),
+    alarm: at(act1, "talos", "alarm_rescue_sent"),
+    landed: at(act1, "talos", "rescue_landed"),
+    liquidated: at(act1, "none", "liquidated"),
+    monday: { ...monday, t: Date.parse(monday.date) / 1000 + 86_399 }, // the candle's close, 23:59:59 UTC
+    pnl: pnlAt(act1.entryPrice, sim.notional, monday.close),
+    act2: {
+      alarm: at(act2, "talos", "alarm_rescue_sent"),
+      landed: at(act2, "talos", "rescue_landed"),
+      noneAt: at(act2, "none", "liquidated"),
+      parkedAt,
+      cuts,
+      cutsBeforeParked: cuts.filter((t) => t <= parkedAt).length,
+      ...cutLine(act2, sim),
+    },
+  };
+}
+export type Facts = ReturnType<typeof facts>;
+
+// Times: the story is told in UTC ("9:14:21 p.m."), and the visitor sees the same moment in their own zone.
+function parts(t: number, timeZone: string) {
+  const f = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+  return Object.fromEntries(f.formatToParts(new Date(t * 1000)).map((p) => [p.type, p.value]));
+}
+
+/** "9:14:21 p.m." (seconds only when they are not :00). */
+export function hm(t: number, timeZone = "UTC"): string {
+  const p = parts(t, timeZone);
+  const h = Number(p.hour);
+  return `${h % 12 || 12}:${p.minute}${t % 60 ? `:${p.second}` : ""} ${h < 12 ? "a.m." : "p.m."}`;
+}
+
+/** "9:00 p.m. UTC (Sat 2:30 a.m. your time)"; just UTC when the visitor's clock reads the same. */
+export function timeLabel(t: number, timeZone: string): string {
+  const [u, z] = [parts(t, "UTC"), parts(t, timeZone)];
+  if (u.hour === z.hour && u.minute === z.minute && u.weekday === z.weekday) return `${hm(t)} UTC`;
+  return `${hm(t)} UTC (${z.weekday === u.weekday ? "" : `${z.weekday} `}${hm(t, timeZone)} your time)`;
+}
+
+/** The stage clock, mono and 24 h: "Fri Oct 10 21:14:21". */
+export function stamp(t: number, timeZone: string): string {
+  const p = parts(t, timeZone);
+  const md = new Intl.DateTimeFormat("en-US", { timeZone, month: "short", day: "numeric" }).format(new Date(t * 1000));
+  return `${p.weekday} ${md} ${p.hour.padStart(2, "0")}:${p.minute}:${p.second}`;
+}
+
+/** A UTC date in the story's words: "Friday, Oct 10, 2025", "Monday", "Oct 13". */
+const date = (t: number, o: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("en-US", { timeZone: "UTC", ...o }).format(new Date(t * 1000));
+const LONG = { weekday: "long", month: "short", day: "numeric" } as const;
+
+const usd = (n: number, dp = 0) =>
+  `$${n.toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
+const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const word = (n: number) => WORDS[n] ?? String(n);
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+/** A line of a step's text: "h" the scene's heading, "p" a sentence, "n" a number with its caveat, in mono. */
+export type Line = ["h" | "p" | "n", string];
+export type Series = "act1" | "days" | "act2";
+export type StepState = {
+  scene: number;
+  series: Series;
+  points: Point[];
+  marks: Marks;
+  lanes: Lane[];
+  /** The chart's time at this step's end frame, and where its draw starts when the series changes. */
+  now: number;
+  from: number;
+  lines: Line[];
+  caveat: string;
+};
+
+/** The steps of scenes 1-6, in order: the only place scene logic lives. */
+export function buildStory(d: StoryData, daily: Daily, zone: string): StepState[] {
+  const f = facts(d, daily);
+  const { sim, act1, act2 } = d;
+  const a1 = pts(act1);
+  const a2 = pts(act2);
+  const end1 = a1[a1.length - 1].t;
+  const end2 = a2[a2.length - 1].t;
+  // Days: the night's line, then each day's close at 23:59:59 UTC.
+  const days = [
+    ...a1,
+    ...daily.days.map((v) => ({ t: Date.parse(v.date) / 1000 + 86_399, price: v.close })).filter((p) => p.t > end1),
+  ];
+  const brk = Math.floor(f.alarm / 60) * 60; // the minute the wick starts
+  const before = cents(f.liqBefore);
+  const bare: Marks = { liq: [{ t: act1.entry, price: before }], end: { t: f.liquidated, kind: "liquidated" } };
+  const talos = (end: End): Marks => ({
+    liq: [
+      { t: act1.entry, price: before },
+      { t: f.landed, price: cents(f.liqAfter) },
+    ],
+    alarm: f.alarm,
+    backup: { from: f.alarm, to: f.landed },
+    end,
+  });
+  const flat = (price: number, to: number): Point[] => [
+    { t: act2.entry, price: cents(price) },
+    { t: to, price: cents(price) },
+  ];
+  const m2 = sim.notional / act2.lev;
+  const leftPct = Math.round(f.act2.left * 100);
+  const lanes: Lane[] = [
+    {
+      id: "none",
+      label: "no backup",
+      points: flat(liqPrice(act2.entryPrice, sim.notional, m2, sim.maint), f.act2.noneAt),
+      end: { t: f.act2.noneAt, kind: "liquidated" },
+    },
+    {
+      id: "parked",
+      label: `${1 + sim.reserveX}x margin parked`,
+      points: flat(liqPrice(act2.entryPrice, sim.notional, m2 * (1 + sim.reserveX), sim.maint), f.act2.parkedAt),
+      end: { t: f.act2.parkedAt, kind: "liquidated" },
+    },
+    {
+      id: "talos",
+      label: "Talos",
+      points: [...f.act2.line, { t: end2, price: f.act2.line[f.act2.line.length - 1].price }],
+      end: { t: end2, kind: "open", note: `${leftPct}% of size` },
+    },
+  ];
+  const sim1 = `simulation: a ${usd(sim.notional)} ${act1.lev}x SOL long on real Binance prices`;
+  const sim2 = `simulation: a ${usd(sim.notional)} ${act2.lev}x SOL long on real Binance prices, cuts opt-in`;
+  const act2Marks: Marks = {
+    liq: [],
+    alarm: f.act2.alarm,
+    backup: { from: f.act2.alarm, to: f.act2.landed },
+    cuts: f.act2.cuts,
+  };
+  const step = (scene: number, series: Series, marks: Marks, now: number, lines: Line[], extra = {}): StepState => {
+    const points = series === "act1" ? a1 : series === "days" ? days : a2;
+    const caveat = series === "act2" ? sim2 : series === "days" ? `${sim1}; daily closes` : sim1;
+    return {
+      scene,
+      series,
+      points,
+      marks,
+      lanes: series === "act2" ? lanes : [],
+      now,
+      from: points[0].t,
+      lines,
+      caveat,
+      ...extra,
+    };
+  };
+  const pct = `${sim.shrinkFraction * 100}%`;
+  const slide = `liq ${usd(f.liqBefore, 1)} → ${usd(f.liqAfter, 1)}`;
+  const up = `+${usd(f.pnl)} on ${usd(sim.notional)} at the ${date(f.monday.t, { month: "short", day: "numeric" })} close`;
+  const rescued = talos({ t: f.liquidated, kind: "open", note: "full size" });
+  return [
+    step(1, "act1", bare, brk, [
+      ["h", "Imagine you were right about a trade."],
+      ["p", `${date(act1.entry, { ...LONG, year: "numeric" })}, ${timeLabel(act1.entry, zone)}.`],
+      ["p", `You go long SOL. ${act1.lev}x. ${usd(sim.notional)}.`],
+    ]),
+    step(2, "act1", bare, f.liquidated - 1, [
+      ["p", `${hm(brk)} Something breaks.`],
+      ["h", "SOL falls $20 in minutes, but you're asleep."],
+    ]),
+    step(3, "act1", bare, f.liquidated, [
+      ["p", hm(f.liquidated)],
+      ["h", `Liquidated. Your ${usd(f.margin)} is gone.`],
+    ]),
+    step(
+      4,
+      "days",
+      bare,
+      f.monday.t,
+      [
+        ["p", `${date(f.monday.t, LONG)}. SOL closes at ${usd(f.monday.close, 2)}.`],
+        ["p", f.monday.close > act1.entryPrice ? "Above your entry." : "Below your entry."],
+        ["h", "You were right, but it didn't matter."],
+      ],
+      { from: f.liquidated },
+    ),
+    step(5, "act1", rescued, brk, [["h", "Let's run it back, but now with Talos."]], {
+      from: end1,
+    }),
+    step(5, "act1", rescued, f.alarm, [["p", `${hm(f.alarm)} Price nears your liquidation.`]]),
+    step(5, "act1", rescued, f.landed, [
+      ["p", `${hm(f.landed)} Backup lands from your own Solana wallet. Liquidation line drops.`],
+      ["n", `${slide} (our arithmetic)`],
+    ]),
+    step(5, "act1", rescued, f.liquidated, [["p", `${hm(f.liquidated)} The wick passes.`]]),
+    step(
+      5,
+      "days",
+      talos({ t: f.monday.t, kind: "open", note: `up ${usd(f.pnl)}` }),
+      f.monday.t,
+      [
+        ["p", `${date(f.monday.t, { weekday: "long" })}: you're up about ${usd(f.pnl)}.`],
+        ["n", `${up}: our arithmetic, before fees and funding`],
+      ],
+      { from: f.liquidated },
+    ),
+    step(6, "act2", act2Marks, f.act2.alarm - 60, [
+      ["h", "Some nights, money isn't enough."],
+      ["p", `${hm(act2.entry)}, ${act2.lev}x long, the full crash.`],
+    ]),
+    step(6, "act2", act2Marks, f.act2.noneAt, [["p", `Backup lands ${hm(f.act2.landed)} Price keeps going.`]]),
+    step(6, "act2", act2Marks, f.act2.cuts[f.act2.cuts.length - 1], [
+      ["p", `Talos cuts ${pct}. Then again. ${cap(word(f.act2.cuts.length))} times.`],
+      [
+        "p",
+        `Parked margin dies ${f.act2.parkedAt - f.act2.cuts[f.act2.cutsBeforeParked - 1]} s after cut ${word(f.act2.cutsBeforeParked)}.`,
+      ],
+    ]),
+    step(6, "act2", act2Marks, end2, [
+      ["p", `Talos: still open. ${leftPct}% of the size.`],
+      ["h", "Smaller, not zero."],
+    ]),
+  ];
+}
+
+/** What a step's end frame shows, cut at `now`: lanes and the backup path end there too. Reduced motion draws this. */
+export function endFrame(s: StepState, now = s.now) {
+  const v = reveal(now, s.points, s.marks, s.lanes);
+  const upTo = (ps: Point[]) =>
+    ps[ps.length - 1].t > now ? [...ps.filter((p) => p.t < now), { t: now, price: priceAt(ps, now) }] : ps;
+  const b = s.marks.backup;
+  return {
+    points: v.points,
+    marks: { ...v.marks, backup: b && b.from < now ? { from: b.from, to: Math.min(now, b.to) } : undefined },
+    lanes: v.lanes.filter((l) => l.points[0].t <= now).map((l) => ({ ...l, points: upTo(l.points) })),
+  };
+}
+
+/** The chart's text for a step, read in order with the step's words. */
+export function stepSummary(s: StepState): string {
+  const v = endFrame(s);
+  return `Chart, ${s.caveat}: ${chartLabel(v.points, v.marks, v.lanes)}.`;
+}
