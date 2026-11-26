@@ -1,7 +1,7 @@
 # F-23: "Would Talos have saved you?" address check
 
 **Task:** B-31 (the check the founder asked for; must explain itself and show both moves) · **Depends on:** F-21 (#22),
-F-25 (design system v2, built in parallel) · **PR:** <#, filled at ship>
+F-25 (#23, design system v2) · **PR:** <#, filled at ship>
 
 ## What it is
 
@@ -78,10 +78,16 @@ cross-margin account one position at a time, which the card says.
 from `error`; `empty` and `error` both show the labelled Oct 10 sample (SOL 10x long, alarm 21:12:29, backup landed
 21:12:41, bare position liquidated 21:14:21), read from `sim/out/oct10-lanes.json` `featuredRescue`.
 
-**F-25 contract.** F-25 is not on `main` yet. The check uses its names: `.field`, `.field-error` with a `!` glyph,
-`.sr-status` live region, `.caveat`, `--focus` sand ring, `--error`, and `GaugeState` `saved | cut | tooFast |
-unknown`. Until F-25 merges, `check.css` reads its tokens with fallbacks to F-21 tokens; on rebase the fallbacks and
-any local copy go.
+**F-25 contract.** F-25 (#23) merged before coding started, so the check uses it directly: `.field`, `.field-error`
+with a `!` glyph, `.sr-status`, `.caveat`, the `--focus` sand ring, `--error`, `.cta`, the chart stroke classes, and
+`GaugeState` `saved | cut | tooFast | unknown` with its glyphs. No fallbacks. `PriceChart` is not reused: its price
+padding is in dollars (fine for SOL, flat for a $0.20 coin) and it draws lanes, not a size bar, so the card's mini
+chart is a small SVG built from `chart.ts` (`scale`, `linePath`, `stepPath`, `priceAt`, `clock`).
+
+**Found while coding.** On the demo's ARB liquidation spot dipped back under the mark for one second just before the
+liquidation, so "start after the last earlier crossing of `Pliq`" looks only at closes more than 60 s before it; the
+final minute is left to the lane. A line moved by the backup that falls far outside the price range is not drawn (it
+would flatten the price); the legend says where it went.
 
 ## Done when
 
@@ -112,7 +118,7 @@ code changes. Feature checks: the byte-identical Oct 10 regeneration and the Pla
 - Binance spot is a stand-in for HL's mark; the basis scaling fixes a constant offset, not a wick only one venue had.
   Card and footnote say so. Binance's own rate limit (6,000 weight/min) is far above ~110 requests per check.
 - Implied margin assumes the size was constant over the window and ignores tiered maintenance on large positions.
-- If F-25 changes its contract before merging, the check adapts on rebase; no F-25 file is copied in.
+- F-25 merged first (#23); the check uses its tokens and components as they are, with no local copies.
 
 ## Plan
 

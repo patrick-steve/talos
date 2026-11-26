@@ -11,6 +11,8 @@ it exists and how it was checked.
 - [cctp.md](cctp.md): the CCTP V2 Solana to HyperCore route, byte layout, `maxFee` rule and verifier.
 - [alarm.md](alarm.md): the alarm rule, its floors and the Oct 10, 2025 alarm-timing replay.
 - [oct10-replay.md](oct10-replay.md): the Oct 10, 2025 same-capital lanes replay (no backup, parked, rescue, shrink).
+- [address-check.md](address-check.md): "Would Talos have saved you?": an address's real liquidations replayed with
+  both moves, its data sources and limits.
 - [keeper.md](keeper.md): the keeper's watcher, rescue executor, agent top-up and shrink, event stream, `agent-check`.
 - [rescue-log.md](rescue-log.md): how live rescues are timed and logged, and the live runs so far.
 - [sandbox.md](sandbox.md): the devnet-only judge sandbox build and its keeper crash endpoints.
