@@ -1,0 +1,270 @@
+/* The address check's layout. Base rules (field, caveat, sr-status, cta, chart strokes) come from app.css; every value
+   comes from tokens.css. */
+a.wordmark {
+  color: inherit;
+  text-decoration: none;
+}
+
+.check {
+  display: grid;
+  gap: var(--space-5);
+  max-width: 52rem;
+  padding-block: var(--space-6) var(--space-8);
+}
+
+.check h2 {
+  font-size: var(--step-4);
+  margin: 0;
+}
+
+.check h3 {
+  font: 700 var(--step-0) / 1.4 var(--font-body);
+  margin: 0;
+}
+
+.check-explainer {
+  display: grid;
+  gap: var(--space-3);
+  max-width: var(--measure);
+}
+
+.check-explainer ol {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.check details summary {
+  cursor: pointer;
+  font-weight: 700;
+  width: fit-content;
+}
+
+.check details[open] summary {
+  margin-bottom: var(--space-3);
+}
+
+.check-row {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.check-row input {
+  min-width: 0;
+}
+
+.check-row .cta {
+  flex: none;
+}
+
+.check-loading {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2) var(--space-5);
+  align-items: start;
+}
+
+/* One slow turn while the first step runs, then still: bounded motion, as the gauge's pulse. */
+.check-spin {
+  grid-row: span 3;
+  display: flex;
+  color: var(--text-2);
+  animation: check-spin var(--dur-pulse) var(--ease-in-out) var(--pulse-count);
+}
+
+@keyframes check-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.check-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.check-steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-2);
+}
+
+.check-steps [data-state="acting"] {
+  --state: var(--act);
+  color: var(--text);
+}
+
+.check-steps [data-state="saved"] {
+  --state: var(--open);
+}
+
+.check-steps [data-state="watching"] {
+  --state: var(--text-2);
+}
+
+.check-results {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.check-headline {
+  font: var(--step-2) / 1.2 var(--font-display);
+  text-wrap: balance;
+}
+
+.check-cards {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-4);
+}
+
+.check-card {
+  display: grid;
+  gap: var(--space-3);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-5);
+  --state: var(--text-2); /* unknown: the glyph and word tell it apart */
+}
+
+.check-card[data-state="saved"],
+.check-card[data-state="cut"] {
+  --state: var(--open);
+}
+
+.check-card[data-state="tooFast"] {
+  --state: var(--fast);
+}
+
+.check-head {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+.check-word {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--step-1) / 1.2 var(--font-display);
+  color: var(--state);
+}
+
+.check-card .glyph {
+  flex: none;
+}
+
+.check-chart svg {
+  aspect-ratio: 600 / 180;
+}
+
+.check-chart .size {
+  fill: var(--text-2);
+  fill-opacity: 0.35;
+  stroke: var(--text-2);
+  stroke-width: 1px;
+}
+
+.check-chart .landed {
+  fill: var(--raised);
+  stroke: var(--stroke-act);
+  stroke-width: var(--stroke-w);
+}
+
+.check-rows {
+  margin: 0;
+  display: grid;
+  gap: var(--space-1);
+  font-family: var(--font-mono);
+}
+
+.check-rows div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+}
+
+.check-rows dt {
+  color: var(--text-2);
+}
+
+.check-rows dd {
+  margin: 0;
+}
+
+.check-failed {
+  display: flex;
+  gap: var(--space-2);
+  color: var(--error);
+}
+
+.check-failed .bang {
+  font-weight: 700;
+}
+
+.check-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.check-button {
+  font: 700 var(--step-0) / 1.2 var(--font-body);
+  color: var(--text);
+  background: none;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.check-button:hover {
+  border-color: var(--text);
+}
+
+.check-next,
+.check-share {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  margin-top: var(--space-5);
+}
+
+.check-method p {
+  max-width: var(--measure);
+  margin-bottom: var(--space-3);
+  color: var(--text-2);
+}
+
+.check-share-text {
+  font-family: var(--font-mono);
+  background: var(--raised);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  max-width: var(--measure);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 40rem) {
+  .check-row {
+    flex-direction: column;
+  }
+
+  .check-card {
+    padding: var(--space-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check-spin {
+    animation: none;
+  }
+}

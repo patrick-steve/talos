@@ -1,0 +1,232 @@
+// "Would Talos have saved you?": paste an address and its real liquidations are replayed with both moves. Explainer,
+// field, real loading steps, summary, cards, the empty and error states with the Oct 10 sample, next steps,
+// methodology and share text. Every state change is spoken by one live region.
+import { useEffect, useReducer, useRef, useState, type FormEvent } from "react";
+import { StateGlyph } from "../ShieldGauge";
+import { ShieldLogo } from "../ShieldLogo";
+import { summarize, type Summary } from "../../../sdk/src/replay.js";
+import { runCheck } from "./api.js";
+import * as copy from "./copy.js";
+import { ResultCard } from "./ResultCard";
+import { SAMPLE } from "./sample";
+import { isAddress, reduce, type State } from "./state.js";
+
+const IDLE: State = { kind: "idle" };
+
+function Explainer() {
+  return (
+    <div className="check-explainer">
+      <p>{copy.EXPLAINER.intro}</p>
+      <ol>
+        {copy.EXPLAINER.steps.map(([title, body]) => (
+          <li key={title}>
+            <strong>{title}</strong> {body}
+          </li>
+        ))}
+      </ol>
+      <p>{copy.EXPLAINER.outro}</p>
+    </div>
+  );
+}
+
+function Loading({ s }: { s: Extract<State, { kind: "loading" }> }) {
+  return (
+    <div className="check-loading">
+      <span className="check-spin">
+        <ShieldLogo size={48} decorative />
+      </span>
+      <ol className="check-steps">
+        {copy.STEPS.map((text, i) => {
+          const state = i + 1 < s.step ? "saved" : i + 1 === s.step ? "acting" : "watching";
+          return (
+            <li key={text} data-state={state} aria-current={state === "acting" ? "step" : undefined}>
+              <StateGlyph state={state} />
+              {text}
+            </li>
+          );
+        })}
+      </ol>
+      {s.found !== null && <p className="caveat">{copy.found(s.found)}</p>}
+      {s.slow && <p>{copy.SLOW}</p>}
+    </div>
+  );
+}
+
+function Share({ summary }: { summary: Summary | null }) {
+  const [copied, setCopied] = useState("");
+  const text = `${copy.share(summary)} ${location.origin}${location.pathname}`;
+  const copyText = () =>
+    navigator.clipboard.writeText(text).then(
+      () => setCopied("Copied."),
+      () => setCopied("Couldn't copy; select the text instead."),
+    );
+  return (
+    <div className="check-share">
+      <h3>Share it</h3>
+      <p className="check-share-text">{text}</p>
+      <button type="button" className="check-button" onClick={copyText}>
+        Copy text
+      </button>
+      <span role="status">{copied}</span>
+    </div>
+  );
+}
+
+function Next({ summary }: { summary: Summary | null }) {
+  return (
+    <>
+      <div className="check-next">
+        <h3>{copy.NEXT.title}</h3>
+        <p className="check-actions">
+          {copy.NEXT.links.map(([text, href]) => (
+            <a key={href} className="check-button" href={href}>
+              {text}
+            </a>
+          ))}
+        </p>
+        <p className="aside">{copy.NEXT.small}</p>
+      </div>
+      <details className="check-method">
+        <summary>Methodology</summary>
+        {copy.METHOD.map((p) => (
+          <p key={p}>{p}</p>
+        ))}
+      </details>
+      <Share summary={summary} />
+    </>
+  );
+}
+
+function status(s: State): string {
+  if (s.kind === "loading") return `${copy.STEPS[s.step - 1]}${s.found ? ` ${copy.found(s.found)}.` : ""}`;
+  if (s.kind === "results") return copy.summary(summarize(s.results), s.results.length, s.found, s.since).headline;
+  if (s.kind === "empty") return copy.EMPTY.headline(s.since);
+  if (s.kind === "error") return copy.FAILED;
+  return "";
+}
+
+export function Check() {
+  const [state, dispatch] = useReducer(reduce, IDLE);
+  const [input, setInput] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  const run = useRef<AbortController | null>(null);
+  useEffect(() => () => run.current?.abort(), []);
+
+  const start = (address: string) => {
+    run.current?.abort();
+    run.current = new AbortController();
+    void runCheck(address, run.current.signal, dispatch);
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    dispatch({ type: "submit", input });
+    if (isAddress(input)) start(input.trim().toLowerCase());
+    else run.current?.abort();
+  };
+  const retry = () => {
+    if (state.kind !== "error") return;
+    dispatch({ type: "retry" });
+    start(state.address);
+  };
+  const invalid = state.kind === "invalid";
+  const done = state.kind === "results" ? state : null;
+  const summary = done && summarize(done.results);
+  const sum = done && copy.summary(summary!, done.results.length, done.found, done.since);
+  const sample = <ResultCard r={SAMPLE} sample label={copy.SAMPLE_LABEL} />;
+
+  return (
+    <section className="check" aria-labelledby="check-title">
+      <h2 id="check-title">Would Talos have saved you?</h2>
+      {state.kind === "idle" || invalid || state.kind === "loading" ? (
+        <Explainer />
+      ) : (
+        <details className="check-how">
+          <summary>How?</summary>
+          <Explainer />
+        </details>
+      )}
+      <form className="check-form" onSubmit={submit} noValidate>
+        <div className="field">
+          <label htmlFor="check-address">{copy.LABEL}</label>
+          <div className="check-row">
+            <input
+              id="check-address"
+              ref={field}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder={copy.PLACEHOLDER}
+              spellCheck={false}
+              autoComplete="off"
+              autoCapitalize="off"
+              aria-invalid={invalid || undefined}
+              aria-describedby="check-address-msg"
+            />
+            <button type="submit" className="cta">
+              Check
+            </button>
+          </div>
+          <p id="check-address-msg" className="field-error" aria-live="polite">
+            {invalid && (
+              <>
+                <span className="bang" aria-hidden="true">
+                  !
+                </span>
+                {copy.INVALID}
+              </>
+            )}
+          </p>
+        </div>
+      </form>
+      <p className="sr-status" role="status">
+        {status(state)}
+      </p>
+
+      {state.kind === "loading" && <Loading s={state} />}
+      {sum && (
+        <div className="check-results">
+          <p className="check-headline">{sum.headline}</p>
+          <p>{sum.sub}</p>
+          <p className="caveat">{sum.caveat}</p>
+          {sum.cap && <p className="aside">{sum.cap}</p>}
+          <div className="check-cards">
+            {done!.results.map((r) => (
+              <ResultCard key={`${r.liq.coin}${r.liq.time}`} r={r} />
+            ))}
+          </div>
+        </div>
+      )}
+      {state.kind === "empty" && (
+        <div className="check-results">
+          <p className="check-headline">{copy.EMPTY.headline(state.since)}</p>
+          <p>{copy.EMPTY.sub}</p>
+          <div className="check-cards">{sample}</div>
+          <p className="check-actions">
+            <button type="button" className="check-button" onClick={() => field.current?.focus()}>
+              Try another address
+            </button>
+            <a className="check-button" href="./#oct10">
+              See the full Oct 10 replay
+            </a>
+          </p>
+        </div>
+      )}
+      {state.kind === "error" && (
+        <div className="check-results">
+          <p className="check-failed">
+            <span className="bang" aria-hidden="true">
+              !
+            </span>
+            {copy.FAILED}
+          </p>
+          <p className="check-actions">
+            <button type="button" className="check-button" onClick={retry}>
+              Try again
+            </button>
+          </p>
+          <div className="check-cards">{sample}</div>
+        </div>
+      )}
+      {(state.kind === "results" || state.kind === "empty") && <Next summary={summary} />}
+    </section>
+  );
+}

@@ -1,6 +1,7 @@
 # Oct 10, 2025 lanes replay (simulation)
 
-Code: [`sim/lanes.ts`](../sim/lanes.ts) (one position through one lane, pure) and
+Code: [`sim/lanes.ts`](../sim/lanes.ts) (one position through one lane, pure; the mechanics live in
+[`sdk/src/lanes.ts`](../sdk/src/lanes.ts), shared with the [address check](address-check.md)) and
 [`sim/oct10-lanes.ts`](../sim/oct10-lanes.ts) (the replay). Tests: [`tests/unit/lanes.test.ts`](../tests/unit/lanes.test.ts).
 Chart data: [`sim/out/oct10-lanes.json`](../sim/out/oct10-lanes.json) (summary, totals and two featured second-by-second
 timelines). Whether the alarm fires in time is the [alarm replay](alarm.md#oct-10-2025-replay); this one asks what the

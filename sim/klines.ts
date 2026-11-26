@@ -4,12 +4,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 export const START = Date.UTC(2025, 9, 10, 18, 0); // Oct 10 2025 18:00 UTC, before the first leg down
 export const END = Date.UTC(2025, 9, 11, 0, 0);
-// 1 / (2 x max leverage): https://hyperliquid.gitbook.io/hyperliquid-docs/trading/margining
-export const MAINT: Record<string, number> = { BTC: 0.0125, ETH: 0.02, SOL: 0.025 };
+export { MAINT } from "../sdk/src/lanes.js"; // maintenance rates, shared with the address check's sample
 // The replay grid both replays share.
 export const ENTRY_STEP_SECS = 300; // a new position every 5 minutes
 export const MIN_LEFT_SECS = 60; // skip entries with under a minute of data left
-export const WARMUP_SECS = 3600; // EWMA warm-up on the preceding hour where we have it
+export { WARMUP_SECS } from "../sdk/src/lanes.js"; // EWMA warm-up, shared with the lanes
 export const HOLD_SECS = 6 * 3600; // the whole window: positions are held to the end of the data
 const KLINE_LIMIT = 1000; // max rows per request
 
