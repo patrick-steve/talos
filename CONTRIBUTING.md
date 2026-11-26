@@ -16,15 +16,15 @@ Every change is one feature, one PRD, one pull request. Keep it small: if a chan
 
 ## Layout
 
-| Folder | What lives there |
-|---|---|
-| `programs/talos/` | Anchor program (Rust) |
-| `sdk/src/` | TypeScript SDK: CCTP encoding, program client, alarm math, sweep |
-| `keeper/src/` | The off-chain keeper |
-| `scripts/src/` | Owner CLI and one-off chain scripts |
-| `sim/` | Replays and proofs (data downloads are not committed) |
-| `tests/` | **All** tests, one folder per area: `tests/unit/` (any OS), `tests/program/` (LiteSVM, Linux/WSL), `tests/helpers/`, `tests/fixtures/` |
-| `docs/` | **All** docs: `docs/prd/` (one PRD per feature), plus one file per topic (security model, replays, ...) |
+| Folder            | What lives there                                                                                                                       |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `programs/talos/` | Anchor program (Rust)                                                                                                                  |
+| `sdk/src/`        | TypeScript SDK: CCTP encoding, program client, alarm math, sweep                                                                       |
+| `keeper/src/`     | The off-chain keeper                                                                                                                   |
+| `scripts/src/`    | Owner CLI and one-off chain scripts                                                                                                    |
+| `sim/`            | Replays and proofs (data downloads are not committed)                                                                                  |
+| `tests/`          | **All** tests, one folder per area: `tests/unit/` (any OS), `tests/program/` (LiteSVM, Linux/WSL), `tests/helpers/`, `tests/fixtures/` |
+| `docs/`           | **All** docs: `docs/prd/` (one PRD per feature), plus one file per topic (security model, replays, ...)                                |
 
 Tests never live next to source, and docs never live inside tests. One test file per feature area, not one big file.
 
@@ -32,21 +32,21 @@ Tests never live next to source, and docs never live inside tests. One test file
 
 - TypeScript, strict, ESM. No `any` unless an external API forces it, and then say why in a comment.
 - Pure functions for encoding and math; I/O at the edges. No global mutable state outside entry points.
-- Comments explain *why*, never restate *what*. Each module starts with one or two lines on its job.
+- Comments explain _why_, never restate _what_. Each module starts with one or two lines on its job.
 - Byte layouts and magic numbers get a named constant and a source link (Circle, Pyth, Hyperliquid docs or code).
 - Rust: `cargo fmt`, `clippy -D warnings`, checked arithmetic, one error variant per guard.
 - No secrets in the repo: `.env`, `keys/` and `*-keypair.json` are ignored. Use `.env.example` to document variables.
 
 ## Checks
 
-| Command | What | Where |
-|---|---|---|
-| `npm run lint` | ESLint + Prettier check | any OS |
-| `npm run typecheck` | `tsc --noEmit` | any OS |
-| `npm run test:unit` | `node --test` over `tests/unit/` | any OS |
-| `npm run test:program` | LiteSVM suites in `tests/program/` (needs `anchor build --arch v0` and fixtures) | Linux / WSL |
-| `npm run lint:rust` | `cargo fmt --check` + `cargo clippy -D warnings` | any OS with Rust |
-| `npm run check` | everything above that runs on this machine | |
+| Command                | What                                                                             | Where            |
+| ---------------------- | -------------------------------------------------------------------------------- | ---------------- |
+| `npm run lint`         | ESLint + Prettier check                                                          | any OS           |
+| `npm run typecheck`    | `tsc --noEmit`                                                                   | any OS           |
+| `npm run test:unit`    | `node --test` over `tests/unit/`                                                 | any OS           |
+| `npm run test:program` | LiteSVM suites in `tests/program/` (needs `anchor build --arch v0` and fixtures) | Linux / WSL      |
+| `npm run lint:rust`    | `cargo fmt --check` + `cargo clippy -D warnings`                                 | any OS with Rust |
+| `npm run check`        | everything above that runs on this machine                                       |                  |
 
 On this team's Windows machines run Node and Anchor inside WSL:
 
