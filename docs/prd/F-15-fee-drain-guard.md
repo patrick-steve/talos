@@ -51,14 +51,15 @@ skip. The B-15 demo rescue must therefore be at least ~6 USDC (say 10), not 2-5:
 `max_fee` is a ceiling: Circle may keep less, so counting the full `max_fee` errs on the safe side.
 `total_rescued` keeps counting `amount` only (account layout unchanged, no new fields).
 
-**Keeper sizing:** `amount = min(vault, maxPerRescue, hourlyLeft − min(maxFeeCap, hourlyLeft × 500 / 10 500))`, so
+**Keeper sizing:** `amount = min(vault, maxPerRescue, hourlyLeft − min(maxFeeCap, ⌈hourlyLeft × 500 / 10 500⌉))`, so
 `amount + maxFee <= hourlyLeft` for any fee the program accepts; `hourlyLeft` is read from `window_spent`, which now
 already includes fees. `RESCUE_WINDOW_SECS` and the new bps constant are mirrored with a source comment.
 
 Files touched: the five program/SDK/keeper files above, `tests/program/rescue.test.ts`,
-`tests/program/sandbox.test.ts` (amounts only), `tests/unit/keeper-rescue.test.ts`, three docs. No new files.
+`tests/program/sandbox.test.ts` and `tests/program/sandbox-off.test.ts` (amounts only),
+`tests/unit/keeper-rescue.test.ts`, three docs plus `README.md` and `docs/README.md`. No new files.
 
-**Fixture amounts:** sandbox.test.ts uses 5 USDC rescues with the default 0.3 USDC fee (6%) to reach `Cooldown`,
+**Fixture amounts:** sandbox.test.ts and sandbox-off.test.ts use 5 USDC rescues with the default 0.3 USDC fee (6%) to reach `Cooldown`,
 `StalePrice` and `InvalidPriceAccount`; the new check runs before those, so they move to 10 USDC (unrealistic
 before: a 0.3 fee on 5 USDC). rescue.test.ts's rate-limit test changes its `windowSpent` assertion to include fees.
 

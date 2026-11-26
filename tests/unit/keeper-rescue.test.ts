@@ -234,10 +234,10 @@ test("maxFee is clamped to 5% of the amount", async () => {
   await g.alarm();
   assert.deepEqual(g.sends, [{ amount: 8n * USDC, maxFee: 400_000n, priceE8: 99n * E8 }]);
   assert.ok(feeShareOk(g.sends[0]));
-  assert.equal(g.of("rescue_sent")[0].fast, false);
+  assert.equal(g.of("rescue_sent")[0].fast, true); // 0.4 still covers the unpadded fast fee, 0.3508
 });
 
-test("skips with fee_share when 5% is under the forward fee", async () => {
+test("skips with fee_share when 5% is under the forward fee, then tries the opt-in shrink", async () => {
   const g = rig({ vault: 3n * USDC });
   await g.alarm();
   assert.equal(g.sends.length, 0);
@@ -246,6 +246,21 @@ test("skips with fee_share when 5% is under the forward fee", async () => {
     [["fee_share", 3n * USDC, 150_000n, QUOTE.forwardFeeHigh]],
   );
   assert.deepEqual([g.agentCalls, g.logs], [[], []]);
+
+  const optIn = rig({ reserve: reserveAccount({ shrinkOptIn: true }), vault: 3n * USDC });
+  await optIn.alarm();
+  assert.deepEqual([optIn.sends.length, optIn.of("shrunk").length], [0, 1]);
+  assert.deepEqual(optIn.agentCalls[0], ["shrink", "SOL", "long", 2, 0.25, 99]);
+});
+
+test("a fee_share skip on a retry still finds a send that landed late", async () => {
+  const g = rig({ sends: ["late"], quotes: [QUOTE, { bps: 1, forwardFeeHigh: 3n * USDC }] });
+  await g.alarm();
+  assert.equal(g.sends.length, 1);
+  assert.equal(g.of("solana_confirmed")[0].landed, "reread");
+  assert.equal(g.of("rescue_skipped").length, 0);
+  assert.equal(g.logs[0].error, undefined);
+  assert.equal(g.of("margin_added").length, 1);
 });
 
 test("amount + maxFee fits hourlyLeft", async () => {

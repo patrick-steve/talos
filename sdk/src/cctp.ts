@@ -105,15 +105,18 @@ export function decodeHyperCoreHook(hook: Uint8Array): { recipient: string; dex:
   };
 }
 
+/** The unpadded fast fee, ceil(amount * bps / 10_000) + forwardFeeHigh; bps is rounded up to centi-bps. */
+export function fastFeeFor(amount: bigint, bps: number, forwardFeeHigh: bigint): bigint {
+  const centiBps = BigInt(Math.ceil(bps * 100));
+  return (amount * centiBps + 999_999n) / 1_000_000n + forwardFeeHigh;
+}
+
 /**
- * maxFee = ceil((ceil(amount * bps / 10_000) + forwardFeeHigh) * 1.2), integer math only.
- * bps is rounded up to centi-bps, so the quote never drops below the protocol fee.
+ * maxFee = ceil(fastFeeFor(...) * 1.2), integer math only, so the quote never drops below the fast fee.
  * Too low does not fail: Circle silently runs a ~28 s standard transfer instead of a fast one.
  */
 export function maxFeeFor(amount: bigint, bps: number, forwardFeeHigh: bigint): bigint {
-  const centiBps = BigInt(Math.ceil(bps * 100));
-  const protocol = (amount * centiBps + 999_999n) / 1_000_000n;
-  return ((protocol + forwardFeeHigh) * 12n + 9n) / 10n;
+  return (fastFeeFor(amount, bps, forwardFeeHigh) * 12n + 9n) / 10n;
 }
 
 /** One row of Iris `/v2/burn/USDC/fees`; `forwardFee` is `{low, med, high}` today, a number in older responses. */
