@@ -57,17 +57,19 @@ verified and fake price accounts").
 
 - **Per rescue:** `amount <= max_per_rescue` (`OverRescueCap`) and never more than the vault holds
   (`InsufficientReserve`).
-- **Hourly window:** at most `max_per_hour` in one window. The window opens with a rescue and resets
-  `RESCUE_WINDOW_SECS` (3,600 s) later (`OverHourlyCap`). It is a fixed window, not a rolling one, so up to twice
+- **Hourly window:** at most `max_per_hour` of `amount` plus `max_fee` in one window. The window opens with a
+  rescue and resets `RESCUE_WINDOW_SECS` (3,600 s) later (`OverHourlyCap`). It is a fixed window, not a rolling one, so up to twice
   `max_per_hour` can go out across a window boundary.
 - **Cooldown:** at least `cooldown_secs` between rescues (10 s minimum), so one transfer is in flight at a time
   (`Cooldown`).
 - **Fee:** `max_fee <= max_fee_cap` and `< amount` (`FeeTooHigh`); `max_fee_cap` is at most `MAX_FEE_CAP` = 2 USDC.
   Circle may keep up to `max_fee` of each burn, so without the cap a keeper could burn the vault in fees. The fee is
-  not tied to the amount: a rescue of `max_fee` plus one base unit is allowed.
+  also at most `MAX_FEE_BPS_OF_AMOUNT` = 5% of `amount` (`FeeOverAmountShare`), far above Circle's real fast fee
+  (1 bp plus about 0.25 USDC forward fee, [cctp.md](cctp.md)) for any rescue from about 6 USDC up.
 
-Tests: rescue.test.ts "rescue enforces the per-rescue cap, the fee cap and a non-zero amount" and "rescue rate
-limits: cooldown, hourly window and its reset, vault balance".
+Tests: rescue.test.ts "rescue enforces the per-rescue cap, the fee cap and a non-zero amount", "rescue rate
+limits: cooldown, hourly window and its reset, vault balance", "rescue refuses a max_fee over 5% of the amount" and
+"rescue counts max_fee in the hourly cap".
 
 ## Pause
 
@@ -84,13 +86,13 @@ The worst case: the attacker can
   (for example about 3 steps, 1.5 min, from an alarm 30% away at a 10% step) the keeper can bring the alarm to the
   market and then fire. The alarm does not hold back a stolen key; the hard limits are the fixed destination, the
   caps, the cooldown and pausing. The USDC goes, within the caps, **only to the owner's own HyperCore address**;
-- turn the reserve into Circle fees instead of margin. Rescues of `max_fee_cap` plus one base unit, one per
-  `cooldown_secs`, can lose up to about min(`max_fee_cap` x 3,600 / `cooldown_secs`, `max_per_hour`) per hour (at the
-  bounds, 2 USDC every 10 s, up to 720 USDC an hour), until the owner pauses or the vault is empty.
+- lose part of each rescue to Circle fees instead of margin. The fee is at most 5% of what the rescue moves, and
+  amount plus fees stays within `max_per_hour`, so fees are at most 500 / 10,500 (about 4.8%) of `max_per_hour` per
+  window (twice that across a window boundary), until the owner pauses. The other 95% still lands in the owner's
+  HyperCore balance.
 
 They can't send the principal anywhere else, withdraw, change the recipient, caps or keeper, or pause and unpause.
-The owner fixes it with `update_params` (new keeper) or `set_paused`, then withdraws. Follow-up (program change, not
-in this repo yet): bound the fee by a share of `amount`, or require a minimum rescue amount.
+The owner fixes it with `update_params` (new keeper) or `set_paused`, then withdraws.
 
 ## The agent key
 
@@ -131,9 +133,8 @@ PDA (sweep-receive.test.ts: "a 25 USDC receive mints to the trader and creates t
 - **Failed forward:** if Circle's forward from HyperEVM to HyperCore fails, there is no documented refund path.
 - **Fast allowance:** Circle's fast-transfer allowance can run out; the burn then runs as a standard transfer
   (about 28 s on Solana instead of seconds), as it does when `maxFee` is below the fast fee ([cctp.md](cctp.md)).
-- **Fees from a stolen keeper:** the fee check does not tie `max_fee` to `amount`, so a stolen keeper key can turn
-  up to about min(`max_fee_cap` x 3,600 / `cooldown_secs`, `max_per_hour`) an hour into Circle fees until the owner
-  pauses (see above).
+- **Fees from a stolen keeper:** a stolen keeper key can turn up to 5% of each rescue, about 4.8% of `max_per_hour`
+  per window, into Circle fees until the owner pauses (see above).
 - **Keeper down:** the alarm and the rescue both depend on the keeper. If it is down, nothing fires.
 - **Price gap:** Hyperliquid liquidates on its own mark price; Pyth can differ, which is what the tolerance is for.
 - **Jurisdiction:** whether the trader may use Hyperliquid at all depends on where they live.

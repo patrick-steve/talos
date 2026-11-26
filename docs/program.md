@@ -99,8 +99,9 @@ Guards, in the order the handler runs them:
 | `amount > max_per_rescue`                                                       | `OverRescueCap`         |
 | vault holds less than `amount`                                                  | `InsufficientReserve`   |
 | `max_fee > max_fee_cap` or `max_fee ≥ amount`                                   | `FeeTooHigh`            |
+| `max_fee × 10 000 > amount × MAX_FEE_BPS_OF_AMOUNT` (500, so over 5% of amount) | `FeeOverAmountShare`    |
 | last rescue under `cooldown_secs` ago (one transfer in flight)                  | `Cooldown`              |
-| spent in the hour window + `amount > max_per_hour` (window resets after 3600 s) | `OverHourlyCap`         |
+| window spent + `amount` + `max_fee` > `max_per_hour` (resets after 3600 s)      | `OverHourlyCap`         |
 | price account not owned by the Pyth receiver, wrong discriminator, short        | `InvalidPriceAccount`   |
 | partially verified update                                                       | `PriceNotFullyVerified` |
 | feed id ≠ `pyth_feed_id`                                                        | `WrongPriceFeed`        |
@@ -130,6 +131,6 @@ account, and only while a verified Pyth price is past the alarm (which the keepe
 `InvalidParams` 6000, `InvalidRecipient` 6001, `NotKeeper` 6002, `NotOwnerOrKeeper` 6003, `Paused` 6004,
 `ZeroAmount` 6005, `OverRescueCap` 6006, `OverHourlyCap` 6007, `InsufficientReserve` 6008, `FeeTooHigh` 6009,
 `Cooldown` 6010, `InvalidPriceAccount` 6011, `PriceNotFullyVerified` 6012, `WrongPriceFeed` 6013, `StalePrice` 6014,
-`InvalidPrice` 6015, `AlarmNotCrossed` 6016, `AlarmMoveTooLarge` 6017, `WrongProgram` 6018, `Overflow` 6019, `SandboxOnly` 6020 (`sandbox_set_price` outside the sandbox build).
-6002, 6004–6016, 6018 and 6019 are used by `rescue`. Anchor's own constraint errors keep their codes:
+`InvalidPrice` 6015, `AlarmNotCrossed` 6016, `AlarmMoveTooLarge` 6017, `WrongProgram` 6018, `Overflow` 6019, `SandboxOnly` 6020 (`sandbox_set_price` outside the sandbox build), `FeeOverAmountShare` 6021.
+6002, 6004–6016, 6018, 6019 and 6021 are used by `rescue`. Anchor's own constraint errors keep their codes:
 2001 `ConstraintHasOne`, 2012 `ConstraintAddress`, 2015 `ConstraintTokenOwner`.

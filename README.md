@@ -24,8 +24,8 @@ what is left back to Solana.
 
 The keeper can push the button but can't take the car: the destination is fixed when the reserve is created, and
 every rescue needs a fresh, fully verified Pyth price past the owner's alarm. The keeper can move that alarm in
-bounded steps, though, so the hard limits are the fixed destination and the caps; a stolen keeper key can still waste
-reserve on Circle fees until the owner pauses ([security model](docs/security-model.md#if-the-keepers-key-is-stolen)).
+bounded steps, though, so the hard limits are the fixed destination and the caps; a stolen keeper key can still lose
+up to 5% of each rescue to Circle fees, inside the hourly cap, until the owner pauses ([security model](docs/security-model.md#if-the-keepers-key-is-stolen)).
 
 ## What's verified
 
@@ -37,8 +37,8 @@ devnet) state; it is a local simulation, not a live transfer.
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | Our CCTP burn is byte-for-byte what real Solana to HyperCore transfers use       | `npm run verify:cctp`                                                                 | 6/6 recent mainnet transfers MATCH                                        |
 | Our sweep relay matches real HyperCore to Solana receives                        | `npm run verify:receive`                                                              | 5/5 recent mainnet receives MATCH                                         |
-| The guards hold, and a rescue runs through Circle's real CCTP V2 programs        | `anchor build --arch v0 && npm run build:sandbox && npm run test:program`             | 42/42 LiteSVM tests pass                                                  |
-| The keeper, alarm, encoding, sweep and CLI logic                                 | `npm run test:unit`                                                                   | 128/128 pass                                                              |
+| The guards hold, and a rescue runs through Circle's real CCTP V2 programs        | `anchor build --arch v0 && npm run build:sandbox && npm run test:program`             | 44/44 LiteSVM tests pass                                                  |
+| The keeper, alarm, encoding, sweep and CLI logic                                 | `npm run test:unit`                                                                   | 131/131 pass                                                              |
 | The "For wallets" snippet below runs verbatim; the sandbox exists only on devnet | `tests/program/sdk.test.ts`, `tests/program/sandbox*.test.ts` (inside `test:program`) | pass (drift test included)                                                |
 | The alarm fires early enough in the Oct 10, 2025 crash                           | `npx tsx sim/oct10-alarm.ts SOLUSDT` (and `BTCUSDT`, `ETHUSDT`)                       | 375/375 liquidations warned at least 17 s ahead (a rescue needs 10.4 s)   |
 | The rescue protects as well as parking the same money on the venue               | `npx tsx sim/oct10-lanes.ts`                                                          | liquidated of 864: no backup 375, parked 84, rescue 84, rescue + shrink 0 |
@@ -56,8 +56,8 @@ The full list, each with its test, is in [docs/security-model.md](docs/security-
   and both CCTP recipients.
 - Only the stored keeper can call `rescue`, and only with a fully verified Pyth price for the right feed, at most
   `max_price_age_secs` old, past the owner's alarm.
-- Per-rescue cap, hourly cap, cooldown between rescues, and a `maxFee` ceiling (at most 2 USDC per rescue, not tied to
-  the amount).
+- Per-rescue cap, hourly cap (amount plus fee), cooldown between rescues, and a `maxFee` ceiling (at most 2 USDC and
+  5% of the amount).
 - The keeper may move the alarm only a bounded step (at most 20%, default 10%) at most every 30 s; steps add up.
 - Circle's two program ids are pinned.
 - The owner can withdraw at any time, even while paused. There is no admin key.
