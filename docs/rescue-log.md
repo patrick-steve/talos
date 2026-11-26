@@ -1,8 +1,9 @@
 # Rescue log
 
 How live rescues are recorded, for the latency panel and the pitch. The log itself, `docs/rescue-log.jsonl`, is ignored
-by git and **stays empty until the first live rescue**: no rescue has run on mainnet yet, and nothing in it is
-simulated.
+by git and **stays empty until the first live rescue**: no rescue has run on mainnet yet. A devnet judge-sandbox rescue
+([sandbox.md](sandbox.md)) writes a line with `sandbox: true`; those are not mainnet samples, so the latency panel and
+the pitch leave them out (`jq 'select(.sandbox != true)'`).
 
 ## Who writes it
 

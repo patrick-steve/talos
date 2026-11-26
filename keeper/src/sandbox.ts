@@ -29,6 +29,7 @@ export class Sandbox {
   readonly reserve: string;
   private readonly s: SandboxConfig;
   price: number;
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly c: WatchConfig,
@@ -61,9 +62,16 @@ export class Sandbox {
     };
   };
 
-  /** Sets the on-chain MockPrice the program checks, then the simulated mark. */
+  /** Sets the on-chain MockPrice the program checks, then the simulated mark. Presses run one at a time, so the
+   *  mark always ends on the price that landed last. */
   async setPrice(price: number) {
     if (!(Number.isFinite(price) && price > 0)) throw new Error(`price must be a number > 0, got ${price}`);
+    const run = this.queue.then(() => this.apply(price));
+    this.queue = run.catch(() => {});
+    return run;
+  }
+
+  private async apply(price: number) {
     const { reserve, signer, send, emit, dryRun } = this.d;
     if (!dryRun) await send(sandboxSetPriceIx({ signer, reserve, priceE8: BigInt(Math.round(price * 1e8)) }));
     this.price = price;

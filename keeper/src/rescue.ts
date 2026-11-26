@@ -52,7 +52,7 @@ export interface RescuerDeps {
   now: () => number;
   sleep: (ms: number) => Promise<void>;
   dryRun: boolean;
-  sandbox?: boolean; // the position is simulated: no margin to add (main also passes no agent, so no shrink)
+  sandbox?: boolean; // the position is simulated: no margin to add and no shrink
 }
 
 export const SANDBOX_NOTE = "simulated position; the credit is real on Hyperliquid testnet";
@@ -73,6 +73,7 @@ export interface RescueLogLine {
   attempts?: number; // sends made; when more than one, the fee and price are the last attempt's
   credited?: number;
   margin?: "isolated" | "cross" | "none";
+  sandbox?: true; // a devnet judge-sandbox rescue, not a mainnet sample
   t: Partial<Record<Step, number>>;
   secondsSinceAlarm: Partial<Record<Step, number>>;
   error?: string;
@@ -130,6 +131,7 @@ export class Rescuer {
       reserve,
       coin: ctx.pos.coin,
       amount: amount.toString(),
+      ...(this.d.sandbox && { sandbox: true as const }),
       t: { alarm: t0 },
       secondsSinceAlarm: { alarm: 0 },
     };
@@ -176,6 +178,11 @@ export class Rescuer {
       if (attempt > 1) await sleep(RETRY_MS);
       try {
         const update = await price.latest(feedIdHex);
+        // A MockPrice only moves on a button press; once older than the program allows, every send would fail.
+        if (attempt === 1 && this.d.sandbox && now() / 1000 - update.publishTime > r.params.maxPriceAgeSecs) {
+          const note = "MockPrice is older than maxPriceAgeSecs: press crash again";
+          return emit({ type: "rescue_skipped", reserve, priceE8: update.priceE8, stale: true, note });
+        }
         if (!alarmCrossed(r.params.side, update.priceE8, r.params.alarmPriceE8, r.params.priceToleranceBps)) {
           if (await landedLate()) {
             landed = true;
@@ -199,7 +206,14 @@ export class Rescuer {
           return;
         }
         const t1 = now();
-        const sent = { amount, maxFee, fast, priceE8: update.priceE8, attempt };
+        const sent = {
+          amount,
+          maxFee,
+          fast,
+          priceE8: update.priceE8,
+          attempt,
+          ...(this.d.sandbox && { sandbox: true }),
+        };
         if (firstT1) emit({ type: "rescue_sent", reserve, t: t1, secondsSinceAlarm: (t1 - ctx.t) / 1000, ...sent });
         else stamp("rescue_sent", (firstT1 = t1), sent); // the log keeps the first send as t1
         worstFee = max(worstFee, maxFee);
@@ -261,7 +275,7 @@ export class Rescuer {
   /** Opt-in fallback once the reserve is spent: shrink 25% instead of being liquidated, at most once a minute. */
   private async maybeShrink(ctx: AlarmContext, r: ReserveAccount) {
     const { agent, hl, now, dryRun } = this.d;
-    if (dryRun || !r.params.shrinkOptIn || !agent || now() - this.lastShrink < SHRINK_GAP_MS) return;
+    if (dryRun || this.d.sandbox || !r.params.shrinkOptIn || !agent || now() - this.lastShrink < SHRINK_GAP_MS) return;
     this.lastShrink = now();
     const { pos, mark, reserve } = ctx;
     const before = (await hl.position(this.c.hlUser, pos.coin)).withdrawable;

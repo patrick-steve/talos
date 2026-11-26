@@ -77,8 +77,11 @@ In sandbox mode the alarm uses sigma 0 (the floor alone) and skips the 60-tick w
 alarms. The rescue reads the reserve's `MockPrice` instead of Hermes and passes it to `rescue` with no Pyth post. The
 owner's on-chain `alarmPriceE8` must sit on the safe side of the crash price (for the long above, say 61 for
 `liqPx` 60), or the rescue is skipped as not crossed. After the CCTP credit the keeper emits `margin_added` with
-`sandbox: true` and `note: "simulated position; the credit is real on Hyperliquid testnet"`; it never calls an agent,
-so there is no top-up and no shrink.
+`sandbox: true` and `note: "simulated position; the credit is real on Hyperliquid testnet"`; `rescue_sent` and the
+rescue-log line also carry `sandbox: true`. The executor never shrinks a sandbox position and `main.ts` gives it no
+agent, so there is no top-up and no shrink. A `MockPrice` older than the reserve's `maxPriceAgeSecs` (60 s by default)
+is skipped (`rescue_skipped` with `stale: true`) instead of sent, since the program would reject it: press crash again.
+Presses run one at a time, so the simulated mark always matches the `MockPrice` that landed last.
 
 Real: the devnet `rescue`, the CCTP V2 burn and attestation, and the credit to the testnet perps balance. Simulated:
 the position and its liquidation price.

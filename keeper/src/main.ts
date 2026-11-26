@@ -122,12 +122,11 @@ const watchers = cfg.positions.map((p) => {
   if (sb) sandboxes.push(sb);
   // Sandbox: no agent, the position is simulated (so no top-up and no shrink).
   const agentKey = p.agentKeyEnv && !sb ? process.env[p.agentKeyEnv] : undefined; // never logged
-  const mockPda = mockPricePda(reserve);
   const rescuer = new Rescuer(p, {
     chain: chainFor(reserve, !!sb),
     price: sb
       ? mockPriceSource(async () => {
-          const a = await conn.getAccountInfo(mockPda);
+          const a = await conn.getAccountInfo(mockPricePda(reserve));
           return a && a.owner.equals(PROGRAM_ID) ? Buffer.from(a.data) : null;
         }, reserve)
       : price,

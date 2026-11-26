@@ -1,5 +1,5 @@
 // Keeper judge sandbox over fakes: crash/reset prices and the alarm they cause, the /crash /reset /price routes, dry
-// run sends nothing, the devnet-only config gate and genesis check, MockPrice decoding and the sandbox margin_added.
+// run sends nothing, the devnet-only config gate and genesis check, MockPrice decoding and the sandbox rescue.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import { decide, floorFor } from "../../sdk/src/alarm.js";
 import { DISC, SIDE_LONG, USDC_MINT_MAINNET, reservePda, type ReserveAccount } from "../../sdk/src/program.js";
 import { loadConfig, type SandboxConfig, type WatchConfig } from "../../keeper/src/config.js";
 import { startEvents, type EmitInput } from "../../keeper/src/events.js";
-import { Rescuer, SANDBOX_NOTE } from "../../keeper/src/rescue.js";
+import { Rescuer, SANDBOX_NOTE, type RescueLogLine } from "../../keeper/src/rescue.js";
 import { DEVNET_GENESIS, Sandbox, assertDevnet, mockPriceSource, sandboxRoutes } from "../../keeper/src/sandbox.js";
 import { Watcher } from "../../keeper/src/watch.js";
 
@@ -140,6 +140,28 @@ test("dry run sends no transaction; live sends one set-price per press with the 
   assert.equal(live.sent.length, 2);
 });
 
+test("overlapping presses send one at a time, so the mark ends on the price that landed last", async () => {
+  const landed: bigint[] = [];
+  let first = true;
+  const sb = new Sandbox(cfgOf(LONG), {
+    reserve: RESERVE,
+    signer: PublicKey.default,
+    send: async (ix) => {
+      if (first) {
+        first = false;
+        await new Promise((r) => setTimeout(r, 20)); // the first press confirms slowly
+      }
+      landed.push(ix.data.readBigUInt64LE(8));
+      return "SIG";
+    },
+    emit: () => {},
+    dryRun: false,
+  });
+  await Promise.all([sb.crash(), sb.reset()]);
+  assert.deepEqual(landed, [6_042_000_000n, 7_500_000_000n]);
+  assert.equal(sb.price, 75);
+});
+
 test("config: sandbox needs cluster devnet and testnetHl; bad fields fail; genesis check", async () => {
   const dir = mkdtempSync(join(tmpdir(), "talos-sandbox-config-"));
   const write = (c: unknown) => {
@@ -199,11 +221,14 @@ test("mockPriceSource decodes the reserve's MockPrice and rejects anything else"
   await assert.rejects(src(mockAccount().subarray(0, 48)), /48 bytes/);
 });
 
-test("a sandbox rescue reports margin_added with sandbox: true and the note, and never calls an agent", async () => {
+/** A sandbox Rescuer over fakes, with an agent it must never call; the vault and MockPrice time are set per case. */
+async function sandboxRescue(o: { vault?: bigint; mockTime?: bigint } = {}) {
   let now = 1_700_000_000_000;
   let sentAt = 0;
   const events: EmitInput[] = [];
+  const logs: RescueLogLine[] = [];
   const agentCalls: string[] = [];
+  const sends: unknown[] = [];
   const reserve = {
     mint: USDC_MINT_MAINNET,
     paused: false,
@@ -215,6 +240,7 @@ test("a sandbox rescue reports margin_added with sandbox: true and the note, and
       side: SIDE_LONG,
       alarmPriceE8: 61n * E8,
       priceToleranceBps: 50,
+      maxPriceAgeSecs: 60,
       maxPerRescue: 50n * USDC,
       maxPerHour: 100n * USDC,
       cooldownSecs: 30,
@@ -225,10 +251,10 @@ test("a sandbox rescue reports margin_added with sandbox: true and the note, and
   const rescuer = new Rescuer(cfgOf(LONG), {
     chain: {
       readReserve: async () => reserve,
-      vaultBalance: async () => 200n * USDC,
-      sendRescue: async () => ((sentAt = now += 400), { sig: "SIG", pythTxs: [] }),
+      vaultBalance: async () => o.vault ?? 200n * USDC,
+      sendRescue: async (a) => (sends.push(a), (sentAt = now += 400), { sig: "SIG", pythTxs: [] }),
     },
-    price: mockPriceSource(async () => mockAccount(), RESERVE),
+    price: mockPriceSource(async () => mockAccount({ time: o.mockTime }), RESERVE),
     quoteFee: async () => ({ bps: 1, forwardFeeHigh: 0n, maxFee: 5_000n }),
     hl: {
       position: async () => ({ pos: null, withdrawable: 0 }),
@@ -239,7 +265,7 @@ test("a sandbox rescue reports margin_added with sandbox: true and the note, and
       shrink: async () => (agentCalls.push("shrink"), null),
     },
     emit: (e) => events.push(e),
-    appendLog: () => {},
+    appendLog: (l) => logs.push(l),
     now: () => now,
     sleep: async (ms) => void (now += ms),
     dryRun: false,
@@ -255,8 +281,34 @@ test("a sandbox rescue reports margin_added with sandbox: true and the note, and
     decision: decide({ side: "long", mark, liqPx: 60, sigma: 0, coin: "SOL" }),
     t: now,
   });
+  return { events, logs, agentCalls, sends };
+}
+
+test("a sandbox rescue tags rescue_sent, margin_added and its log line as sandbox, and never calls an agent", async () => {
+  const { events, logs, agentCalls } = await sandboxRescue();
+  const sent = events.find((e) => e.type === "rescue_sent");
   const added = events.find((e) => e.type === "margin_added");
-  assert.ok(added, JSON.stringify(events.map((e) => e.type)));
+  assert.ok(sent && added, JSON.stringify(events.map((e) => e.type)));
+  assert.equal(sent.sandbox, true);
   assert.deepEqual([added.sandbox, added.usdc, added.note, added.margin], [true, 49.995, SANDBOX_NOTE, undefined]);
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].sandbox, true);
   assert.deepEqual(agentCalls, []);
+});
+
+test("a sandbox reserve that is empty never shrinks, even with shrinkOptIn and an agent", async () => {
+  const { events, agentCalls, sends } = await sandboxRescue({ vault: 0n });
+  assert.deepEqual(
+    events.map((e) => e.type),
+    ["reserve_empty"],
+  );
+  assert.deepEqual([agentCalls, sends.length], [[], 0]);
+});
+
+test("a sandbox MockPrice older than maxPriceAgeSecs is skipped without a send", async () => {
+  const { events, logs, sends } = await sandboxRescue({ mockTime: 1_700_000_000n - 61n });
+  const skipped = events.find((e) => e.type === "rescue_skipped");
+  assert.ok(skipped, JSON.stringify(events.map((e) => e.type)));
+  assert.equal(skipped.stale, true);
+  assert.deepEqual([sends.length, logs.length], [0, 0]);
 });
