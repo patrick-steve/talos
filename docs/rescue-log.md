@@ -60,6 +60,23 @@ mainnet state from the mainnet transfer), 10 USDC, mock SOL price 60.42.
 - The keeper logged `no HyperCore credit within 120 s`, and the Hyperliquid testnet had not credited the balance at the
   time of writing. A possible cause is that the testnet's view of mainnet state lags; that is unconfirmed.
 
+### 4 and 5. Same reserve, after the address was recognised on testnet, 18:50:48 and 19:49:50
+
+Between runs 3 and 4 the Hyperliquid testnet faucet paid the address 1,000 mock USDC (so testnet now knows it:
+`userRole` = `user`). Run 4 rescued 9.239741 USDC (alarm to `solana_confirmed` 1.234 s). Before run 5 the owner moved
+the testnet balance down to 3 USDC, to rule out Circle's documented $1,000 testnet cap per address
+([cctp-on-hypercore](https://developers.circle.com/cctp/concepts/cctp-on-hypercore)). Run 5 rescued 10 USDC (alarm to
+`rescue_sent` 0.465 s, to `solana_confirmed` 1.124 s; sig
+[5Gq33xcp…HboKfR](https://explorer.solana.com/tx/5Gq33xcp8qjgK3xgjLu2fr5uAqrMhBpF2a1L2pfuu28qhRKmwFYkU5ebjaAqvEwwqdKbAZsZHjHZNvpia1HboKfR?cluster=devnet)).
+Iris reported both `complete` with `forwardState: COMPLETE` (run 5 forward tx
+`0x3424ed8fa6428dd40dfe966c872d02ade02614b68b9922e74b7aaf7cf78f8469`).
+
+**Neither was credited on Hyperliquid testnet.** So for this address, neither "no mainnet state" nor "over the cap by
+current balance" explains it. Open possibilities: the $1,000 cap counts everything ever received (the faucet's 1,000
+would have used it up), or testnet HyperCore does not credit these deposits at all. Asked in the Hyperliquid and Circle
+developer channels. Everything up to the HyperEVM deposit event is confirmed; the mainnet run above confirms the final
+hop with real funds.
+
 ## Who writes it
 
 - The keeper's rescue executor (`keeper/src/rescue.ts`, wired in `keeper/src/main.ts`): one line for every rescue that
