@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { Keypair, type PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import {
@@ -89,6 +89,9 @@ const sha256 = (u: URL) => createHash("sha256").update(readFileSync(u)).digest("
 
 test("the loaded binary is the sandbox build, not the mainnet talos.so", () => {
   assert.notEqual(sha256(TALOS_SANDBOX_SO), sha256(TALOS_SO), "talos_sandbox.so must differ from talos.so");
+  const src = new URL("../../programs/talos/src/", import.meta.url);
+  const newestSrc = Math.max(...readdirSync(src).map((f) => statSync(new URL(f, src)).mtimeMs));
+  assert.ok(statSync(TALOS_SANDBOX_SO).mtimeMs >= newestSrc, "talos_sandbox.so is stale: run npm run build:sandbox");
   const s = setup();
   ok(s.setPrice(s.keeper, 80)); // the mainnet build fails this with SandboxOnly
 });
@@ -112,7 +115,7 @@ test("crash then rescue: real devnet CCTP burn to the testnet forwarder, with ev
 
   s.h.advance(5);
   ok(s.setPrice(s.keeper, 64)); // overwrites the same PDA
-  assert.equal(s.h.svm.getAccount(mock)!.data.length, 56);
+  assert.equal(s.h.svm.getAccount(mock)!.data.length, 56); // 8 disc + 32 reserve + 8 price_e8 + 8 publish_time
   expectErrorCode(s.rescue(USDC(5)).res, ERR.Cooldown);
   s.h.advance(61);
   expectErrorCode(s.rescue(USDC(5)).res, ERR.StalePrice);

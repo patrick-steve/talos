@@ -59,13 +59,20 @@ test("mainnet build: sandbox_set_price fails SandboxOnly and a MockPrice can't t
     );
 
   // A valid, fresh, program-owned MockPrice for this reserve, below the alarm, at its real PDA.
+  // MockPrice layout (state.rs, docs/program.md): disc[8] | reserve[32] | price_e8 u64 | publish_time i64.
   const fake = mockPricePda(reserve);
   const d = Buffer.alloc(56);
   Buffer.from(DISC.mockPriceAccount).copy(d, 0);
   reserve.toBuffer().copy(d, 8);
   d.writeBigUInt64LE(E8(65), 40);
   d.writeBigInt64LE(h.now(), 48);
-  h.svm.setAccount(fake, { lamports: 2_000_000, data: d, owner: PROGRAM_ID, executable: false, rentEpoch: 0 });
+  h.svm.setAccount(fake, {
+    lamports: 2_000_000 /* > rent for 56 bytes */,
+    data: d,
+    owner: PROGRAM_ID,
+    executable: false,
+    rentEpoch: 0,
+  });
   const ev = Keypair.generate();
   const ix = rescueIx({
     keeper: keeper.publicKey,

@@ -59,12 +59,13 @@ Ported from `margin-reserve/programs/margin_reserve/src/{lib,state,errors}.rs`, 
 
 Why it can't reach mainnet: `sandbox` implies `devnet`, so a sandbox build is compiled against the devnet USDC mint
 and the testnet forwarder and can't move mainnet USDC. The mainnet build has no MockPrice branch at all: a
-program-owned account fails `read_price_update`'s owner check (`InvalidPriceAccount`), and `sandbox_set_price`
-returns `SandboxOnly` before touching any account. The instruction is compiled into both builds so the IDL and
+program-owned account fails `read_price_update`'s owner check (`InvalidPriceAccount`), and `sandbox_set_price`'s
+handler always fails `SandboxOnly` (or an earlier account check fails), so the transaction reverts and nothing is
+written. The instruction is compiled into both builds so the IDL and
 discriminators are identical.
 
 Tests can't silently use the wrong binary: `sandbox.test.ts` loads `talos_sandbox.so` with `network: "devnet"` and
-first asserts that the file differs from `talos.so` and that `sandbox_set_price` succeeds (not 6020);
+first asserts that the file differs from `talos.so`, is no older than any `programs/talos/src` file, and that `sandbox_set_price` succeeds (not 6020);
 `sandbox-off.test.ts` loads `talos.so` and asserts 6020. A missing `talos_sandbox.so` fails with "run npm run
 build:sandbox" rather than skipping. A separate `sandbox-off.test.ts` keeps `rescue.test.ts` about rescue.
 

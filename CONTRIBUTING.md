@@ -39,14 +39,14 @@ Tests never live next to source, and docs never live inside tests. One test file
 
 ## Checks
 
-| Command                | What                                                                             | Where            |
-| ---------------------- | -------------------------------------------------------------------------------- | ---------------- |
-| `npm run lint`         | ESLint + Prettier check                                                          | any OS           |
-| `npm run typecheck`    | `tsc --noEmit`                                                                   | any OS           |
-| `npm run test:unit`    | `node --test` over `tests/unit/`                                                 | any OS           |
-| `npm run test:program` | LiteSVM suites in `tests/program/` (needs `anchor build --arch v0` and fixtures) | Linux / WSL      |
-| `npm run lint:rust`    | `cargo fmt --check` + `cargo clippy -D warnings`                                 | any OS with Rust |
-| `npm run check`        | everything above that runs on this machine                                       |                  |
+| Command                | What                                                                                                        | Where            |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------- |
+| `npm run lint`         | ESLint + Prettier check                                                                                     | any OS           |
+| `npm run typecheck`    | `tsc --noEmit`                                                                                              | any OS           |
+| `npm run test:unit`    | `node --test` over `tests/unit/`                                                                            | any OS           |
+| `npm run test:program` | LiteSVM suites in `tests/program/` (needs `npm run build:sandbox` after every program change, and fixtures) | Linux / WSL      |
+| `npm run lint:rust`    | `cargo fmt --check` + `cargo clippy -D warnings`                                                            | any OS with Rust |
+| `npm run check`        | everything above that runs on this machine                                                                  |                  |
 
 On this team's Windows machines run Node and Anchor inside WSL:
 

@@ -31,7 +31,8 @@ fails `Cooldown`, and the burn goes to the forwarder with the owner's address in
 - `sandbox` implies `devnet` (`programs/talos/Cargo.toml`), so a sandbox build is compiled against the devnet USDC
   mint and the HyperEVM testnet forwarder. It can't hold or move mainnet USDC.
 - The mainnet build compiles `sandbox_set_price`, so both builds have the same IDL and discriminators. But its
-  first line fails with `SandboxOnly` (6020) before it touches any account.
+  handler always fails with `SandboxOnly` (6020), or an earlier account check fails first, so the transaction
+  reverts and no `MockPrice` can ever persist.
 - The mainnet build has no `MockPrice` branch: the price must be owned by the Pyth receiver, so a program-owned
   account fails with `InvalidPriceAccount`. `tests/program/sandbox-off.test.ts` checks both against `talos.so`.
 
