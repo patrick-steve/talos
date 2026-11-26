@@ -1,9 +1,11 @@
 // WCAG AA contrast for every colour pair the app draws, computed from app/src/tokens.css (OKLCH -> sRGB). Reads files only.
+// PAIRS is kept by hand: every new foreground/background pairing in app CSS must be added to it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const css = readFileSync(new URL("../../app/src/tokens.css", import.meta.url), "utf8");
+const read = (path: string) => readFileSync(new URL(`../../app/src/${path}`, import.meta.url), "utf8");
+const css = read("tokens.css");
 
 type Oklch = [l: number, c: number, h: number];
 
@@ -61,6 +63,31 @@ const DECORATIVE = ["line", "rule"];
 
 test("tokens.css declares every role the pair table and the decorative list name", () => {
   for (const name of [...PAIRS.flatMap(([f, b]) => [f, b]), ...DECORATIVE]) assert.ok(tokens[name], `--${name}`);
+});
+
+test("the parser reads every colour token, so none skips the gamut and black/white checks", () => {
+  const colours = [...css.matchAll(/^\s*--([\w-]+):/gm)]
+    .map((m) => m[1])
+    .filter((n) => !/^(font|step|space|dur|ease|radius|measure)\b/.test(n));
+  assert.deepEqual(colours.sort(), Object.keys(tokens).sort());
+});
+
+test("hex comments in tokens.css and the specimen's hexes match the tokens", () => {
+  const hexOf = (name: string) =>
+    "#" +
+    rgb255(tokens[name])
+      .map((x) => x.toString(16).padStart(2, "0"))
+      .join("");
+  for (const m of css.matchAll(/--([\w-]+):\s*oklch\([^)]*\);\s*\/\*\s*(#[0-9a-f]{6})/g)) {
+    assert.equal(hexOf(m[1]), m[2], `tokens.css --${m[1]}`);
+  }
+  const specimen = [...read("App.tsx").matchAll(/\["--([\w-]+)", "[^"]*", "(#[0-9a-f]{6})"\]/g)];
+  assert.equal(specimen.length, Object.keys(tokens).length - 1, "the specimen lists every colour but --act-ink");
+  for (const m of specimen) assert.equal(hexOf(m[1]), m[2], `App.tsx --${m[1]}`);
+});
+
+test("the CTA stays WCAG large text, which the 3:1 act-ink row depends on", () => {
+  assert.match(read("app.css"), /\.cta \{\s*font: 700 var\(--step-1\)/);
 });
 
 test("every text/background and status/background pair meets WCAG AA", () => {

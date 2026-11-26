@@ -104,7 +104,7 @@ Files after this PR: `app/{package.json,package-lock.json,index.html,vite.config
 - Root ESLint config imports from root `node_modules`; the app job must install root deps first (accepted, cheap).
 - OKLCH values outside sRGB would make the contrast test disagree with browsers; tokens stay inside sRGB, and the test
   asserts it.
-- Fontsource weights add bytes; ship only the weights used (serif 400, grotesk 400/600, mono 400/500).
+- Fontsource weights add bytes; ship only the weights used (serif 400, grotesk 400/700, mono 400).
 - Builds on `/mnt/c` are slow; `vite build` of a specimen is small, so acceptable.
 
 ## Plan
@@ -122,8 +122,8 @@ rough targets, not quotas.
      include `src` and `vite.config.ts`.
    - `app/vite.config.ts` (~6): the `react()` plugin only.
    - `app/index.html` (~15): `lang="en"`, title "Talos", `color-scheme: dark`, mounts `#root`.
-   - `app/src/main.tsx` (~12): imports the latin-subset font files actually used (serif 400, grotesk 400/600, mono
-     400/500), `tokens.css` and `app.css`, and renders `<App/>` in `StrictMode`.
+   - `app/src/main.tsx` (~12): imports the latin-subset font files actually used (serif 400, grotesk 400/700, mono
+     400), `tokens.css` and `app.css`, and renders `<App/>` in `StrictMode`.
 2. **Tokens** _(parallel)_: `app/src/tokens.css` (~60). One `:root` block. Colour roles `--surface`, `--raised`,
    `--line`, `--text`, `--text-2`, `--rule`, `--act`, `--act-ink` (text on blue buttons), `--open`, `--liq`, `--fast`,
    each `oklch(L C H)` with a trailing hex comment. Font stacks `--font-display`, `--font-body`, `--font-mono`. Type
@@ -203,7 +203,8 @@ One per Done-when item, plus guards:
 
 1. _AA pairs_ (`app-contrast`): a table of `[fg, bg, min]` for every pair the app uses. `text` and `text-2` on
    `surface` and `raised` at 4.5. `act`, `open`, `liq` and `fast` on `surface` and `raised` at 3 (UI marks and large
-   state words); any status colour used for body-size text is listed at 4.5 instead. `act-ink` on `act` at 4.5. `line`
+   state words); any status colour used for body-size text is listed at 4.5 instead. `act-ink` on `act` at 3: the CTA label is 21px
+   bold (WCAG large text) and no ink short of black reaches 4.5 on `#2f6bff`; a guard asserts `.cta` keeps that font. `line`
    and `rule` on `surface` at 3 only where they mark a meaningful UI boundary; otherwise they are listed as decorative
    with a comment. Each row asserts `ratio >= min` and puts the ratio in the message.
 2. _No pure black or white_ (`app-contrast`): no parsed token converts to `#000000` or `#ffffff`.

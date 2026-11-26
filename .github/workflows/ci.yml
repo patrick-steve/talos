@@ -35,8 +35,7 @@ jobs:
       - run: npm ci # the app's ESLint config extends the root one
       - run: npm ci --prefix app
       - run: npm run app:lint
-      - run: npm --prefix app run typecheck
-      - run: npm run app:build
+      - run: npm run app:build # tsc --noEmit, then vite build
 
   rust:
     runs-on: ubuntu-latest

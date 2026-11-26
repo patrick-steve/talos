@@ -35,6 +35,7 @@ const TYPE: [token: string, sample: string, cls: string][] = [
   ["--step-5 · Gloock", "You were right.", "display"],
   ["--step-4 · Gloock", "Still in the trade when you wake up.", "headline"],
   ["--step-3 · Gloock", "First money. Then size.", "title"],
+  ["--step-2 · Gloock", "The alarm price was crossed.", "subtitle"],
   ["--step-1 · Schibsted Grotesk", "Backup USDC waits in your own Solana wallet.", "lead"],
 ];
 
@@ -49,7 +50,7 @@ export function App() {
   return (
     <>
       <header className="masthead">
-        <ShieldLogo size={36} />
+        <ShieldLogo size={36} decorative />
         <span className="wordmark">Talos</span>
         <span className="masthead-note">Design specimen</span>
       </header>
@@ -138,7 +139,7 @@ export function App() {
       </main>
 
       <footer className="colophon">
-        <ShieldLogo size={20} />
+        <ShieldLogo size={20} decorative />
         <span>Talos, the bronze guardian of Crete.</span>
       </footer>
     </>

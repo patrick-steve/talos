@@ -122,9 +122,10 @@ the liquidation line.
 
 Neutrals lean toward the sand hue (82-107), so charcoal and sand read as one material. All values are inside sRGB.
 `tests/unit/app-contrast.test.ts` converts each token and asserts WCAG AA on both grounds: text, text-2, open, liq and
-fast at 4.5:1 or better (lowest: fast on raised, 4.68), act at 3:1 as a UI mark (3.71 on surface, 3.37 on raised).
+fast at 4.5:1 or better (lowest: liq on raised, 4.57), act at 3:1 as a UI mark (3.71 on surface, 3.37 on raised).
 Blue is never body text. No ink reaches 4.5:1 on `#2f6bff` short of black, so the button label is 21px bold (WCAG
-large text) in `--act-ink` at 4.25:1.
+large text) in `--act-ink` at 4.25:1. The pair list is kept by hand: every new colour pairing must be
+added to `PAIRS` in the test.
 
 ## 3. Typography: Serif Headlines, Grotesk Words, Mono Numbers
 
@@ -154,7 +155,7 @@ Flat. Depth comes from lightness only: `--surface` for the page, `--raised` for 
   (150ms quart-out); focus is a 3px `--act` outline offset 3px, as on every focusable element.
 - **ShieldLogo** (`app/src/ShieldLogo.tsx`): 200x200 viewBox, `currentColor`. Rim r=82 stroke 16 with a 20deg opening
   at the top, inner ring r=52 stroke 7, boss r=20, and a triangular index mark in the opening. `role="img"`,
-  `<title>Talos</title>`.
+  `aria-label="Talos"`; `decorative` makes it `aria-hidden` where a visible "Talos" sits beside it.
 - **ShieldGauge** (`app/src/ShieldGauge.tsx`, `<ShieldGauge value reserve state/>`): the same drawing. Rim arc =
   `reserve` in `--text` over a `--line` track; inner arc = `value` (distance to liquidation) in the state colour; the
   boss takes the state colour; the index mark stays sand (a danger line, not death). States: `watching` (`--text-2`,

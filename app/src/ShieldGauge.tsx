@@ -1,7 +1,7 @@
 // The instrument: the logo's shield drawn as a gauge. Rim = reserve left, inner ring = distance to liquidation, the
 // index mark at the top is the liquidation line. State shows as colour, a glyph and a word, never colour alone.
-import { arc, gaugeLabel, pct, SHIELD, STATE_WORD, type GaugeState } from "./gauge";
-import { dash, IndexMark } from "./ShieldLogo";
+import { arc, dash, gaugeLabel, pct, SHIELD, STATE_WORD, type GaugeState } from "./gauge";
+import { IndexMark } from "./ShieldLogo";
 
 const GLYPH: Record<GaugeState, string> = {
   watching: "M8 3a5 5 0 1 0 0 10A5 5 0 0 0 8 3z", // open circle
@@ -26,18 +26,38 @@ export function ShieldGauge({ value, reserve, state }: Props) {
     <figure className="gauge" data-state={state} role="img" aria-label={gaugeLabel(value, reserve, state)}>
       <svg viewBox="0 0 200 200" aria-hidden="true">
         <g transform="rotate(-90 100 100)" fill="none">
-          <circle {...c} r={SHIELD.rim} strokeWidth="16" className="track" {...dash(arc(1, SHIELD.rim, SHIELD.open))} />
           <circle
             {...c}
             r={SHIELD.rim}
-            strokeWidth="16"
+            strokeWidth={SHIELD.rimWidth}
+            className="track"
+            {...dash(arc(1, SHIELD.rim, SHIELD.open))}
+          />
+          <circle
+            {...c}
+            r={SHIELD.rim}
+            strokeWidth={SHIELD.rimWidth}
             className="reserve"
             {...dash(arc(reserve, SHIELD.rim, SHIELD.open))}
           />
-          <circle {...c} r={SHIELD.face} strokeWidth="10" className="track" />
-          <circle {...c} r={SHIELD.face} strokeWidth="10" className="distance" {...dash(arc(value, SHIELD.face))} />
+          <circle {...c} r={SHIELD.face} strokeWidth={SHIELD.faceWidth} className="track" />
+          <circle
+            {...c}
+            r={SHIELD.face}
+            strokeWidth={SHIELD.faceWidth}
+            className="distance"
+            {...dash(arc(value, SHIELD.face))}
+          />
         </g>
-        {state === "acting" && <circle {...c} r={SHIELD.rim + 12} className="pulse" fill="none" strokeWidth="3" />}
+        {state === "acting" && (
+          <circle
+            {...c}
+            r={SHIELD.rim + SHIELD.pulse.gap}
+            className="pulse"
+            fill="none"
+            strokeWidth={SHIELD.pulse.width}
+          />
+        )}
         <circle {...c} r={SHIELD.boss} className="boss" />
         <g className="index">
           <IndexMark />
