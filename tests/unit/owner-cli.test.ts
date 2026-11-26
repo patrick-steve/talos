@@ -1,0 +1,215 @@
+// Owner CLI (scripts/src/reserve.ts): parsing, refusal before I/O, dry-run instructions equal the SDK's. Any OS.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { Keypair, PublicKey, type AccountInfo, type TransactionInstruction } from "@solana/web3.js";
+import { AccountLayout, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import {
+  DISC,
+  PYTH_FEEDS,
+  SIDE_SHORT,
+  USDC_MINT_MAINNET,
+  depositIx,
+  evmBytes,
+  feedIdBytes,
+  initReserveIx,
+  reservePda,
+  setPausedIx,
+  updateAlarmIx,
+  updateParamsIx,
+  vaultAta,
+  withdrawIx,
+} from "../../sdk/src/index.js";
+import { UsageError, parseArgs, plan, run } from "../../scripts/src/reserve.js";
+
+const HL = "0x" + "ab".repeat(20);
+const owner = Keypair.generate().publicKey; // never funded, never signs
+const keeper = Keypair.generate().publicKey;
+const mint = USDC_MINT_MAINNET;
+const reserve = reservePda(owner, HL);
+const ownerToken = getAssociatedTokenAddressSync(mint, owner);
+const u64 = (v: bigint) => {
+  const b = Buffer.alloc(8);
+  b.writeBigUInt64LE(v);
+  return b;
+};
+const INIT = [
+  "init",
+  "--hl",
+  HL,
+  "--coin",
+  "eth",
+  "--side",
+  "short",
+  "--alarm",
+  "3100.5",
+  "--keeper",
+  keeper.toBase58(),
+];
+
+function harness(accounts = new Map<string, Buffer>()) {
+  const calls = { reads: 0, signed: [] as TransactionInstruction[][] };
+  const lines: string[] = [];
+  const info = (data: Buffer): AccountInfo<Buffer> => ({ data, executable: false, lamports: 0, owner, rentEpoch: 0 });
+  const deps = {
+    conn: {
+      getAccountInfo: async (pk: PublicKey) => {
+        calls.reads++;
+        const d = accounts.get(pk.toBase58());
+        return d ? info(d) : null;
+      },
+    },
+    owner,
+    mint,
+    sign: async (ixs: TransactionInstruction[]) => {
+      calls.signed.push(ixs);
+      return "fake-signature";
+    },
+    log: (s: string) => void lines.push(s),
+  };
+  return { deps, calls, lines, go: (argv: string[]) => run(argv, deps) };
+}
+
+/** Dry-runs argv, checking nothing was read or signed; returns the harness for its printed lines. */
+async function dry(argv: string[]) {
+  const h = harness();
+  assert.equal(await h.go(argv), 0);
+  assert.equal(h.calls.reads, 0);
+  assert.equal(h.calls.signed.length, 0);
+  assert.match(h.lines[0], /^dry run/);
+  return h;
+}
+
+test("parseArgs accepts each command and returns validated values", () => {
+  assert.equal(parseArgs(["deposit", "25", "--hl", HL]).value, 25);
+  assert.equal(parseArgs(["withdraw", "0.5", "--hl", HL, "--send"]).send, true);
+  assert.equal(parseArgs(["set-alarm", "64.5", "--hl", HL]).value, 64.5);
+  for (const cmd of ["pause", "unpause", "status"])
+    assert.deepEqual(parseArgs([cmd, "--hl", HL]), { cmd, hl: HL, send: false });
+  const p = parseArgs([...INIT, "--per-rescue", "40", "--fee-cap", "0.3", "--cooldown", "45", "--shrink"]).params!;
+  assert.equal(p.side, SIDE_SHORT);
+  assert.deepEqual(p.pythFeedId, feedIdBytes(PYTH_FEEDS.ETH));
+  assert.equal(p.alarmPriceE8, 310_050_000_000n);
+  assert.ok(p.keeper.equals(keeper));
+  assert.equal(p.maxPerRescue, 40_000_000n);
+  assert.equal(p.maxPerHour, 80_000_000n, "per-hour defaults to 2 x per-rescue");
+  assert.equal(p.maxFeeCap, 300_000n);
+  assert.equal(p.cooldownSecs, 45);
+  assert.equal(p.priceToleranceBps, 50);
+  assert.equal(p.shrinkOptIn, true);
+});
+
+test("bad input is refused before any key, read or send", async () => {
+  const bad = [
+    ["deposit", "0", "--hl", HL],
+    ["deposit", "-5", "--hl", HL],
+    ["deposit", "abc", "--hl", HL],
+    ["deposit", "--hl", HL],
+    ["deposit", "5", "--hl", "0x123"],
+    ["deposit", "5"],
+    ["deposit", "5", "--hl", HL, "--bogus"],
+    ["status", "--hl", HL, "--send"],
+    ["pause", "1", "--hl", HL],
+    ["frobnicate", "--hl", HL],
+    [],
+    [...INIT.slice(0, 3), "--alarm", "60", "--keeper", keeper.toBase58(), "--coin", "DOGE"],
+    [...INIT, "--side", "up"],
+    [...INIT.slice(0, -1), "nope"],
+    [...INIT, "--tol-bps", "1.5"],
+    INIT.filter((a) => a !== "--alarm" && a !== "3100.5"),
+  ];
+  for (const argv of bad) {
+    const h = harness();
+    await assert.rejects(h.go(argv), UsageError, argv.join(" "));
+    assert.equal(h.calls.reads + h.calls.signed.length, 0, argv.join(" "));
+  }
+});
+
+test("dry runs build exactly the SDK instructions, owner as the only signer, and send nothing", async () => {
+  const move = { owner, reserve, ownerToken, mint };
+  const cases: [string[], TransactionInstruction, string][] = [
+    [["deposit", "25", "--hl", HL], depositIx({ ...move, amount: 25_000_000n }), "deposit"],
+    [["withdraw", "7.25", "--hl", HL], withdrawIx({ ...move, amount: 7_250_000n }), "withdraw"],
+    [["pause", "--hl", HL], setPausedIx({ owner, reserve, paused: true }), "setPaused"],
+    [["unpause", "--hl", HL], setPausedIx({ owner, reserve, paused: false }), "setPaused"],
+    [
+      ["set-alarm", "64.5", "--hl", HL],
+      updateAlarmIx({ signer: owner, reserve, alarmPriceE8: 6_450_000_000n }),
+      "updateAlarm",
+    ],
+    [INIT, initReserveIx({ owner, hlRecipient: HL, params: parseArgs(INIT).params!, mint }), "initReserve"],
+  ];
+  for (const [argv, want, name] of cases) {
+    const { ixs } = plan(parseArgs(argv), owner, mint);
+    assert.equal(ixs.length, 1);
+    assert.deepEqual(ixs[0].keys, want.keys, name);
+    assert.deepEqual(ixs[0].data, want.data, name);
+    assert.ok(ixs[0].programId.equals(want.programId));
+    const h = await dry(argv);
+    const got = h.lines.slice(1);
+    assert.equal(got[0], `  ${name} on ${want.programId.toBase58()} (${want.data.length} data bytes)`);
+    assert.deepEqual(
+      got.slice(1),
+      want.keys.map(
+        (k) => `    ${k.pubkey.toBase58()}${k.isSigner ? " signer" : ""}${k.isWritable ? " writable" : ""}`,
+      ),
+    );
+    assert.deepEqual(
+      want.keys.filter((k) => k.isSigner).map((k) => k.pubkey.toBase58()),
+      [owner.toBase58()],
+    );
+  }
+});
+
+test("--send hands exactly the planned instructions to the signer, then reads status", async () => {
+  const h = harness();
+  assert.equal(await h.go(["deposit", "25", "--hl", HL, "--send"]), 0);
+  assert.equal(h.calls.signed.length, 1);
+  const [ixs] = h.calls.signed;
+  const want = depositIx({ owner, reserve, ownerToken, mint, amount: 25_000_000n });
+  assert.equal(ixs.length, 1);
+  assert.deepEqual(ixs[0].keys, want.keys);
+  assert.deepEqual(ixs[0].data, want.data);
+  assert.ok(h.lines.includes("ok fake-signature"));
+  assert.ok(h.lines.includes(`no reserve yet at ${reserve.toBase58()}`));
+});
+
+test("status prints the reserve read-only, or 'no reserve' when absent", async () => {
+  const params = parseArgs([...INIT, "--shrink"]).params!;
+  const body = Buffer.concat([
+    owner.toBuffer(),
+    evmBytes(HL),
+    mint.toBuffer(),
+    Buffer.from([254]),
+    updateParamsIx({ owner, reserve, params }).data.subarray(8),
+    Buffer.from([1]),
+    u64(1n),
+    u64(2n),
+    u64(3n),
+    u64(4n),
+    Buffer.from([2, 0, 0, 0]),
+    u64(30_000_000n),
+  ]);
+  const vault = Buffer.alloc(AccountLayout.span);
+  vault.writeBigUInt64LE(12_500_000n, 64); // amount follows mint and owner
+  const h = harness(
+    new Map([
+      [reserve.toBase58(), Buffer.concat([Buffer.from(DISC.reserveAccount), body])],
+      [vaultAta(reserve, mint).toBase58(), vault],
+    ]),
+  );
+  assert.equal(await h.go(["status", "--hl", HL]), 0);
+  for (const l of [`owner: ${owner.toBase58()}`, "alarm: 3100.5", "paused: true", "vaultUsdc: 12.5", "side: short"])
+    assert.ok(h.lines.includes(l), l);
+  assert.ok(h.lines.includes("rescues: 2") && h.lines.includes("totalRescued: 30"));
+  assert.equal(h.calls.signed.length, 0);
+
+  const empty = harness();
+  assert.equal(await empty.go(["status", "--hl", HL]), 0);
+  assert.deepEqual(empty.lines, [`no reserve yet at ${reserve.toBase58()}`]);
+});
+
+test("the CLI builds no instruction bytes itself: SDK only", () => {
+  const src = readFileSync(new URL("../../scripts/src/reserve.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /new TransactionInstruction\(|TransactionInstruction\(\{/);
+});
