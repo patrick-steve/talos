@@ -54,5 +54,5 @@ to use your own RPC instead of the public one. It is not run in CI because it re
 
 ## Prior work
 
-First done on Nov 25, 2026 in the prototype (`margin-reserve/sim/jupiter-cpi`, from `analysis/jupiter-cpi-test`), with
-the same programs, accounts, amounts and results. This version checks the results instead of only printing them.
+First done on Nov 25, 2026 (`analysis/jupiter-cpi-test`, outside this repo), then carried into the prototype
+(`margin-reserve/sim/jupiter-cpi`), with the same programs, accounts, amounts and results. This version checks the results instead of only printing them.
