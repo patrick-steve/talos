@@ -1,0 +1,16 @@
+{
+  "name": "@talos/sdk",
+  "version": "0.1.0",
+  "description": "Talos: backup USDC on Solana that rescues a perps position over CCTP V2. Unaudited.",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "peerDependencies": {
+    "@solana/web3.js": "^1.98.0",
+    "@solana/spl-token": "^0.4.0"
+  }
+}
