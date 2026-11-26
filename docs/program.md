@@ -1,14 +1,16 @@
 # Talos program: accounts, owner instructions and rescue
 
 The on-chain side of Talos (`programs/talos`, id `G1mvfq7VmbYgbNZnceTptk5VJSpFJa3Pj9NQQx8r1JPY`). This page covers the
-reserve, the owner instructions (F-01) and `rescue` (F-05). The TypeScript client is `sdk/src/program.ts`.
+reserve, the owner instructions (F-01), `rescue` (F-05) and the judge sandbox instruction (F-09,
+[docs/sandbox.md](sandbox.md)). The TypeScript client is `sdk/src/program.ts`.
 
 ## Accounts
 
-| Account   | Address                                       | Size      |
-| --------- | --------------------------------------------- | --------- |
-| `Reserve` | PDA `["reserve", owner, hl_recipient (20 B)]` | 248 bytes |
-| vault     | the reserve's USDC associated token account   | 165 bytes |
+| Account     | Address                                            | Size      |
+| ----------- | -------------------------------------------------- | --------- |
+| `Reserve`   | PDA `["reserve", owner, hl_recipient (20 B)]`      | 248 bytes |
+| vault       | the reserve's USDC associated token account        | 165 bytes |
+| `MockPrice` | PDA `["mock_price", reserve]` (sandbox build only) | 56 bytes  |
 
 One reserve per owner and HyperCore address. The recipient is part of the address and can never change. The mint is
 pinned to Circle USDC (`EPjF…Dt1v` on mainnet, `4zMM…ncDU` with the `devnet` feature).
@@ -45,14 +47,15 @@ pinned to Circle USDC (`EPjF…Dt1v` on mainnet, `4zMM…ncDU` with the `devnet`
 
 ## Instructions
 
-| Instruction     | Signer          | Args                             | Accounts                                                              | Guards and errors                                                                                                               |
-| --------------- | --------------- | -------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `init_reserve`  | owner (pays)    | `hl_recipient: [u8; 20], params` | owner, reserve, mint, vault, token, associated token, system programs | zero recipient `InvalidRecipient`; mint ≠ USDC 2012 (`ConstraintAddress`); `validate`                                           |
-| `deposit`       | owner           | `amount: u64`                    | owner, reserve, vault, owner_token, token program                     | `has_one = owner` 2001; zero `ZeroAmount`; vault and owner_token checked by mint and authority                                  |
-| `withdraw`      | owner           | `amount: u64`                    | same as `deposit`                                                     | 2001; `ZeroAmount`; more than the vault `InsufficientReserve`; owner_token not the owner's 2015. **Ignores `paused`.**          |
-| `update_params` | owner           | `params`                         | owner, reserve                                                        | 2001; `validate`. Emits `AlarmUpdated { by_keeper: false }` when the alarm changes                                              |
-| `set_paused`    | owner           | `paused: bool`                   | owner, reserve                                                        | 2001                                                                                                                            |
-| `update_alarm`  | owner or keeper | `alarm_price_e8: u64`            | signer, reserve                                                       | zero `InvalidParams`; anyone else `NotOwnerOrKeeper`; keeper step > `keeper_alarm_move_bps` or < 30 s apart `AlarmMoveTooLarge` |
+| Instruction         | Signer                 | Args                             | Accounts                                                              | Guards and errors                                                                                                               |
+| ------------------- | ---------------------- | -------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `init_reserve`      | owner (pays)           | `hl_recipient: [u8; 20], params` | owner, reserve, mint, vault, token, associated token, system programs | zero recipient `InvalidRecipient`; mint ≠ USDC 2012 (`ConstraintAddress`); `validate`                                           |
+| `deposit`           | owner                  | `amount: u64`                    | owner, reserve, vault, owner_token, token program                     | `has_one = owner` 2001; zero `ZeroAmount`; vault and owner_token checked by mint and authority                                  |
+| `withdraw`          | owner                  | `amount: u64`                    | same as `deposit`                                                     | 2001; `ZeroAmount`; more than the vault `InsufficientReserve`; owner_token not the owner's 2015. **Ignores `paused`.**          |
+| `update_params`     | owner                  | `params`                         | owner, reserve                                                        | 2001; `validate`. Emits `AlarmUpdated { by_keeper: false }` when the alarm changes                                              |
+| `set_paused`        | owner                  | `paused: bool`                   | owner, reserve                                                        | 2001                                                                                                                            |
+| `update_alarm`      | owner or keeper        | `alarm_price_e8: u64`            | signer, reserve                                                       | zero `InvalidParams`; anyone else `NotOwnerOrKeeper`; keeper step > `keeper_alarm_move_bps` or < 30 s apart `AlarmMoveTooLarge` |
+| `sandbox_set_price` | owner or keeper (pays) | `price_e8: u64`                  | signer, reserve, mock_price (`init_if_needed`), system program        | mainnet build always `SandboxOnly`; zero `InvalidPrice`; anyone else `NotOwnerOrKeeper`. Sets `publish_time` to the clock       |
 
 The keeper changes or loses its key only through the owner's `update_params`. There is no admin instruction: the owner can
 always withdraw, paused or not, and nobody else can move funds.
@@ -65,26 +68,26 @@ Pyth `PriceUpdateV2`, checks it against the owner's alarm and caps, and CPIs Cir
 its CctpForwarder credits the owner's HyperCore perps balance ([docs/cctp.md](cctp.md)). Code:
 `programs/talos/src/{lib,pyth,cctp}.rs`; SDK: `rescueIx`, `parseRescueSent`.
 
-| #   | Account                          | Flags            | Checked by                                           |
-| --- | -------------------------------- | ---------------- | ---------------------------------------------------- |
-| 0   | `keeper`                         | signer, writable | handler: equals `params.keeper`; pays the event rent |
-| 1   | `reserve`                        | writable         | Anchor: owned by Talos, `Reserve` discriminator      |
-| 2   | `vault`                          | writable         | Anchor: the reserve's USDC ATA                       |
-| 3   | `mint`                           | writable         | Anchor: `reserve.mint`                               |
-| 4   | `price_update`                   |                  | `pyth.rs`: owner, discriminator, `Full`, feed id     |
-| 5   | `message_sent_event_data`        | signer, writable | CCTP creates the MessageSent account here            |
-| 6   | `sender_authority_pda`           |                  | CCTP                                                 |
-| 7   | `denylist_account`               |                  | CCTP (seeds `["denylist_account", reserve]`)         |
-| 8   | `message_transmitter`            | writable         | CCTP                                                 |
-| 9   | `token_messenger`                |                  | CCTP                                                 |
-| 10  | `remote_token_messenger`         |                  | CCTP (domain 19)                                     |
-| 11  | `token_minter`                   |                  | CCTP                                                 |
-| 12  | `local_token`                    | writable         | CCTP                                                 |
-| 13  | `cctp_event_authority`           |                  | CCTP                                                 |
-| 14  | `message_transmitter_program`    |                  | Anchor: `CCTPV2Sm…beC`, else `WrongProgram`          |
-| 15  | `token_messenger_minter_program` |                  | Anchor: `CCTPV2vP…Qe`, else `WrongProgram`           |
-| 16  | `token_program`                  |                  | Anchor                                               |
-| 17  | `system_program`                 |                  | Anchor                                               |
+| #   | Account                          | Flags            | Checked by                                                                                            |
+| --- | -------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------- |
+| 0   | `keeper`                         | signer, writable | handler: equals `params.keeper`; pays the event rent                                                  |
+| 1   | `reserve`                        | writable         | Anchor: owned by Talos, `Reserve` discriminator                                                       |
+| 2   | `vault`                          | writable         | Anchor: the reserve's USDC ATA                                                                        |
+| 3   | `mint`                           | writable         | Anchor: `reserve.mint`                                                                                |
+| 4   | `price_update`                   |                  | `pyth.rs`: owner, discriminator, `Full`, feed id; sandbox build also takes this reserve's `MockPrice` |
+| 5   | `message_sent_event_data`        | signer, writable | CCTP creates the MessageSent account here                                                             |
+| 6   | `sender_authority_pda`           |                  | CCTP                                                                                                  |
+| 7   | `denylist_account`               |                  | CCTP (seeds `["denylist_account", reserve]`)                                                          |
+| 8   | `message_transmitter`            | writable         | CCTP                                                                                                  |
+| 9   | `token_messenger`                |                  | CCTP                                                                                                  |
+| 10  | `remote_token_messenger`         |                  | CCTP (domain 19)                                                                                      |
+| 11  | `token_minter`                   |                  | CCTP                                                                                                  |
+| 12  | `local_token`                    | writable         | CCTP                                                                                                  |
+| 13  | `cctp_event_authority`           |                  | CCTP                                                                                                  |
+| 14  | `message_transmitter_program`    |                  | Anchor: `CCTPV2Sm…beC`, else `WrongProgram`                                                           |
+| 15  | `token_messenger_minter_program` |                  | Anchor: `CCTPV2vP…Qe`, else `WrongProgram`                                                            |
+| 16  | `token_program`                  |                  | Anchor                                                                                                |
+| 17  | `system_program`                 |                  | Anchor                                                                                                |
 
 Guards, in the order the handler runs them:
 
@@ -127,6 +130,6 @@ account, and only while a verified Pyth price is past the alarm (which the keepe
 `InvalidParams` 6000, `InvalidRecipient` 6001, `NotKeeper` 6002, `NotOwnerOrKeeper` 6003, `Paused` 6004,
 `ZeroAmount` 6005, `OverRescueCap` 6006, `OverHourlyCap` 6007, `InsufficientReserve` 6008, `FeeTooHigh` 6009,
 `Cooldown` 6010, `InvalidPriceAccount` 6011, `PriceNotFullyVerified` 6012, `WrongPriceFeed` 6013, `StalePrice` 6014,
-`InvalidPrice` 6015, `AlarmNotCrossed` 6016, `AlarmMoveTooLarge` 6017, `WrongProgram` 6018, `Overflow` 6019.
+`InvalidPrice` 6015, `AlarmNotCrossed` 6016, `AlarmMoveTooLarge` 6017, `WrongProgram` 6018, `Overflow` 6019, `SandboxOnly` 6020 (`sandbox_set_price` outside the sandbox build).
 6002, 6004–6016, 6018 and 6019 are used by `rescue`. Anchor's own constraint errors keep their codes:
 2001 `ConstraintHasOne`, 2012 `ConstraintAddress`, 2015 `ConstraintTokenOwner`.
