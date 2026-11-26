@@ -1,6 +1,6 @@
 # F-13: Owner CLI for reserves (`npm run reserve`)
 
-**Task:** F-13 (B-11 owner tooling) in `tasks/01-implementation.md` · **Depends on:** F-10 (SDK), F-01 (owner builders) · **PR:** <#, filled at ship>
+**Task:** F-13 (B-11 owner tooling) in `tasks/01-implementation.md` · **Depends on:** F-10 (SDK), F-01 (owner builders) · **PR:** [#14](https://github.com/patrick-steve/talos/pull/14)
 
 ## What it is
 
