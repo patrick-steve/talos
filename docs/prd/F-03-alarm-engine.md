@@ -1,6 +1,6 @@
 # F-03: Alarm engine and Oct 10 alarm-timing replay
 
-**Task:** F-03 (B-21) in `tasks/01-implementation.md` · **Depends on:** F-00 · **PR:** <#, filled at ship>
+**Task:** F-03 (B-21) in `tasks/01-implementation.md` · **Depends on:** F-00 · **PR:** [#2](https://github.com/patrick-steve/talos/pull/2)
 
 ## What it is
 
