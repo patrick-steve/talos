@@ -13,9 +13,11 @@ What breaks or is missing without it. Who uses it (trader, keeper, wallet integr
 ## Scope
 
 **In:**
+
 - ...
 
 **Out (and where it goes instead):**
+
 - ...
 
 ## Design

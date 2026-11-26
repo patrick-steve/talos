@@ -8,11 +8,11 @@ dist/
 .env.*
 !.env.example
 *.keypair.json
+*-keypair.json
 keys/
 .DS_Store
 tests/node_modules/
 tests/fixtures/**/*.so
-tests/fixtures-devnet/*.so
 .memsearch/
 sim/data/
 keeper/config.json

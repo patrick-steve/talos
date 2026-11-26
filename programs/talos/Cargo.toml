@@ -1,0 +1,29 @@
+[package]
+name = "talos"
+version = "0.1.0"
+description = "Talos: backup margin on Solana that tops up a Hyperliquid perps balance via CCTP V2"
+edition = "2021"
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "talos"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+devnet = []
+# Judge sandbox: devnet only (implies `devnet`). Lets the owner or keeper post a mock price for
+# their own reserve, so a "crash" button can trigger a real devnet CCTP rescue. Never in mainnet builds.
+sandbox = ["devnet"]
+
+[dependencies]
+anchor-lang = { version = "1.2.2", features = ["init-if-needed"] }
+anchor-spl = { version = "1.2.2", default-features = false, features = ["solana-v3", "token", "associated_token", "token_2022"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))', 'cfg(feature, values("anchor-debug", "custom-heap", "custom-panic"))'] }
