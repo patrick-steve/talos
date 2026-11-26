@@ -1,0 +1,10 @@
+{
+  "source": "https://data-api.binance.vision/api/v3/klines?symbol=SOLUSDT&interval=1d&startTime=1760054400000&endTime=1760313600000",
+  "note": "Binance SOLUSDT 1d candles; a day's close is its last trade before 00:00 UTC.",
+  "days": [
+    { "date": "2025-10-10", "close": 188.43, "low": 168.79 },
+    { "date": "2025-10-11", "close": 177.62, "low": 172.58 },
+    { "date": "2025-10-12", "close": 197, "low": 173 },
+    { "date": "2025-10-13", "close": 208.69, "low": 190.02 }
+  ]
+}

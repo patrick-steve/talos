@@ -22,6 +22,7 @@
     "agent-check": "tsx keeper/src/agent-check.ts",
     "sweep": "tsx scripts/src/sweep.ts",
     "reserve": "tsx scripts/src/reserve.ts",
+    "landing:data": "tsx sim/landing-data.ts",
     "app:dev": "npm --prefix app run dev",
     "app:build": "npm --prefix app run build",
     "app:lint": "npm --prefix app run lint",
