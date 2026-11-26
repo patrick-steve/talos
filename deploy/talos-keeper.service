@@ -1,0 +1,17 @@
+# Talos keeper as a systemd service; installed by scripts/deploy-keeper.sh, see docs/deploy.md.
+[Unit]
+Description=Talos keeper (devnet sandbox)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=talos
+WorkingDirectory=/opt/talos/app
+Environment=KEEPER_CONFIG=/opt/talos/keeper-config.json
+Environment=KEEPER_KEYPAIR_PATH=/opt/talos/keys/keeper.json
+ExecStart=/opt/talos/app/node_modules/.bin/tsx keeper/src/main.ts
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

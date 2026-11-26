@@ -14,6 +14,7 @@ it exists and how it was checked.
 - [keeper.md](keeper.md): the keeper's watcher, rescue executor, agent top-up and shrink, event stream, `agent-check`.
 - [rescue-log.md](rescue-log.md): how each live rescue is timed and logged (empty until the first live rescue).
 - [sandbox.md](sandbox.md): the devnet-only judge sandbox build and its keeper crash endpoints.
+- [deploy.md](deploy.md): the keeper VM, `scripts/deploy-keeper.sh`, its security choices, updates and logs.
 - [sdk.md](sdk.md): the SDK a wallet calls to protect a position, with every default.
 - [owner-cli.md](owner-cli.md): `npm run reserve`, the owner's CLI to create, fund, pause and empty a reserve.
 - [sweep.md](sweep.md): the sweep back from HyperCore to Solana, fallback relay and receive verifier.
@@ -40,3 +41,4 @@ it exists and how it was checked.
 - [F-15](prd/F-15-fee-drain-guard.md): fee-drain guard, `max_fee` at most 5% of the rescue and counted in the hourly cap.
 - [F-16](prd/F-16-alarm-drift-guard.md): hourly bound on the keeper's total alarm drift.
 - [F-17](prd/F-17-recipient-preflight.md): refuse a reserve whose HyperCore address can't receive (testnet needs mainnet state).
+- [F-19](prd/F-19-server-deploy.md): keeper server deploy, one script and docs for a Linux VM.

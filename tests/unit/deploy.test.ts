@@ -1,0 +1,49 @@
+// Keeper deploy files (scripts/deploy-keeper.sh, deploy/): syntax, no key leaves the dev machine, unit and proxy shape.
+// Reads files only, except `bash -n`.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const read = (f: string) => readFileSync(join(ROOT, f), "utf8");
+const SCRIPT = "scripts/deploy-keeper.sh";
+const script = read(SCRIPT);
+const unit = read("deploy/talos-keeper.service");
+const caddy = read("deploy/Caddyfile.template");
+const noBash = spawnSync("bash", ["--version"]).status !== 0;
+
+test("bash -n accepts the deploy script", { skip: noBash && "no bash on PATH" }, () => {
+  const r = spawnSync("bash", ["-n", SCRIPT], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test("the script fails fast, ships git archive HEAD and never names the deployer key or scp", () => {
+  assert.match(script, /^set -euo pipefail$/m);
+  assert.match(script, /git archive --format=tar HEAD \|/);
+  assert.doesNotMatch(script, /id\.json|\bscp\b/);
+  // The only key paths are server side: the adopted hand-setup key and /opt/talos/keys.
+  const rest = script.replace(/\$home\/keys\/keeper-devnet\.json/g, "").replace(/\/opt\/talos\/keys\b/g, "");
+  assert.doesNotMatch(rest, /keys\//);
+});
+
+test("the unit runs tsx keeper/src/main.ts as talos with both env keys and Restart=always", () => {
+  assert.match(unit, /^User=talos$/m);
+  assert.doesNotMatch(unit, /User=root/);
+  assert.match(unit, /^ExecStart=\S*tsx keeper\/src\/main\.ts$/m);
+  assert.match(unit, /^Environment=KEEPER_CONFIG=\S+$/m);
+  assert.match(unit, /^Environment=KEEPER_KEYPAIR_PATH=\S+$/m);
+  assert.match(unit, /^Restart=always$/m);
+});
+
+test("the Caddyfile proxies the default eventsPort unbuffered, with the placeholder the script fills", () => {
+  const port = /posInt\("eventsPort", c\.eventsPort, (\d+)\)/.exec(read("keeper/src/config.ts"))?.[1];
+  assert.ok(port, "eventsPort default in keeper/src/config.ts");
+  assert.match(caddy, new RegExp(`reverse_proxy 127\\.0\\.0\\.1:${port} `));
+  assert.match(caddy, /flush_interval -1/);
+  const placeholder = /sed "s\/([^/]+)\//.exec(script)?.[1];
+  assert.equal(placeholder, "{{HOST}}");
+  assert.match(caddy, /^\{\{HOST\}\} \{$/m);
+});
