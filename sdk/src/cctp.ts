@@ -3,12 +3,13 @@
 // (https://github.com/circlefin/solana-cctp-contracts, Apache-2.0).
 import { Keypair, PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { USDC_MINT_MAINNET, evmBytes } from "./program.js";
+
+export { USDC_MINT_MAINNET };
 
 /** https://developers.circle.com/cctp/solana-programs */
 export const TOKEN_MESSENGER_MINTER_V2 = new PublicKey("CCTPV2vPZJS2u2BBsUoscuikbYjnpFmbFsvVuJdgUMQe");
 export const MESSAGE_TRANSMITTER_V2 = new PublicKey("CCTPV2Sm4AdWt5296sk4P66VBZ7bEhcARwFaaS9YPbeC");
-/** https://developers.circle.com/stablecoins/usdc-contract-addresses */
-export const USDC_MINT_MAINNET = new PublicKey("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 /** https://developers.circle.com/cctp/supported-domains */
 export const SOLANA_DOMAIN = 5;
 export const HYPEREVM_DOMAIN = 19;
@@ -61,13 +62,6 @@ export function cctpPdas(owner: PublicKey, mint: PublicKey = USDC_MINT_MAINNET) 
     localToken: pda([Buffer.from("local_token"), mint.toBuffer()], tmm),
     eventAuthority: pda([Buffer.from("__event_authority")], tmm),
   };
-}
-
-/** The 20 raw bytes of an EVM address, or throws. Case-insensitive, `0x` optional. */
-function evmBytes(addr: string): Buffer {
-  const hex = addr.toLowerCase().replace(/^0x/, "");
-  if (!/^[0-9a-f]{40}$/.test(hex)) throw new Error(`not an EVM address: ${addr}`);
-  return Buffer.from(hex, "hex");
 }
 
 /** 20-byte EVM address -> 32-byte left-padded Solana pubkey form. */
