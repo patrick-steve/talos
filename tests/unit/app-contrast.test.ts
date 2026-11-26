@@ -10,12 +10,15 @@ const css = read("tokens.css");
 type Oklch = [l: number, c: number, h: number];
 
 /** `--name: oklch(L% C H)` declarations from tokens.css. */
-const tokens: Record<string, Oklch> = Object.fromEntries(
+const base: Record<string, Oklch> = Object.fromEntries(
   [...css.matchAll(/--([\w-]+):\s*oklch\(([\d.]+)%\s+([\d.]+)\s+([\d.]+)\)/g)].map((m) => [
     m[1],
     [Number(m[2]) / 100, Number(m[3]), Number(m[4])],
   ]),
 );
+/** Plus `--alias: var(--name)` colours, resolved; an alias whose target is missing is left out and fails below. */
+const tokens: Record<string, Oklch> = { ...base };
+for (const m of css.matchAll(/--([\w-]+):\s*var\(--([\w-]+)\)/g)) if (base[m[2]]) tokens[m[1]] = base[m[2]];
 
 /** OKLCH -> OKLab -> linear sRGB, Ottosson's matrices: https://bottosson.github.io/posts/oklab/ */
 function linear([L, C, H]: Oklch): number[] {
@@ -57,9 +60,23 @@ const PAIRS: [string, string, number][] = [
     ["act", bg, 3], // CTA fill, gauge arc, pulse, focus ring: UI marks, never body text
   ]),
   ["act-ink", "act", 3], // the CTA label is 21px bold, WCAG large text; no ink reaches 4.5 on #2f6bff short of black
+  // Chart strokes and markers (the open, liq and act markers are covered above). Marker glyphs are --surface on the
+  // marker fill, the same pair reversed.
+  ...["surface", "raised"].flatMap((bg) =>
+    ["stroke-price", "stroke-liq", "stroke-act", "chart-axis"].map((fg): [string, string, number] => [fg, bg, 3]),
+  ),
+  // Form: the field boundary and the focus ring are UI marks (1.4.11); placeholder and error are text. The caveat is
+  // --text, already above.
+  ...["surface", "raised"].flatMap((bg): [string, string, number][] => [
+    ["field-border", bg, 3],
+    ["focus", bg, 3],
+    ["error", bg, 4.5],
+  ]),
+  ["placeholder", "field-bg", 4.5],
+  ["error", "field-bg", 4.5],
 ];
 // Ring tracks and faint rules sit behind marks that carry the meaning, so they are decorative (no minimum).
-const DECORATIVE = ["line", "rule"];
+const DECORATIVE = ["line", "rule", "chart-rule"];
 
 test("tokens.css declares every role the pair table and the decorative list name", () => {
   for (const name of [...PAIRS.flatMap(([f, b]) => [f, b]), ...DECORATIVE]) assert.ok(tokens[name], `--${name}`);
@@ -68,7 +85,7 @@ test("tokens.css declares every role the pair table and the decorative list name
 test("the parser reads every colour token, so none skips the gamut and black/white checks", () => {
   const colours = [...css.matchAll(/^\s*--([\w-]+):/gm)]
     .map((m) => m[1])
-    .filter((n) => !/^(font|step|space|dur|ease|radius|measure)\b/.test(n));
+    .filter((n) => !/^(font|step|space|dur|ease|radius|measure|stroke-w|dash|pulse|focus-w)\b/.test(n));
   assert.deepEqual(colours.sort(), Object.keys(tokens).sort());
 });
 
@@ -82,12 +99,45 @@ test("hex comments in tokens.css and the specimen's hexes match the tokens", () 
     assert.equal(hexOf(m[1]), m[2], `tokens.css --${m[1]}`);
   }
   const specimen = [...read("App.tsx").matchAll(/\["--([\w-]+)", "[^"]*", "(#[0-9a-f]{6})"\]/g)];
-  assert.equal(specimen.length, Object.keys(tokens).length - 1, "the specimen lists every colour but --act-ink");
+  assert.equal(specimen.length, Object.keys(base).length - 1, "the specimen lists every base colour but --act-ink");
   for (const m of specimen) assert.equal(hexOf(m[1]), m[2], `App.tsx --${m[1]}`);
 });
 
 test("the CTA stays WCAG large text, which the 3:1 act-ink row depends on", () => {
   assert.match(read("app.css"), /\.cta \{\s*font: 700 var\(--step-1\)/);
+});
+
+const app = read("app.css");
+/** The body of the first rule whose selector line is exactly `selector`. */
+const rule = (selector: string) => {
+  const i = app.indexOf(`
+${selector} {`);
+  assert.ok(i >= 0, `app.css has no "${selector}" rule`);
+  return app.slice(i, app.indexOf("}", i));
+};
+
+test("CSS guards: caveats are legible, the pulse ends, focus is sand outside the element", () => {
+  assert.doesNotMatch(rule(".caveat"), /--step--1/);
+  const pulse = rule(".gauge .pulse");
+  assert.doesNotMatch(pulse, /infinite/);
+  assert.match(pulse, /var\(--pulse-count\)/);
+  const focus = rule(":focus-visible");
+  assert.match(focus, /outline: var\(--focus-w\) solid var\(--focus\)/);
+  assert.doesNotMatch(focus, /--act/);
+  // Sand on blue is under 3:1, so the ring must sit on the ground around a blue button, never on it.
+  assert.ok(Number(/outline-offset: (\d+)px/.exec(focus)?.[1]) >= 2, "outline-offset >= 2px");
+  const reduced = app.slice(app.indexOf("@media (prefers-reduced-motion: reduce)"));
+  for (const name of [".pulse", ".chart"]) assert.ok(reduced.includes(name), `reduced motion covers ${name}`);
+});
+
+test("--error is a hue well apart from --liq, so an input error never reads as liquidated", () => {
+  const gap = Math.abs(tokens.error[2] - tokens.liq[2]) % 360;
+  assert.ok(Math.min(gap, 360 - gap) >= 40, `hue gap ${gap}`);
+});
+
+test("DESIGN.md names every token in tokens.css", () => {
+  const doc = readFileSync(new URL("../../docs/design/DESIGN.md", import.meta.url), "utf8");
+  for (const m of css.matchAll(/^\s*(--[\w-]+):/gm)) assert.ok(doc.includes(`\`${m[1]}\``), m[1]);
 });
 
 test("every text/background and status/background pair meets WCAG AA", () => {
