@@ -1,6 +1,6 @@
 # F-15: Fee-drain guard
 
-**Task:** B-12 follow-up (found by the F-14 review) · **Depends on:** F-14 · **PR:** <#, filled at ship>
+**Task:** B-12 follow-up (found by the F-14 review) · **Depends on:** F-14 · **PR:** [#16](https://github.com/patrick-steve/talos/pull/16)
 
 ## What it is
 
@@ -29,7 +29,7 @@ Trader and judge get one precise number instead of an open follow-up.
   not "rolling", and that it counts amount plus `max_fee`.
 - `keeper/src/rescue.ts`: size `amount` so `amount + fee ceiling <= hourlyLeft`; clamp `maxFee` to
   `min(quote.maxFee, maxFeeCap, amount × 500 / 10 000)`; skip with `rescue_skipped { reason: "fee_share" }` when
-  that limit is below `quote.forwardFeeHigh` (a burn that can't pay the forward would not reach HyperCore).
+  that limit is below `quote.forwardFeeHigh` (a policy choice: the rescue could only run as a standard transfer).
 - Tests (below), docs/security-model.md, docs/program.md, docs/keeper.md event table, marketing row.
 
 **Out (and where it goes instead):**
