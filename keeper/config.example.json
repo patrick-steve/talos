@@ -1,0 +1,14 @@
+{
+  "rpc": "https://api.mainnet-beta.solana.com",
+  "testnetHl": false,
+  "tickMs": 1000,
+  "eventsPort": 8787,
+  "positions": [
+    {
+      "owner": "<owner Solana pubkey>",
+      "hlUser": "0x<owner perps address, 40 hex>",
+      "coin": "SOL",
+      "agentKeyEnv": "HL_AGENT_KEY_1"
+    }
+  ]
+}
