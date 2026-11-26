@@ -20,6 +20,27 @@
   --liq: oklch(65.5% 0.105 33); /* #c87866, liquidated */
   --fast: oklch(65% 0.025 82); /* #978e7e, too fast */
 
+  /* Chart layer: the story's price chart reuses the palette. Lanes differ by dash and a label, never by colour alone. */
+  --stroke-price: var(--text);
+  --stroke-liq: var(--text);
+  --stroke-act: var(--act); /* the backup path, cuts and the alarm dot */
+  --chart-rule: var(--rule);
+  --chart-axis: var(--text-2);
+  --stroke-w: 2px;
+  --stroke-w-thin: 1.5px;
+  --dash-liq: 6 4;
+  --dash-lane-none: 2 4;
+  --dash-lane-parked: 8 4;
+  --dash-lane-talos: none;
+
+  /* Form and feedback. Focus is sand, so blue keeps meaning only "Talos acted". */
+  --field-bg: var(--raised);
+  --field-border: oklch(56% 0.02 82); /* #7a7467, 3:1 boundary on both grounds (WCAG 1.4.11) */
+  --placeholder: var(--text-2); /* apart from typed --text by lightness */
+  --error: oklch(80% 0.11 95); /* #d4bd67, ochre: never --liq, which means liquidated */
+  --focus: var(--text);
+  --focus-w: 3px;
+
   --font-display: "Gloock", "Georgia", serif;
   --font-body: "Schibsted Grotesk", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "Consolas", monospace;
@@ -48,6 +69,12 @@
 
   --dur-fast: 150ms;
   --dur-slow: 600ms;
-  --dur-pulse: 1800ms;
+  --dur-pulse: 1600ms;
+  --pulse-count: 3; /* 4.8 s, then a still ring: WCAG 2.2.2 allows motion of 5 s or less without a pause control */
+  --dur-scene: 900ms; /* a scroll scene settling into its end frame */
+  --dur-draw: 1400ms; /* the price line drawing on */
+  --dur-rewind: 700ms;
   --ease-out: cubic-bezier(0.25, 1, 0.5, 1); /* quart out */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1); /* cubic in-out, for the rewind */
+  --ease-draw: cubic-bezier(0.33, 1, 0.68, 1); /* cubic out, for draw-on */
 }
