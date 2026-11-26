@@ -1,6 +1,6 @@
 # F-05: `rescue`: fresh Pyth check, caps, on-chain hook, CCTP V2 CPI
 
-**Task:** B-12, B-13 (rescue guards) in tasks/01-implementation.md · **Depends on:** F-01, F-02 · **PR:** <#, filled at ship>
+**Task:** B-12, B-13 (rescue guards) in tasks/01-implementation.md · **Depends on:** F-01, F-02 · **PR:** [#7](https://github.com/patrick-steve/talos/pull/7)
 
 ## What it is
 
