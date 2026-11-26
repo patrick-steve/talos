@@ -39,3 +39,4 @@ it exists and how it was checked.
 - [F-14](prd/F-14-security-readme.md): this index, the security model and the final README.
 - [F-15](prd/F-15-fee-drain-guard.md): fee-drain guard, `max_fee` at most 5% of the rescue and counted in the hourly cap.
 - [F-16](prd/F-16-alarm-drift-guard.md): hourly bound on the keeper's total alarm drift.
+- [F-17](prd/F-17-recipient-preflight.md): refuse a reserve whose HyperCore address can't receive (testnet needs mainnet state).

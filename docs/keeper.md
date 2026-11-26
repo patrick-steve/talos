@@ -68,19 +68,19 @@ Rescue events (`keeper/src/rescue.ts`). The four timed ones carry `secondsSinceA
 `keeper/config.json`, or the path in `KEEPER_CONFIG`; see `keeper/config.example.json`. Checked at start; a bad field
 stops the keeper with `config: <field> ...`.
 
-| Field                     | Default                               | Meaning                                                                                                                        |
-| ------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `rpc`                     | `SOLANA_RPC_URL`, then public mainnet | Solana RPC for the reserve and the rescue (public devnet if `cluster` is `devnet`)                                             |
-| `cluster`                 | `mainnet`                             | `mainnet` or `devnet`; sandbox positions need `devnet`                                                                         |
-| `rescueLog`               | `docs/rescue-log.jsonl`               | rescue latency log; a relative path is from the working directory                                                              |
-| `testnetHl`               | `false`                               | read the perps testnet instead of mainnet                                                                                      |
-| `tickMs`                  | `1000`                                | poll interval, positive integer                                                                                                |
-| `eventsPort`              | `8787`                                | event server port, positive integer                                                                                            |
-| `positions[].owner`       | required                              | reserve owner's Solana pubkey                                                                                                  |
-| `positions[].hlUser`      | required                              | owner's perps address, `0x` + 40 hex                                                                                           |
-| `positions[].coin`        | required                              | market, e.g. `SOL`                                                                                                             |
-| `positions[].agentKeyEnv` | none                                  | env var with the trader's agent key (never logged)                                                                             |
-| `positions[].sandbox`     | none                                  | `{ side, liqPx, startPrice, size? }`: a simulated position, devnet and `testnetHl` only ([sandbox.md](sandbox.md#keeper-side)) |
+| Field                     | Default                               | Meaning                                                                                                                                                       |
+| ------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rpc`                     | `SOLANA_RPC_URL`, then public mainnet | Solana RPC for the reserve and the rescue (public devnet if `cluster` is `devnet`)                                                                            |
+| `cluster`                 | `mainnet`                             | `mainnet` or `devnet`; sandbox positions need `devnet`                                                                                                        |
+| `rescueLog`               | `docs/rescue-log.jsonl`               | rescue latency log; a relative path is from the working directory                                                                                             |
+| `testnetHl`               | `false`                               | read the perps testnet; at startup, drop positions whose `hlUser` has no mainnet state ([sandbox.md](sandbox.md#recipient-must-exist-on-hyperliquid-mainnet)) |
+| `tickMs`                  | `1000`                                | poll interval, positive integer                                                                                                                               |
+| `eventsPort`              | `8787`                                | event server port, positive integer                                                                                                                           |
+| `positions[].owner`       | required                              | reserve owner's Solana pubkey                                                                                                                                 |
+| `positions[].hlUser`      | required                              | owner's perps address, `0x` + 40 hex                                                                                                                          |
+| `positions[].coin`        | required                              | market, e.g. `SOL`                                                                                                                                            |
+| `positions[].agentKeyEnv` | none                                  | env var with the trader's agent key (never logged)                                                                                                            |
+| `positions[].sandbox`     | none                                  | `{ side, liqPx, startPrice, size? }`: a simulated position, devnet and `testnetHl` only ([sandbox.md](sandbox.md#keeper-side))                                |
 
 ## Running dry
 

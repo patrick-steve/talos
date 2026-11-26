@@ -27,6 +27,7 @@ export * from "./program.js";
 export * from "./cctp.js";
 export * from "./alarm.js";
 export * from "./sweep.js";
+export * from "./recipient.js";
 export { PublicKey };
 
 /**

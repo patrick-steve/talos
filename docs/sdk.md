@@ -95,6 +95,12 @@ and calls `cb` with `{ signature, hlRecipient, amountUsdc, maxFeeUsdc, price, al
 Websocket log subscriptions can drop messages under load. That is fine for a notification, but not for accounting:
 the keeper's event stream ([keeper.md](keeper.md)) and the chain itself are the record.
 
+## `checkRecipient(hlUser, { testnet, fetch? })`
+
+Asks the Hyperliquid mainnet info endpoint for `userRole`. On testnet a `missing` address is `ok: false`, since Circle
+drops credits to it silently ([sandbox.md](sandbox.md#recipient-must-exist-on-hyperliquid-mainnet)); a failed request
+throws.
+
 ## `PYTH_FEEDS`
 
 Hex Pyth feed ids for `SOL`, `BTC` and `ETH`, the markets whose alarm floors are calibrated. Source:

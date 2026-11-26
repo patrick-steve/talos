@@ -54,9 +54,12 @@ export interface RescuerDeps {
   sleep: (ms: number) => Promise<void>;
   dryRun: boolean;
   sandbox?: boolean; // the position is simulated: no margin to add and no shrink
+  testnetHl?: boolean; // a missing credit then gets TESTNET_CREDIT_HINT
 }
 
 export const SANDBOX_NOTE = "simulated position; the credit is real on Hyperliquid testnet";
+/** Circle's testnet forwarder silently drops credits to addresses with no mainnet state (docs/sandbox.md). */
+export const TESTNET_CREDIT_HINT = "on testnet the address may lack Hyperliquid mainnet state, see docs/sandbox.md";
 
 export type Step = "alarm" | "rescue_sent" | "solana_confirmed" | "hl_credited" | "margin_added";
 
@@ -258,6 +261,7 @@ export class Rescuer {
     const credit = await this.waitForCredit(firstT1 - CREDIT_LOOKBACK_MS, amount - worstFee);
     if (!credit) {
       line.error = `no HyperCore credit within ${CREDIT_TIMEOUT_MS / 1000} s`;
+      if (this.d.testnetHl) line.error += `; ${TESTNET_CREDIT_HINT}`;
       return emit({ type: "error", reserve, error: line.error, sig: line.sig });
     }
     line.credited = credit.usdc;

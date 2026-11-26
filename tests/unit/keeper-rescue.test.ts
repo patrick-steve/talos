@@ -87,6 +87,7 @@ function rig(
     posSide?: Side;
     agent?: boolean;
     dryRun?: boolean;
+    testnetHl?: boolean;
   } = {},
 ) {
   let now = T0;
@@ -155,6 +156,7 @@ function rig(
       now += ms;
     },
     dryRun: o.dryRun ?? false,
+    testnetHl: o.testnetHl,
   });
   const alarm = (advanceMs = 0) =>
     rescuer.onAlarm({
@@ -402,6 +404,10 @@ test("credit watch ignores older, smaller and other rows; times out after 120 s 
   assert.equal(silent.logs[0].t.hl_credited, undefined);
   assert.equal(silent.logs[0].t.margin_added, undefined);
   assert.equal(silent.of("margin_added").length, 0);
+  assert.doesNotMatch(silent.logs[0].error ?? "", /mainnet state/);
+  const testnet = rig({ ledger: () => [], testnetHl: true });
+  await testnet.alarm();
+  assert.match(testnet.logs[0].error ?? "", /no HyperCore credit within 120 s; .*mainnet state/);
 });
 
 test("top-up: isolated adds the credit once, cross needs no agent, isolated without an agent is an error", async () => {

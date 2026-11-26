@@ -13,7 +13,7 @@ import { quoteMaxFee } from "../../sdk/src/cctp.js";
 import { PROGRAM_ID, decodeReserve, mockPricePda, rescueIx, reservePda, vaultAta } from "../../sdk/src/program.js";
 import { loadConfig } from "./config.js";
 import { startEvents } from "./events.js";
-import { Agent, HlReader } from "./hl.js";
+import { Agent, HlReader, receivable } from "./hl.js";
 import { HERMES_URL, PRIORITY_MICRO_LAMPORTS, hermesPrice, postWithRescue } from "./pyth.js";
 import { Rescuer, type RescueChain } from "./rescue.js";
 import { Sandbox, assertDevnet, mockPriceSource, sandboxRoutes } from "./sandbox.js";
@@ -102,7 +102,10 @@ function chainFor(reserve: PublicKey, sandbox: boolean): RescueChain {
   };
 }
 
-const watchers = cfg.positions.map((p) => {
+// Testnet: an address with no mainnet state would burn the rescue into a silent failure, so it is not watched.
+const positions = await receivable(cfg.positions, { testnet: cfg.testnetHl, emit: events.emit });
+if (!positions.length) throw new Error("no position can receive on HyperCore (see the error events)");
+const watchers = positions.map((p) => {
   const reserve = reservePda(new PublicKey(p.owner), p.hlUser);
   const sb = p.sandbox
     ? new Sandbox(p, {
@@ -139,6 +142,7 @@ const watchers = cfg.positions.map((p) => {
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     dryRun,
     sandbox: !!sb,
+    testnetHl: cfg.testnetHl,
   });
   return new Watcher(p, {
     dryRun,
