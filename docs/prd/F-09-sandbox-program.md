@@ -98,3 +98,72 @@ sandbox is never deployed by this PR and nothing touches devnet or mainnet.
 - `init_if_needed` lets the signer pay rent for the MockPrice; fine on devnet, and unreachable on mainnet.
 - LiteSVM's devnet fixtures are a snapshot (`tests/fixtures/devnet/fetched-at.txt`); Circle devnet upgrades could
   diverge from the deployed path. Re-run `npm run fetch:fixtures:devnet` before the deploy (B-15).
+
+## Plan
+
+Port from `margin-reserve` (`programs/margin_reserve/src/{lib,state,errors}.rs`, `sdk/src/program.ts`,
+`tests/sandbox.ts`, the "sandbox is off" block of `tests/run.ts`, README build line). About 330 new lines, most of
+them tests.
+
+### Steps
+
+1. **Error** (`programs/talos/src/errors.rs`, +2): `SandboxOnly` appended after the last variant (6020), with the
+   prototype's message.
+2. **State** (`programs/talos/src/state.rs`, +12): `MockPrice { reserve, price_e8, publish_time }` (`#[account]`,
+   `InitSpace`) with a doc line on why it exists, and `MOCK_PRICE_SEED = b"mock_price"`.
+3. **Program** (`programs/talos/src/lib.rs`, +40): `sandbox_set_price(price_e8)` handler (cfg check first, then
+   `InvalidPrice`, then `NotOwnerOrKeeper`; writes reserve, price, `Clock` time); `SandboxSetPrice` accounts in
+   prototype order (signer mut, reserve, mock_price `init_if_needed`, system_program); `read_rescue_price(acc,
+reserve, feed_id)` with the `#[cfg(feature = "sandbox")]` MockPrice branch and `let _ = reserve;`; update the
+   call site in `rescue` to pass `&ctx.accounts.reserve.key()`. Check `anchor-lang` has `init-if-needed` enabled in
+   `programs/talos/Cargo.toml` (add the feature if not; the prototype needed it).
+4. **Build script** (`package.json`, +2): `build:sandbox` as in the PRD; `lint:rust` appends
+   `&& cargo clippy --all-targets --features sandbox -- -D warnings`.
+5. **Build and check** (WSL): `npm run build:sandbox`, `npm run lint:rust`, `cargo test --lib` in
+   `programs/talos`. Confirm the IDL's `sandbox_set_price` and `MockPrice` discriminators equal
+   [164,0,222,45,126,71,10,233] and [2,6,235,132,88,250,211,139], and `SandboxOnly` is 6020.
+6. **SDK** (`sdk/src/program.ts`, +20): `ERR.SandboxOnly = 6020`, `DISC.sandboxSetPrice`, `DISC.mockPriceAccount`,
+   `mockPricePda(reserve, programId?)`, `sandboxSetPriceIx({ signer, reserve, priceE8, programId? })` with keys
+   signer (w,s), reserve, mock (w), system program.
+7. **Testnet forwarder** (`sdk/src/cctp.ts`, +2): `CCTP_FORWARDER_TESTNET = "0x02e39ECb8368b41bF68FF99ff351aC9864e5E2a2"`
+   next to the mainnet one, same Circle link (matches `constants.rs` under `devnet`).
+8. **SDK unit tests** (`tests/unit/program-sdk.test.ts`, +25): add `sandbox_set_price` (u64 arg) to the
+   discriminator table and `account:MockPrice` to the account check; `ERR.SandboxOnly === 6020` and still last;
+   `sandboxSetPriceIx` data = disc | price LE, 4 keys in order with flags; `mockPricePda` = seeds
+   `["mock_price", reserve]`.
+9. **Helper** (`tests/helpers/svm.ts`, +1): `TALOS_SANDBOX_SO = target/deploy/talos_sandbox.so`. The existing
+   `readProgram` already throws on a missing file; extend its message to name `npm run build:sandbox`.
+10. **Sandbox suite** (`tests/program/sandbox.test.ts`, new, ~140): `createSvm({ network: "devnet", programSo:
+TALOS_SANDBOX_SO })`, devnet USDC from `USDC_MINT.devnet`, prototype params (alarm 70, tolerance 50 bps, age
+    60 s, 50 per rescue, 80 per hour, cooldown 30 s, fee cap 0.5). One ordered test for the sequence (state carries
+    over, as in the prototype), plus separate guard tests.
+11. **Sandbox-off suite** (`tests/program/sandbox-off.test.ts`, new, ~60): mainnet fixtures, `talos.so`.
+12. **Docs** (`docs/sandbox.md`, new, ~45; `docs/program.md`, +6): rows for `sandbox_set_price`, `MockPrice`
+    (56 bytes, PDA `["mock_price", reserve]`) and `SandboxOnly`; the rescue `price_update` row notes the sandbox
+    branch. Link `docs/sandbox.md` from `docs/program.md`.
+13. **Checks** (WSL): `npm run build:sandbox`, then `npm run check` and `cargo test --lib`. Marketing hand-off line
+    in `../tasks/marketing/07-from-the-build.md` (sandbox rescue proven on Circle's devnet CCTP in LiteSVM).
+
+### Tests (one per Done-when item, plus the guards)
+
+| Done when                    | Test                                                                                                                                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| discriminators, ERR, encoder | unit: sha256 table incl. `sandbox_set_price` and `account:MockPrice`; `ERR.SandboxOnly === 6020`; ix data and 4 keys; PDA seeds                                                       |
+| sandbox build identified     | sandbox: loaded bytes differ from `talos.so` (sha256 compare, fails if `talos.so` missing too); first keeper set-price is ok (not 6020)                                               |
+| stranger / calm price        | sandbox: init reserve on devnet USDC, deposit 100; stranger set-price → `NotOwnerOrKeeper`; keeper sets 80 → rescue `AlarmNotCrossed`                                                 |
+| crash and rescue             | sandbox: keeper sets 65; rescue 20 ok; vault 80; MessageSent data contains `evmToPubkey(CCTP_FORWARDER_TESTNET)` and `encodeHyperCoreHook(HL)`, and not the mainnet forwarder         |
+| limits still apply           | sandbox: +5 s, set 64 → rescue `Cooldown`; +61 s → `StalePrice`; second owner's reserve + its mock passed as price → `InvalidPriceAccount`                                            |
+| mainnet build is off         | sandbox-off: set-price → `SandboxOnly` (6020, also proves the binary is mainnet); hand-written program-owned MockPrice for this reserve, past cooldown → rescue `InvalidPriceAccount` |
+| existing suites unchanged    | `tests/program/{harness,owner,rescue,sweep-receive}.test.ts` untouched and passing                                                                                                    |
+| build leaves both binaries   | sandbox + sandbox-off together: each asserts which build it loaded, so a swapped or stale `.so` fails                                                                                 |
+| docs                         | review of `docs/sandbox.md` against the four required points                                                                                                                          |
+
+Extra guards: `sandbox_set_price(0)` → `InvalidPrice` (sandbox); owner (not only keeper) can set the price
+(sandbox); a re-set overwrites the same PDA without re-init (covered by the 80 → 65 → 64 sequence).
+
+### Independence
+
+- Steps 1–3 are one unit (program); step 4 can be written alongside. Step 5 needs 1–4.
+- Steps 6–8 (SDK + unit tests) are independent of the program build and can go in parallel with 1–5.
+- Steps 9–11 need 6 and 7 to compile and 5 to run. Step 12 is independent and can be written any time.
+- Step 13 last.
