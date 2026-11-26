@@ -183,7 +183,7 @@ export const impliedMargin = (q: number, Pliq: number, mm: number, P0: number) =
   Math.abs(q) * Pliq * mm + q * (P0 - Pliq);
 
 /** Keeps each bucket's adverse extreme, so a wick that liquidated stays on the chart. */
-function chartPoints(p: Path, start: number, from: number, to: number, side: Side): Point[] {
+export function chartPoints(p: Path, start: number, from: number, to: number, side: Side): Point[] {
   const step = Math.max(1, Math.ceil((to - from) / CHART_POINTS));
   const px = side === "long" ? p.lo : p.hi;
   const pick = side === "long" ? Math.min : Math.max;
