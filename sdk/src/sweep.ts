@@ -14,6 +14,8 @@ import {
   SOLANA_DOMAIN,
   TOKEN_MESSENGER_MINTER_V2,
   USDC_MINT_MAINNET,
+  cctpPdas,
+  pda,
 } from "./cctp.js";
 
 /** Circle's sandbox attestation API: https://developers.circle.com/cctp/references/cctp-api */
@@ -52,8 +54,16 @@ export const MSG = {
 /** Burn-message body offsets (BE, from MSG.body), src/messages/v2/BurnMessageV2.sol. */
 export const BURN = { burnToken: 4, mintRecipient: 36, amount: 68, maxFee: 132, feeExecuted: 164, hook: 228 } as const;
 
-const pda = (seeds: (Buffer | Uint8Array)[], program: PublicKey) => PublicKey.findProgramAddressSync(seeds, program)[0];
 const u256 = (b: Buffer) => BigInt("0x" + b.toString("hex"));
+
+// receive_message data: disc 8 | message length u32 LE | message | attestation length u32 LE | attestation.
+const RECEIVE_MESSAGE_OFFSET = 8 + 4;
+
+/** Splits receive_message instruction data back into the message and the attestation. */
+export function splitReceiveData(data: Buffer) {
+  const end = RECEIVE_MESSAGE_OFFSET + data.readUInt32LE(RECEIVE_MESSAGE_OFFSET - 4);
+  return { message: data.subarray(RECEIVE_MESSAGE_OFFSET, end), attestation: data.subarray(end + 4) };
+}
 
 export function decodeMessage(m: Buffer) {
   const body = m.subarray(MSG.body);
@@ -98,6 +108,7 @@ export function buildReceiveMessage(p: {
   const tmm = TOKEN_MESSENGER_MINTER_V2;
   if (!m.recipientProgram.equals(tmm)) throw new Error("message is not for TokenMessengerMinterV2");
   if (m.destDomain !== SOLANA_DOMAIN) throw new Error(`message goes to domain ${m.destDomain}, not Solana`);
+  const c = cctpPdas(PublicKey.default, mint);
   const remote = Buffer.from(String(m.sourceDomain));
   const ro = (pubkey: PublicKey) => ({ pubkey, isSigner: false, isWritable: false });
   const rw = (pubkey: PublicKey) => ({ pubkey, isSigner: false, isWritable: true });
@@ -105,22 +116,22 @@ export function buildReceiveMessage(p: {
     { pubkey: p.payer, isSigner: true, isWritable: true },
     { pubkey: p.payer, isSigner: true, isWritable: false }, // caller: anyone, destinationCaller is zero
     ro(pda([Buffer.from("message_transmitter_authority"), tmm.toBuffer()], mt)),
-    ro(pda([Buffer.from("message_transmitter")], mt)),
+    ro(c.messageTransmitter),
     rw(usedNoncePda(p.message)),
     ro(tmm),
     ro(SystemProgram.programId),
     ro(pda([Buffer.from("__event_authority")], mt)),
     ro(mt),
-    ro(pda([Buffer.from("token_messenger")], tmm)),
+    ro(c.tokenMessenger),
     ro(pda([Buffer.from("remote_token_messenger"), remote], tmm)),
-    ro(pda([Buffer.from("token_minter")], tmm)),
-    rw(pda([Buffer.from("local_token"), mint.toBuffer()], tmm)),
+    ro(c.tokenMinter),
+    rw(c.localToken),
     ro(pda([Buffer.from("token_pair"), remote, m.burnToken], tmm)),
     rw(getAssociatedTokenAddressSync(mint, p.feeRecipient, true)),
     rw(m.mintRecipient),
     rw(pda([Buffer.from("custody"), mint.toBuffer()], tmm)),
     ro(TOKEN_PROGRAM_ID),
-    ro(pda([Buffer.from("__event_authority")], tmm)),
+    ro(c.eventAuthority),
     ro(tmm),
   ];
   const len = (n: number) => {
@@ -145,6 +156,14 @@ export function solanaAtaHook(owner: PublicKey): `0x${string}` {
   b[24] = CREATE_ATA_FLAG;
   owner.toBuffer().copy(b, 25);
   return `0x${b.toString("hex")}`;
+}
+
+/** The token-account owner a message's createATA hook names, or null when it carries no such hook. */
+export function hookAtaOwner(hook: Buffer): PublicKey | null {
+  const user = hook.subarray(hook.length - SWEEP_HOOK_LEN);
+  if (user.length !== SWEEP_HOOK_LEN || `0x${user.toString("hex")}` !== solanaAtaHook(new PublicKey(user.subarray(25))))
+    return null;
+  return new PublicKey(user.subarray(25));
 }
 
 /**

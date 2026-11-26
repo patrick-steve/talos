@@ -3,7 +3,7 @@
 //   npm run sweep -- 25 --send                       trader signs the withdrawal, then the Solana side is finished
 //   npm run sweep -- 25 --to reserve --hl 0x..       refill the Talos reserve vault instead of the wallet
 //   npm run sweep -- --relay <hyperevm tx> --send [--relay-now]   only the Solana side (fallback relay)
-//   add --testnet for HyperCore testnet + Solana devnet
+//   add --testnet for HyperCore testnet + Solana devnet (devnet USDC unless USDC_MINT is set)
 // Env: HL_MAIN_PRIVATE_KEY (the trader's own key; an agent key cannot sign withdrawals), SOLANA_KEYPAIR_PATH
 // (pays the relay, owns the destination), SOLANA_RPC_URL, USDC_MINT, SWEEP_LUT (reuse a lookup table).
 import "dotenv/config";
@@ -22,20 +22,21 @@ import {
 import { createAssociatedTokenAccountIdempotentInstruction } from "@solana/spl-token";
 import { ExchangeClient, HttpTransport } from "@nktkas/hyperliquid";
 import { privateKeyToAccount } from "viem/accounts";
-import { TOKEN_MESSENGER_MINTER_V2, USDC_MINT_MAINNET } from "../../sdk/src/cctp.js";
-import { reservePda } from "../../sdk/src/program.js";
+import { USDC_MINT_MAINNET, cctpPdas } from "../../sdk/src/cctp.js";
+import { PROGRAM_ID, USDC_MINT_DEVNET, reservePda } from "../../sdk/src/program.js";
 import {
   buildReceiveMessage,
   decodeMessage,
   feeRecipientFrom,
   findHyperEvmBurn,
+  hookAtaOwner,
   hyperEvmHead,
   irisMessages,
   sweepActionParams,
   usedNoncePda,
 } from "../../sdk/src/sweep.js";
 
-/** Circle's relayer finished every mainnet receive we checked; give it this long before relaying ourselves. */
+/** A relayer finished every mainnet receive we checked; give it this long before relaying ourselves. */
 const RELAYER_HEAD_START_S = 45;
 const ATTESTATION_POLLS = 240; // 1 s apart
 const BURN_POLLS = 60; // 2 s apart
@@ -55,7 +56,11 @@ const conn = new Connection(
 const keypairPath = process.env.SOLANA_KEYPAIR_PATH;
 if (!keypairPath) throw new Error("SOLANA_KEYPAIR_PATH not set");
 const payer = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(keypairPath, "utf8"))));
-const mint = new PublicKey(process.env.USDC_MINT ?? USDC_MINT_MAINNET.toBase58());
+const mint = process.env.USDC_MINT
+  ? new PublicKey(process.env.USDC_MINT)
+  : testnet
+    ? USDC_MINT_DEVNET
+    : USDC_MINT_MAINNET;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function sendV0(ixs: TransactionInstruction[], luts: AddressLookupTableAccount[] = []) {
@@ -102,15 +107,17 @@ async function relay(txHash: string) {
   const nonce = usedNoncePda(message);
   const waitS = has("relay-now") ? 0 : RELAYER_HEAD_START_S;
   for (let i = 0; i <= waitS; i += 3) {
-    if (await conn.getAccountInfo(nonce)) return console.log("received on Solana by Circle's relayer. Done.");
+    if (await conn.getAccountInfo(nonce)) return console.log("already received on Solana. Done.");
     if (i < waitS) await sleep(3000);
   }
   console.log("not relayed yet; relaying it ourselves");
-  // The hook ends with the token account's owner; create the ATA first, as Circle's relayer does.
-  const ataOwner = new PublicKey(message.subarray(message.length - 32));
-  const createAta = createAssociatedTokenAccountIdempotentInstruction(payer.publicKey, d.mintRecipient, ataOwner, mint);
-  const tmAddr = PublicKey.findProgramAddressSync([Buffer.from("token_messenger")], TOKEN_MESSENGER_MINTER_V2)[0];
-  const tm = await conn.getAccountInfo(tmAddr);
+  // A sweep's hook names the token account's owner: create the ATA first, as the relayer does. Without that
+  // hook the mintRecipient must already exist.
+  const ataOwner = hookAtaOwner(d.hook);
+  const createAta = ataOwner
+    ? [createAssociatedTokenAccountIdempotentInstruction(payer.publicKey, d.mintRecipient, ataOwner, mint)]
+    : [];
+  const tm = await conn.getAccountInfo(cctpPdas(payer.publicKey, mint).tokenMessenger);
   if (!tm) throw new Error("TokenMessenger account not found");
   const feeRecipient = feeRecipientFrom(Buffer.from(tm.data));
   const ix = buildReceiveMessage({ payer: payer.publicKey, message, attestation, feeRecipient, mint });
@@ -119,7 +126,7 @@ async function relay(txHash: string) {
     .map((k) => k.pubkey);
   const lut = await lookupTable([...new Map(fixed.map((k) => [k.toBase58(), k])).values()]);
   const priority = ComputeBudgetProgram.setComputeUnitPrice({ microLamports: PRIORITY_MICRO_LAMPORTS });
-  console.log(`received on Solana: ${await sendV0([priority, createAta, ix], [lut])}`);
+  console.log(`received on Solana: ${await sendV0([priority, ...createAta, ix], [lut])}`);
 }
 
 if (has("relay")) {
@@ -139,6 +146,10 @@ if (has("relay")) {
     const hl = flag("hl") ?? process.env.HL_RECIPIENT;
     if (!hl) throw new Error("--hl required with --to reserve");
     owner = reservePda(payer.publicKey, hl);
+    // The vault is created by init_reserve, which fails if the ATA already exists: sweeping to an unopened
+    // reserve would strand the USDC in an ATA no instruction can sign for.
+    if (!(await conn.getAccountInfo(owner))?.owner.equals(PROGRAM_ID))
+      throw new Error("reserve not initialized for this --hl; open it first or sweep to the wallet");
   }
   const { recipientTokenAccount, ...action } = sweepActionParams({ owner, amountUsdc: amount, mint });
   console.log({ action, destinationAta: recipientTokenAccount.toBase58(), network: testnet ? "testnet" : "mainnet" });

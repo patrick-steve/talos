@@ -82,7 +82,7 @@ Message layout for CCTP V2, from circlefin/evm-cctp-contracts `src/messages/v2/M
   rewritten to one test key (threshold 1), and everything else is Circle's real code and state. Messages are
   signed with viem `sign(keccak256(message))`.
 - **Fees.** The fast path charges `feeExecuted` from the message (minted to the fee recipient). The relay costs
-  Solana tx fees plus one ATA rent if the ATA is new. HyperCore's own withdrawal fee is shown by the CLI dry run.
+  Solana tx fees plus one ATA rent if the ATA is new. HyperCore's own withdrawal fee is charged on the HyperCore side.
 
 **Files after this PR:**
 
@@ -97,9 +97,9 @@ Message layout for CCTP V2, from circlefin/evm-cctp-contracts `src/messages/v2/M
       `sweepActionParams` gives its real ATA `AmRo9H7N…` with domain 5, base58 encoding and the perps source dex
       (`tests/unit/sweep.test.ts`).
 - [x] `decodeMessage` reads the domains, nonce, mintRecipient, amount and feeExecuted at the tabled offsets for
-      every pinned receive (`tests/unit/sweep.test.ts`, fixture `mainnet-receives.json`).
-- [x] `buildReceiveMessage` rebuilt from each pinned receive gives identical data and the same 20 accounts,
-      except #1, the caller (`tests/unit/sweep.test.ts`).
+      every pinned receive, checked against each receive's known values (`tests/unit/sweep.test.ts`, fixture `mainnet-receives.json`).
+- [x] `buildReceiveMessage` rebuilt from each pinned receive gives the real discriminator and framing and the same 20
+      accounts, except #1, the caller (`tests/unit/sweep.test.ts`).
 - [x] The builder throws for a non-TMM recipient and for destination domain 6 (`tests/unit/sweep.test.ts`).
 - [x] In LiteSVM with Circle's real programs: a receive mints 25 USDC to the trader, and the used-nonce PDA exists
       afterwards (`tests/program/sweep-receive.test.ts`).

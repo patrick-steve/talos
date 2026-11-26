@@ -47,7 +47,8 @@ const MIN_FINALITY_OFFSET = 92;
 const HOOK_LEN_OFFSET = 96;
 export const HOOK_OFFSET = 100;
 
-const pda = (seeds: (Buffer | Uint8Array)[], program: PublicKey) => PublicKey.findProgramAddressSync(seeds, program)[0];
+export const pda = (seeds: (Buffer | Uint8Array)[], program: PublicKey) =>
+  PublicKey.findProgramAddressSync(seeds, program)[0];
 
 /** Circle's PDAs for a depositForBurn by `owner` of `mint` to HyperEVM. */
 export function cctpPdas(owner: PublicKey, mint: PublicKey = USDC_MINT_MAINNET) {

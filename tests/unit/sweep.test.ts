@@ -9,7 +9,10 @@ import {
   buildReceiveMessage,
   decodeMessage,
   feeRecipientFrom,
+  hookAtaOwner,
   MSG,
+  RECEIVE_MESSAGE_DISC,
+  splitReceiveData,
   SWEEP_HOOK_LEN,
   solanaAtaHook,
   sweepActionParams,
@@ -30,13 +33,39 @@ const tokenMessenger = JSON.parse(
 ) as { data: string };
 const feeRecipient = feeRecipientFrom(Buffer.from(tokenMessenger.data, "base64"));
 
-// receive_message data: disc 8 | message length u32 LE | message | attestation length u32 LE | attestation.
-const MESSAGE_OFFSET = 12;
-function split(data: Buffer) {
-  const mlen = data.readUInt32LE(8);
-  const message = data.subarray(MESSAGE_OFFSET, MESSAGE_OFFSET + mlen);
-  return { message, attestation: data.subarray(MESSAGE_OFFSET + mlen + 4) };
-}
+// Known values of each pinned receive (read off the mainnet transactions), so a wrong offset cannot pass.
+const KNOWN: Record<string, { amount: bigint; fee: bigint; nonce: string; hook: number }> = {
+  "4QAgreZU": {
+    amount: 194_305_677n,
+    fee: 500_000n,
+    nonce: "bb6a717452cf67f5baa535a9ecff9eab40294a11a21db7bf1173a87da98ad5e7",
+    hook: 117,
+  },
+  "4t9VeVtv": {
+    amount: 19_085_921n,
+    fee: 500_000n,
+    nonce: "9f3d634cb6deb0242f4ffca5ebc85f4c758e382187b64d1cdfd48791239f0327",
+    hook: 117,
+  },
+  GffU6KsM: {
+    amount: 11_152_710_000n,
+    fee: 0n,
+    nonce: "6fc1cbc2fa4858f26547420d7397d639c7f881f4b64b2521dacf4a79b5307731",
+    hook: 0,
+  },
+  "2WT7wCM2": {
+    amount: 11_242_350_000n,
+    fee: 0n,
+    nonce: "e42b9b9caf99cd070e22a1955c027ac1bd41c5a37b1f9cd938e4b993f85397f7",
+    hook: 0,
+  },
+  "3CXAsxaP": {
+    amount: 127_257_961n,
+    fee: 500_000n,
+    nonce: "58a5cc4ca0f6265dba7e911ea9317e1aa6f0d8c96fe56b8521139090064f2911",
+    hook: 117,
+  },
+};
 // Account indexes in receive_message (see buildReceiveMessage).
 const CALLER = 1;
 const USED_NONCE = 4;
@@ -60,10 +89,18 @@ test("fixture holds the pinned withdrawal and several distinct real receives", (
 test("our createATA hook is the user part of the real 117-byte withdrawal hook", () => {
   const real = receives.find((r) => r.signature.startsWith("4QAgre"));
   assert.ok(real);
-  const hook = decodeMessage(split(Buffer.from(real.data, "hex")).message).hook;
+  const hook = decodeMessage(splitReceiveData(Buffer.from(real.data, "hex")).message).hook;
   assert.equal(hook.toString("hex"), REAL_HOOK);
   assert.equal(hook.length, HYPERCORE_PREFIX_LEN + SWEEP_HOOK_LEN);
   assert.equal(solanaAtaHook(OWNER).slice(2), REAL_HOOK.slice(HYPERCORE_PREFIX_LEN * 2));
+  assert.ok(hookAtaOwner(hook)?.equals(OWNER), "relay reads the ATA owner from the hook");
+});
+
+test("the relay finds no ATA owner in a message without the createATA hook", () => {
+  const plain = receives.find((r) => r.signature.startsWith("GffU6KsM"));
+  assert.ok(plain);
+  assert.equal(hookAtaOwner(decodeMessage(splitReceiveData(Buffer.from(plain.data, "hex")).message).hook), null);
+  assert.equal(hookAtaOwner(Buffer.alloc(117)), null);
 });
 
 test("sweep destination is the owner's USDC ATA, the real mint recipient", () => {
@@ -78,7 +115,7 @@ test("sweep destination is the owner's USDC ATA, the real mint recipient", () =>
 
 for (const r of receives) {
   const data = Buffer.from(r.data, "hex");
-  const { message, attestation } = split(data);
+  const { message, attestation } = splitReceiveData(data);
   const real = r.accounts.map((a) => new PublicKey(a));
 
   test(`decodeMessage reads ${r.signature.slice(0, 8)}… at the tabled offsets`, () => {
@@ -87,13 +124,20 @@ for (const r of receives) {
     assert.equal(m.destDomain, SOLANA_DOMAIN);
     assert.ok(m.recipientProgram.equals(TOKEN_MESSENGER_MINTER_V2));
     assert.ok(m.mintRecipient.equals(real[MINT_RECIPIENT]));
-    assert.ok(m.nonce.equals(message.subarray(MSG.nonce, MSG.nonce + 32)));
-    assert.ok(m.amount > m.feeExecuted && m.feeExecuted >= 0n);
+    const known = KNOWN[r.signature.slice(0, 8)];
+    assert.ok(known, "known values pinned");
+    assert.equal(m.nonce.toString("hex"), known.nonce);
+    assert.equal(m.amount, known.amount);
+    assert.equal(m.feeExecuted, known.fee);
+    assert.equal(m.hook.length, known.hook);
     assert.ok(usedNoncePda(message).equals(real[USED_NONCE]), "used-nonce PDA");
   });
 
-  test(`buildReceiveMessage rebuilds ${r.signature.slice(0, 8)}… byte for byte`, () => {
+  // The message and attestation come from this same data, so the data check pins the discriminator and framing;
+  // the 20 accounts are the independent evidence.
+  test(`buildReceiveMessage rebuilds ${r.signature.slice(0, 8)}…: framing and all accounts`, () => {
     assert.ok(getAssociatedTokenAddressSync(USDC_MINT_MAINNET, feeRecipient, true).equals(real[FEE_RECIPIENT_ATA]));
+    assert.ok(data.subarray(0, 8).equals(RECEIVE_MESSAGE_DISC), "real discriminator");
     const ix = buildReceiveMessage({ payer: real[0], message, attestation, feeRecipient });
     assert.ok(ix.data.equals(data), "data");
     assert.equal(real.length, RECEIVE_ACCOUNTS);
@@ -103,7 +147,7 @@ for (const r of receives) {
 }
 
 test("the builder refuses a message not for TokenMessengerMinterV2 or not to Solana", () => {
-  const { message, attestation } = split(Buffer.from(receives[0].data, "hex"));
+  const { message, attestation } = splitReceiveData(Buffer.from(receives[0].data, "hex"));
   const build = (m: Buffer) => buildReceiveMessage({ payer: OWNER, message: m, attestation, feeRecipient });
   const otherRecipient = Buffer.from(message);
   otherRecipient[MSG.recipient] ^= 1;

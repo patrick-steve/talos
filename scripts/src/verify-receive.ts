@@ -5,13 +5,14 @@
 import "dotenv/config";
 import { writeFileSync } from "node:fs";
 import { Connection, PublicKey, type VersionedTransactionResponse } from "@solana/web3.js";
-import { HYPEREVM_DOMAIN, MESSAGE_TRANSMITTER_V2 as MT, TOKEN_MESSENGER_MINTER_V2 } from "../../sdk/src/cctp.js";
+import { HYPEREVM_DOMAIN, MESSAGE_TRANSMITTER_V2 as MT, cctpPdas } from "../../sdk/src/cctp.js";
 import {
   buildReceiveMessage,
   decodeMessage,
   feeRecipientFrom,
   MSG,
   RECEIVE_MESSAGE_DISC,
+  splitReceiveData,
 } from "../../sdk/src/sweep.js";
 
 const args = process.argv.slice(2);
@@ -26,10 +27,7 @@ const conn = new Connection(process.env.SOLANA_RPC_URL ?? "https://api.mainnet-b
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const RPC_RETRIES = 5;
 
-// receive_message data: disc 8 | message length u32 LE | message | attestation length u32 LE | attestation.
-const MESSAGE_OFFSET = 8 + 4;
-const tmAddr = PublicKey.findProgramAddressSync([Buffer.from("token_messenger")], TOKEN_MESSENGER_MINTER_V2)[0];
-const tm = await conn.getAccountInfo(tmAddr);
+const tm = await conn.getAccountInfo(cctpPdas(PublicKey.default).tokenMessenger);
 if (!tm) throw new Error("TokenMessenger account not found");
 const feeRecipient = feeRecipientFrom(Buffer.from(tm.data));
 
@@ -45,13 +43,11 @@ function check(sig: string, tx: VersionedTransactionResponse): boolean {
   );
   if (!ix) return false;
   const d = Buffer.from(ix.data);
-  const mlen = d.readUInt32LE(8);
-  const message = d.subarray(MESSAGE_OFFSET, MESSAGE_OFFSET + mlen);
+  const { message, attestation } = splitReceiveData(d);
   if (message.readUInt32BE(MSG.sourceDomain) !== HYPEREVM_DOMAIN) {
     counts.other++;
     return false;
   }
-  const attestation = d.subarray(MESSAGE_OFFSET + mlen + 4);
   const real = ix.accountKeyIndexes.map((i) => keys.get(i) as PublicKey);
   const ours = buildReceiveMessage({ payer: real[0], message, attestation, feeRecipient });
   const problems =

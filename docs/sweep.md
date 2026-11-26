@@ -17,7 +17,7 @@ never take.
 ## The route
 
 1. **Sign.** The trader signs `sendToEvmWithData` with `destinationChainId` 5, the destination USDC ATA in base58,
-   and the 57-byte createATA hook in `data`. `sweepActionParams(owner, amount)` builds it.
+   and the 57-byte createATA hook in `data`. `sweepActionParams({ owner, amountUsdc })` builds it.
 2. **Burn.** HyperCore moves the USDC to HyperEVM and Circle's TokenMessengerV2 burns it toward Solana. The message
    names the ATA as `mintRecipient` and a zero `destinationCaller`, so anyone may finish it.
 3. **Attest.** Circle's Iris API signs the message (`irisMessages(txHash)`).
@@ -26,8 +26,14 @@ never take.
 
 Normally a relayer submits step 4 (Circle runs one): every mainnet receive we checked was submitted by a relayer, not the
 trader. Our relay is the fallback.
-`npm run sweep -- --relay <tx> --send` waits 45 s for Circle's relayer, then submits the receive only if the
-used-nonce PDA is still missing. The used-nonce PDA makes the relay idempotent, and a replay fails on chain.
+`npm run sweep -- --relay <tx> --send` waits 45 s for a relayer, then submits the receive only if the
+used-nonce PDA is still missing. The used-nonce PDA makes the relay idempotent, and a replay fails on chain. The
+relay creates the destination ATA only when the message carries our createATA hook; for a burn without it the
+`mintRecipient` token account must already exist.
+
+`--to reserve` refuses unless the reserve for that `--hl` is already open. `init_reserve` creates the vault with
+`init`, which fails if the ATA exists, so a sweep into an unopened reserve would leave the USDC in an ATA that no
+instruction can sign for.
 
 Sources: Circle's guide "Withdraw USDC from HyperCore to Solana" (https://developers.circle.com/cctp),
 [Solana programs](https://developers.circle.com/cctp/solana-programs),
@@ -84,6 +90,8 @@ npm run verify:receive                      # read-only: rebuild recent mainnet 
 ## What the verifier proves
 
 `npm run verify:receive` reads real mainnet `receive_message` transactions from domain 19, rebuilds each with
-`buildReceiveMessage`, and compares the data and all 20 accounts except #1 (the caller). Result: **5/5 MATCH**:
+`buildReceiveMessage`, and compares the data and all 20 accounts except #1 (the caller). The message and
+attestation come from the real data, so the data check pins the discriminator and framing; the accounts are the
+independent evidence. Result: **5/5 MATCH**:
 three HyperCore withdrawals with the 117-byte hook (including `4QAgre…`, whose hook pins `solanaAtaHook`) and two plain
 HyperEVM transfers without a hook.

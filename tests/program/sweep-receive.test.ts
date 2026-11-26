@@ -139,6 +139,11 @@ test("a 25 USDC receive mints to the trader and creates the used-nonce PDA", asy
 
   const replay = await receive(m);
   assert.equal(replay.ok, false, "replay refused");
+  const nonce = usedNoncePda(m).toBase58();
+  assert.ok(
+    replay.logs.some((l) => l.includes(nonce) && l.includes("already in use")),
+    "used nonce",
+  );
   assert.equal(h.tokenBalance(traderUsdc), 25_000_000n);
 });
 
@@ -147,6 +152,10 @@ test("a message signed by a non-attester is refused and mints nothing", async ()
   const m = burnMessage({ recipient: traderUsdc, owner: trader.publicKey, amount: 1_000_000n });
   const r = await receive(m, generatePrivateKey());
   assert.equal(r.ok, false);
+  assert.ok(
+    r.logs.some((l) => l.includes("InvalidAttesterSignature")),
+    r.logs.slice(-6).join("\n"),
+  );
   assert.equal(h.tokenBalance(traderUsdc), 0n);
   assert.equal(h.svm.getAccount(usedNoncePda(m)), null);
 });
