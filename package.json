@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test:unit": "tsx --test \"tests/unit/**/*.test.ts\"",
     "test:program": "tsx --test \"tests/program/**/*.test.ts\"",
+    "cpi-proof": "npm ci --prefix sim/jupiter-cpi --silent && tsc -p sim/jupiter-cpi && tsx sim/jupiter-cpi/fetch.ts && tsx sim/jupiter-cpi/prove.ts",
     "fetch:fixtures": "tsx tests/fetch-fixtures.ts",
     "fetch:fixtures:devnet": "tsx tests/fetch-fixtures.ts --devnet",
     "lint:rust": "cargo fmt --check && cargo clippy --all-targets -- -D warnings",

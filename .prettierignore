@@ -5,4 +5,5 @@ node_modules/
 .anchor/
 tests/fixtures/
 sim/out/
+sim/jupiter-cpi/data/
 LICENSE
