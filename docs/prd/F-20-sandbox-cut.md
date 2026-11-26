@@ -118,7 +118,7 @@ stale `MockPrice` never blocks a cut; `SHRINK_FRACTION` and `SHRINK_GAP_MS` are 
    `crash()` reads `this.liqPx` instead of `this.s.liqPx`. `reset()` restores `this.size` and `this.liqPx` from
    config, then `setPrice(startPrice)`. No venue or chain call in `cut`.
 2. **`keeper/src/rescue.ts`** (~+12 / -3 lines). `RescuerDeps.simCut?: (fraction: number, mark: number) =>
-   { sizeBefore: number; sizeAfter: number; liqPx: number }`; update the `sandbox` comment. `maybeShrink`: keep the
+{ sizeBefore: number; sizeAfter: number; liqPx: number }`; update the `sandbox` comment. `maybeShrink`: keep the
    gate `dryRun || !r.params.shrinkOptIn || now() - lastShrink < SHRINK_GAP_MS`; then, if `this.d.sandbox`, return
    unless `simCut` is set, stamp `lastShrink`, call `simCut(SHRINK_FRACTION, ctx.mark)` and emit
    `{ type: "shrunk", reserve, fraction: SHRINK_FRACTION, readdedUsdc: 0, sandbox: true, ...cut, note: SIM_CUT_NOTE }`
@@ -158,7 +158,7 @@ code and of each other. Total about +175 / -17 lines, most of it tests.
    (b) after a rescue, advance past the cooldown and alarm again -> `refused_cap`, `shrunk`; (c) same two with
    `shrinkOptIn: false` -> no `shrunk`, size unchanged.
 3. **25% of the remaining size**: empty vault, alarms 60 s apart: sizes 1 -> 0.75 -> 0.5625, `fraction ===
-   SHRINK_FRACTION`, `sizeAfter === sizeBefore * (1 - SHRINK_FRACTION)`.
+SHRINK_FRACTION`, `sizeAfter === sizeBefore * (1 - SHRINK_FRACTION)`.
 4. **At most once per `SHRINK_GAP_MS`**: second alarm at `SHRINK_GAP_MS - 1000` does not cut, at `SHRINK_GAP_MS`
    it does.
 5. **liqPx moves away**: `cut` on LONG and SHORT sandboxes at the crash mark matches the formula, the distance to the
@@ -168,7 +168,7 @@ code and of each other. Total about +175 / -17 lines, most of it tests.
    `round4(newLiq * (1 + floor/2))`; `reset()` gives price 75, size 1, liqPx 60.
 7. **Events in order**: Watcher + Rescuer + Sandbox over fakes, ticks driven by the fake clock: types filtered to
    the rescue/cut set equal `["alarm", "rescue_sent", "solana_confirmed", "hl_credited", "margin_added",
-   "refused_cap", "shrunk"]`; the `shrunk` event has `sandbox: true`, `fraction`, `sizeBefore`, `sizeAfter`,
+"refused_cap", "shrunk"]`; the `shrunk` event has `sandbox: true`, `fraction`, `sizeBefore`, `sizeAfter`,
    `liqPx`, `readdedUsdc: 0`.
 8. **No agent call in sandbox mode**: across cases 2-7 the passed fake agent's `agentCalls` stays `[]` and
    `hl.position` is never called by the cut.
