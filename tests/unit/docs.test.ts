@@ -59,15 +59,22 @@ test("no prototype names in README.md or docs/*.md (PRDs record the rename on pu
 
 test("rescue-log.md links every live-run signature and hash", () => {
   const log = read("docs/rescue-log.md");
-  const ids = [
+  const ledger = "0x4b4d8e76d1d86e544cc70449a83fcc010100a65c6cdb8d26ef1639c990dc483e";
+  const [main, run1, run2] = [
     "21euaoadesCNG3a6m1Dx2JgMizossJeGpLVatwf9DZpAGyrcgWQJzNiRFEZzcNcij9fJcqshKRW5aDa5dy4weD6p",
     "WmZbHAQhojSbyU3ueE1qfvkx6teSvujqHoU4Kc1dPEiYjV3CNBk8xkMMK2wDEkZWB9FN3taUQnKFZCDja73k9qm",
     "3yRh6z5QncXHZBCbp5vb8JbtvxeFY7X96qNpTcPmbiDAXj6ZNC7QzMTnoKKstZWs7XGgND2unY7FyGW6Kye1BqaT",
-    "0x4b4d8e76d1d86e544cc70449a83fcc010100a65c6cdb8d26ef1639c990dc483e",
-    "0x65b9002f533b45140a48459e6760753c58a64486bc5700b6b5b5a28fd10715a0",
-    "0xb4b77bdfa84370c1e030b615b2694e83eb85cb3b05fb2246b0187f2220cea342",
   ];
-  // Each is a link's text, and the link goes to an explorer or Circle's record (forward txs: no HyperEVM testnet
-  // explorer resolved, so Circle's Iris message, which names the forward tx, is the link).
-  for (const id of ids) assert.ok(log.includes(`[${id}](https://`), id);
+  // [link text, a value the URL must contain]. The forward txs have no HyperEVM testnet explorer, so they link to
+  // Circle's Iris message, which is keyed by the Solana signature of the same run.
+  const links = [
+    [main, main],
+    [run1, run1],
+    [run2, run2],
+    [ledger, ledger],
+    ["0x65b9002f533b45140a48459e6760753c58a64486bc5700b6b5b5a28fd10715a0", run1],
+    ["0xb4b77bdfa84370c1e030b615b2694e83eb85cb3b05fb2246b0187f2220cea342", run2],
+  ];
+  for (const [text, inUrl] of links)
+    assert.match(log, new RegExp(`\\[${text}\\]\\(https://[^)]*${inUrl}[^)]*\\)`), text);
 });

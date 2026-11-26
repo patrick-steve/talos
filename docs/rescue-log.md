@@ -19,7 +19,9 @@ the user: 10 USDC from Solana wallet `762ypyMwFP4hgcQAYaoegovR3nbg3GZeozpMBdxDnJ
 - Solana tx
   [21euaoadesCNG3a6m1Dx2JgMizossJeGpLVatwf9DZpAGyrcgWQJzNiRFEZzcNcij9fJcqshKRW5aDa5dy4weD6p](https://solscan.io/tx/21euaoadesCNG3a6m1Dx2JgMizossJeGpLVatwf9DZpAGyrcgWQJzNiRFEZzcNcij9fJcqshKRW5aDa5dy4weD6p),
   confirmed 0.6 s after the send.
-- `maxFee` 0.303959 (from the simulation); Circle took 0.298523 (Iris `feeExecuted`, `forwardState` `COMPLETE`).
+- `maxFee` 0.298523 in the sent transaction (read from its instruction data; the script re-quotes Circle's fee on
+  every run, and an earlier dry run had printed 0.303959); Circle took 0.298523 (Iris `feeExecuted`, `forwardState`
+  `COMPLETE`).
 - 9.701477 credited to the perps balance at 18:31:26.464, **8.464 s after the burn's block time** (ledger row type
   `send`, hash
   [0x4b4d8e76d1d86e544cc70449a83fcc010100a65c6cdb8d26ef1639c990dc483e](https://app.hyperliquid.xyz/explorer/tx/0x4b4d8e76d1d86e544cc70449a83fcc010100a65c6cdb8d26ef1639c990dc483e)),
@@ -53,7 +55,8 @@ mainnet state from the mainnet transfer), 10 USDC, mock SOL price 60.42.
   [0xb4b77bdfa84370c1e030b615b2694e83eb85cb3b05fb2246b0187f2220cea342](https://iris-api-sandbox.circle.com/v2/messages/5?transactionHash=3yRh6z5QncXHZBCbp5vb8JbtvxeFY7X96qNpTcPmbiDAXj6ZNC7QzMTnoKKstZWs7XGgND2unY7FyGW6Kye1BqaT)
   on HyperEVM testnet: status 1, 9.701729 minted and moved to the CoreDepositWallet
   `0x0b80659a4076e9e93c7dbe0f10675a16a3e5c206`, which emitted a deposit for `0x5d55…21CA` of 970172900 (8-decimal
-  units, so 9.701729).
+  units, so 9.701729). These receipt details are from the operator's lookup on the HyperEVM testnet RPC; no public
+  testnet explorer link is given.
 - The keeper logged `no HyperCore credit within 120 s`, and the Hyperliquid testnet had not credited the balance at the
   time of writing. A possible cause is that the testnet's view of mainnet state lags; that is unconfirmed.
 
