@@ -61,7 +61,7 @@ Guard order in the handler, one error each (codes from F-01's enum):
 | vault < amount                                              | `InsufficientReserve` 6008   |
 | `max_fee > max_fee_cap` or `max_fee ≥ amount`               | `FeeTooHigh` 6009            |
 | last rescue < `cooldown_secs` ago (one in flight)           | `Cooldown` 6010              |
-| rolling-hour spent + amount > `max_per_hour`                | `OverHourlyCap` 6007         |
+| fixed-hour-window spent + amount > `max_per_hour`           | `OverHourlyCap` 6007         |
 | not owned by Pyth receiver / bad disc / short data          | `InvalidPriceAccount` 6011   |
 | partially verified update                                   | `PriceNotFullyVerified` 6012 |
 | feed id ≠ `pyth_feed_id`                                    | `WrongPriceFeed` 6013        |

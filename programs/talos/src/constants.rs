@@ -23,7 +23,7 @@ pub const MAX_FEE_CAP: u64 = 2_000_000;
 pub const MAX_KEEPER_ALARM_MOVE_BPS: u16 = 2_000;
 /// ...and steps are at least 30 s apart, so a keeper can't chain them in one burst.
 pub const KEEPER_ALARM_UPDATE_INTERVAL_SECS: i64 = 30;
-/// One rolling window for `max_per_hour`.
+/// Length of the fixed `max_per_hour` window; it restarts at the first rescue after it expires.
 pub const RESCUE_WINDOW_SECS: i64 = 3_600;
 
 /// Circle CCTP V2 programs, same ids on mainnet and devnet: https://developers.circle.com/cctp/solana-programs

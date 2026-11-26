@@ -106,7 +106,8 @@ Guards, in the order the handler runs them:
 | long: price > alarm × (1 + tol); short: price < alarm × (1 − tol)               | `AlarmNotCrossed`       |
 
 The program reads the spot `price`, not the EMA, scaled to 8 decimals. `WrongProgram` comes from the account
-constraints, so Anchor checks it before the handler runs.
+constraints, so Anchor checks it before the handler runs. The hourly window is fixed, not rolling: it restarts at the
+first rescue 3600 s after it began, so up to 2 × `max_per_hour` can go out across a window boundary.
 
 `RescueSent { reserve, owner, hl_recipient, amount, max_fee, pyth_price_e8, pyth_publish_time, alarm_price_e8,
 rescue_count }` is emitted after the CPI; `parseRescueSent(logs)` decodes it.
@@ -116,7 +117,8 @@ name any recipient, domain or hook. Here the keeper passes only `amount` and `ma
 (19), the forwarder as both `mint_recipient` and `destination_caller`, fast finality and the 56-byte hook from the
 reserve's stored `hl_recipient`, which is fixed at init and part of the reserve's address. So the worst a stolen
 keeper key can do is send capped amounts, paying at most `max_fee_cap` in fees each, to the owner's own HyperCore
-account, and only while a verified Pyth price is past the alarm.
+account, and only while a verified Pyth price is past the alarm (which the keeper itself can move by at most
+`keeper_alarm_move_bps` every 30 s, see `update_alarm`).
 
 ## Errors
 

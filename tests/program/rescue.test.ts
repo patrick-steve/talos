@@ -11,6 +11,7 @@ import {
 } from "../../sdk/src/cctp.js";
 import {
   ERR,
+  PROGRAM_ID,
   SIDE_LONG,
   decodeReserve,
   depositIx,
@@ -39,13 +40,13 @@ const E8 = (x: number) => BigInt(Math.round(x * 1e8));
 function setPrice(
   h: Harness,
   addr: PublicKey,
-  o: { price: number; publishTime?: bigint; feed?: string; full?: boolean; owner?: PublicKey },
+  o: { price: number; publishTime?: bigint; feed?: string; full?: boolean; owner?: PublicKey; disc?: number[] },
 ) {
   const full = o.full ?? true;
   const t = o.publishTime ?? h.now();
   const d = Buffer.alloc(8 + 32 + (full ? 1 : 2) + 84 + 8);
   let p = 0;
-  Buffer.from(PRICE_UPDATE_V2_DISC).copy(d, p);
+  Buffer.from(o.disc ?? PRICE_UPDATE_V2_DISC).copy(d, p);
   p += 8 + 32; // write authority
   d.set(full ? [1] : [0, 3], p); // Full, or Partial { num_signatures: 3 }
   p += full ? 1 : 2;
@@ -128,7 +129,9 @@ test("a valid rescue burns through Circle's real CCTP V2 to the forwarder with t
   const data = Buffer.from(msg.data);
   assert.ok(data.includes(encodeHyperCoreHook(HL)), "hook with recipient and perps dex");
   assert.ok(data.includes(evmToPubkey(CCTP_FORWARDER_MAINNET).toBuffer()), "forwarder as mint recipient");
-  assert.ok(data.includes(Buffer.from([0, 0, 0, 19])), "HyperEVM domain 19");
+  // MessageSent: disc 8, rent_payer 32, created_at 8, message len 4; then CCTP V2 header: version, source, destination.
+  const m = 52;
+  assert.deepEqual([data.readUInt32BE(m + 4), data.readUInt32BE(m + 8)], [5, 19], "Solana domain 5 to HyperEVM 19");
 
   const [evt, ...rest] = parseRescueSent(res.logs);
   assert.equal(rest.length, 0);
@@ -178,6 +181,8 @@ test("rescue rejects stale, wrong-feed, partially verified and fake price accoun
     [{ price: 69.9, feed: BTC_FEED }, ERR.WrongPriceFeed],
     [{ price: 69.9, full: false }, ERR.PriceNotFullyVerified],
     [{ price: 69.9, owner: s.stranger.publicKey }, ERR.InvalidPriceAccount],
+    [{ price: 69.9, owner: PROGRAM_ID }, ERR.InvalidPriceAccount],
+    [{ price: 69.9, disc: [0, 0, 0, 0, 0, 0, 0, 0] }, ERR.InvalidPriceAccount],
   ];
   for (const [price, code] of cases) {
     setPrice(s.h, s.price, price);
@@ -193,9 +198,12 @@ test("rescue is refused while paused", () => {
 
 test("rescue rejects a substituted CCTP program", () => {
   const s = setup();
-  const r = s.rescue(USDC(20));
-  r.ix.keys[15].pubkey = Keypair.generate().publicKey; // token_messenger_minter_program
-  expectErrorCode(s.h.send([r.ix], [s.keeper, r.ev]), ERR.WrongProgram);
+  for (const i of [14, 15]) {
+    // message_transmitter_program, token_messenger_minter_program
+    const r = s.rescue(USDC(20));
+    r.ix.keys[i].pubkey = Keypair.generate().publicKey;
+    expectErrorCode(s.h.send([r.ix], [s.keeper, r.ev]), ERR.WrongProgram);
+  }
 });
 
 test("rescue rate limits: cooldown, hourly window and its reset, vault balance", () => {
