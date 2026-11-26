@@ -1,6 +1,6 @@
 # F-02: CCTP V2 Solana to HyperCore encoding
 
-**Task:** B-04 (code side) in tasks/01-implementation.md · **Depends on:** F-00 · **PR:** <#, filled at ship>
+**Task:** B-04 (code side) in tasks/01-implementation.md · **Depends on:** F-00 · **PR:** [#5](https://github.com/patrick-steve/talos/pull/5)
 
 ## What it is
 
