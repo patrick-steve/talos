@@ -128,3 +128,70 @@ feature-specific check is `npm run verify:receive` (read-only mainnet, 5/5 MATCH
   re-fetch is only needed if the layout changes, and the attester offset is documented in the test.
 - **Large relay tx.** A legacy relay tx is too big. The fallback creates a lookup table, which costs a little SOL
   the first time.
+
+## Plan
+
+Order matters only where noted. Line counts are rough, after prettier.
+
+1. **`sdk/src/sweep.ts`** (~190 lines): the SDK port. It imports `HOOK_MAGIC`, `HYPEREVM_DOMAIN`, `SOLANA_DOMAIN`,
+   `IRIS_MAINNET`, `MESSAGE_TRANSMITTER_V2`, `TOKEN_MESSENGER_MINTER_V2` and `USDC_MINT_MAINNET` from `cctp.ts`. It
+   defines only what is new, each with a Circle source link: `IRIS_TESTNET`, `HYPEREVM_RPC`, `EVM_TOKEN_MESSENGER_V2`,
+   `DEPOSIT_FOR_BURN_TOPIC`, `RECEIVE_MESSAGE_DISC`, `TOKEN_MESSENGER_FEE_RECIPIENT_OFFSET` (109), `SWEEP_HOOK_LEN`
+   (57) and `MSG`/`BURN`. The functions are the prototype's: `decodeMessage`, `usedNoncePda`, `feeRecipientFrom`,
+   `buildReceiveMessage`, `solanaAtaHook`, `sweepActionParams`, `irisMessages`, `hyperEvmHead`, `findHyperEvmBurn`.
+   Typed `IrisMessage`, `RpcResponse` and `EvmLog` interfaces replace `any`. Account order and seeds are unchanged.
+2. **`scripts/src/verify-receive.ts`** (~110 lines), after step 1. It is shaped like `verify-cctp.ts`. It takes the
+   signatures it is given, or with none it does a throttled scan (`--limit 5 --max-scan N`) of MessageTransmitterV2
+   signatures for top-level `receive_message` txs with source domain 19. It rebuilds each one with
+   `buildReceiveMessage`, compares the data and the 20 accounts (all but #1, the caller), and prints `N/N MATCH`.
+   `--save` writes `{signature, slot, data, accounts}`. Newer tx versions it cannot read are counted, as in
+   `verify-cctp.ts`. It exits 1 on any DIFF, on a given signature that is missing, or when nothing MATCHes.
+3. **`tests/fixtures/cctp/mainnet-receives.json`**, after step 2. It is generated once with
+   `npm run verify:receive -- --save tests/fixtures/cctp/mainnet-receives.json` (read-only mainnet). It must
+   include `4QAgre…`, so pass that signature first or confirm the scan finds it. The 5/5 MATCH output goes in the
+   PR body and in `07-from-the-build.md`.
+4. **`scripts/src/sweep.ts`** (~130 lines), after step 1 and independent of steps 2–3. It is the prototype's CLI.
+   Without `--send` or `--relay`, it prints the action and the destination ATA, then calls `process.exit(0)`.
+   `HL_MAIN_PRIVATE_KEY`, `sendToEvmWithData` and `sendV0` come only after those gates. It reuses a lookup table
+   via `SWEEP_LUT`, and it keeps the 45 s head start for Circle's relayer, with `--relay-now` to skip it.
+   "Soterp" becomes Talos.
+5. **`tests/unit/sweep.test.ts`** (~110 lines), after steps 1, 3 and 4.
+6. **`tests/program/sweep-receive.test.ts`** (~120 lines), after step 1 and independent of steps 2–5. It uses
+   `createSvm({ programSo: null })`, since talos is only needed for the PDA math. `h.send`, `h.setTokenAccount` and
+   `h.tokenBalance` replace the prototype's own helpers. The attester swap is one small helper whose offsets are
+   named and documented: through `version` at `8 + 32·4 + 1 + 4 + 4`, then a u32 threshold, a u32 count and the
+   32-byte attesters.
+7. **`docs/sweep.md`** (~80 lines), independent. It covers why the route is user-signed, the four legs (sign, burn,
+   Iris, receive), Circle's relayer first with our relay as the fallback, the offsets table with links, the hook,
+   the fees, the commands and what the verifier proves.
+8. **Small edits**, independent:
+   - `package.json` gets the `sweep` and `verify:receive` scripts.
+   - `README.md` gets one link to `docs/sweep.md`.
+   - `.env.example` gets `HL_MAIN_PRIVATE_KEY=` (the trader's own key; agent keys cannot withdraw) and `SWEEP_LUT=`,
+     with comments.
+   - Tick the Done-when boxes.
+9. **Gate**, last. Run `npm run lint && npm run typecheck && npm run test:unit && npm run lint:rust`. Run
+   `anchor build --arch v0` only if `target/deploy/talos.so` is missing. Then run `npm run test:program`.
+
+Steps 1 → 2 → 3 → 5 are a chain. Steps 4, 6, 7 and 8 can run in parallel once step 1 exists. That is about 550 lines
+of new TS and 80 lines of docs.
+
+**Test cases** (one per Done-when item, plus the guards):
+
+| #   | File                  | Test                                                                                                                                                                                                        |
+| --- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | unit/sweep            | `solanaAtaHook(OWNER)` equals the last 57 bytes of the 117-byte `REAL_HOOK` from `4QAgre…`. `sweepActionParams` gives `AmRo9H7N…`, chain 5, base58, `sourceDex ""` and `"spot"` with `fromSpot`.            |
+| 2   | unit/sweep            | Each pinned receive decodes to source 19, dest 5, recipient TMM, `mintRecipient` = account #15, nonce = bytes 12..44 and `amount > feeExecuted >= 0`.                                                       |
+| 3   | unit/sweep            | Each pinned receive, rebuilt with the real payer and the fee recipient taken from account #14's ATA owner, gives the same data and the same 20 keys except #1.                                              |
+| 4   | unit/sweep            | The builder throws for a recipient that is not TMM and for destination 6.                                                                                                                                   |
+| 5   | unit/sweep (guard)    | `usedNoncePda` = account #4 of each pinned receive. `feeRecipientFrom` reads offset 109 of a synthetic buffer.                                                                                              |
+| 6   | unit/sweep (guard)    | Static check of `scripts/src/sweep.ts`: `sendToEvmWithData` appears once, after the `--send` dry-run exit. `sendTransaction` appears once, inside `sendV0`, which only the `--relay`/`--send` path reaches. |
+| 7   | program/sweep-receive | A 25 USDC receive mints to the trader's ATA, and the used-nonce PDA then exists.                                                                                                                            |
+| 8   | program/sweep-receive | Replaying the same message fails, and the balance stays 25.                                                                                                                                                 |
+| 9   | program/sweep-receive | A message signed by a random key fails, and nothing is minted.                                                                                                                                              |
+| 10  | program/sweep-receive | A finality-1000 receive with a 0.05 fee into `vaultAta(reservePda(...))` leaves 9.95 USDC in the vault.                                                                                                     |
+| 11  | program/sweep-receive | The builder refuses domain 6 before anything is sent.                                                                                                                                                       |
+| 12  | manual, read-only     | `npm run verify:receive` prints `5/5 MATCH`.                                                                                                                                                                |
+
+**Not in this PR:** a separate `find-receives.ts` (folded into the verifier), any change to the fixture fetcher, and
+any Rust change.
