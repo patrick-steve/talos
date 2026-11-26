@@ -234,8 +234,10 @@ async function preflight(c: Command, d: Deps) {
   let why: string;
   try {
     const r = await checkRecipient(c.hl, { testnet: !d.mint.equals(USDC_MINT_MAINNET), fetch: d.fetch });
-    if (r.note) d.log(`recipient ${r.role}: ${r.note}`);
-    if (r.ok) return;
+    if (r.ok) {
+      if (r.note) d.log(`recipient ${r.role}: ${r.note}`);
+      return;
+    }
     why = r.note;
   } catch (e) {
     why = `recipient check failed: ${(e as Error).message}`;

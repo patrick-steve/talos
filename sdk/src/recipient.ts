@@ -14,7 +14,8 @@ export interface RecipientCheck {
  * Rules from https://developers.circle.com/cctp/concepts/cctp-on-hypercore ("Testnet recipient address
  * limitations"): on testnet the address must already exist on HyperCore mainnet, transfers to one without mainnet
  * state fail silently, and an existing one receives at most $1000 testnet USDC. On mainnet a new account is credited
- * in full and pays a 1 USDC activation fee on its first outbound action. Any failed or odd answer throws, never ok.
+ * in full and pays a 1 USDC activation fee on its first outbound action. Any failed, stalled (10 s) or odd answer
+ * throws, never ok.
  */
 export async function checkRecipient(
   hlUser: string,
@@ -24,6 +25,7 @@ export async function checkRecipient(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ type: "userRole", user: hlUser }),
+    signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`userRole for ${hlUser}: HTTP ${res.status}`);
   const role: unknown = ((await res.json()) as { role?: unknown } | null)?.role;

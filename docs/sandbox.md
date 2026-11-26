@@ -112,9 +112,10 @@ recipient's `userRole` was `missing` on mainnet. So the sandbox recipient must b
 and it receives at most $1000 of testnet USDC.
 
 `checkRecipient` in the SDK asks the mainnet info endpoint for `userRole`. `reserve init` with a non-mainnet mint
-refuses a `missing` address unless `--force-recipient` is given. A keeper with `testnetHl` drops such a position at
-startup with an `error` event, and a testnet credit timeout names this as the likely cause. On mainnet a new account
-is fine: Circle credits it in full and charges a 1 USDC activation fee on its first outbound action.
+refuses a `missing` address, or one whose check fails, unless `--force-recipient` is given. A keeper with
+`testnetHl` drops such a position, or one whose check fails, at startup with an `error` event, and a testnet credit
+timeout names this as the likely cause. On mainnet a new account is fine: Circle credits it in full and charges a
+1 USDC activation fee on its first outbound action.
 
 ## Why it can't exist on mainnet
 
