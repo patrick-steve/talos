@@ -99,3 +99,92 @@ Files after this PR: `programs/talos/src/{lib,state,errors,constants}.rs`, `sdk/
 - Keeper moves are bounded relative to the current alarm, so repeated 30 s steps can drift far over time; this is
   the prototype's accepted trade-off (docs/security-model.md: "move the alarm a little at a time"); the owner
   can pause or change the keeper.
+
+## Plan
+
+Line counts are rough, after `prettier` / `cargo fmt` (120 / 100 columns; no `rustfmt.toml`, so `cargo fmt`
+rewraps the prototype's long lines; that is expected).
+
+### Steps
+
+1. **Rust program** (one unit, in this order so each file compiles against the last):
+   - `programs/talos/src/constants.rs` (~20, new): `RESERVE_SEED`, `USDC_MINT` (mainnet / `devnet` cfg), the six
+     parameter bounds, `KEEPER_ALARM_UPDATE_INTERVAL_SECS`, each with a one-line why. No CCTP, Pyth, forwarder or
+     `RESCUE_WINDOW_SECS` (F-05).
+   - `programs/talos/src/errors.rs` (~45, new): `ReserveError` copied verbatim, `SandboxOnly` dropped (last
+     variant, so `InvalidParams` 6000 … `Overflow` 6019 are unchanged).
+   - `programs/talos/src/state.rs` (~85, new): `SIDE_*`, `ReserveParams` + `validate`, `Reserve`, `AlarmUpdated`,
+     verbatim field order. Adds a size comment on `Reserve` (8 + 240 = 248, params 110) and on `ReserveParams`.
+     No `RescueSent`, `MockPrice`, `MOCK_PRICE_SEED`.
+   - `programs/talos/src/lib.rs` (~190, rewrite of the skeleton): module doc (owner-side rules only; rescue
+     wording arrives with F-05), `pub mod constants/errors/state`, same `declare_id!`, `pub mod talos` with
+     `init_reserve`, `deposit`, `withdraw`, `update_params`, `set_paused`, `update_alarm` (bodies verbatim), and
+     `InitReserve`, `Deposit`, `Withdraw`, `OwnerOnly`, `UpdateAlarm` (verbatim). Drop `use anchor_spl as _;`
+     now that `anchor_spl::token` is used. Arithmetic stays as in the prototype: the keeper-step product is u128
+     from u64 × u16 (cannot overflow) and the time difference is i64 seconds, with `overflow-checks = true`.
+   - Then `cargo fmt`, `anchor build --arch v0` in WSL, and the IDL check (below).
+2. **SDK** (independent of step 1; pure TS):
+   - `sdk/src/program.ts` (~190, new): ported from the prototype minus `rescueIx`, `parseRescueSent`, sandbox
+     items, the `cctp.js` import and the `SYSVAR_RENT_PUBKEY` re-export. Adds `USDC_MINT_MAINNET` /
+     `USDC_MINT_DEVNET` (Circle docs link) and `ERR` (`InvalidParams: 6000` … `Overflow: 6019`). Discriminators
+     stay hard-coded bytes from the IDL (unit test proves them). Module header says "talos program client".
+   - `tests/helpers/addresses.ts` (~3 changed): re-export `PROGRAM_ID` and build `USDC_MINT` from
+     `sdk/src/program.ts`, so the addresses live in one place (program.ts imports no litesvm, so unit tests still
+     run on any OS).
+   - `tests/unit/program-sdk.test.ts` (~80, new): see Done-when 7.
+3. **Program tests** (needs 1 and 2): `tests/program/owner.test.ts` (~250, new). A `setup()` helper gives a fresh
+   `createSvm()` with owner, keeper and stranger funded, owner USDC ATA holding 500 USDC (`setTokenAccount`), a
+   stranger USDC ATA, `params(over)` (prototype defaults: alarm 70, tolerance 50, age 60, 50/80 USDC caps,
+   cooldown 30, fee cap 0.5, keeper move 1000 bps) and, optionally, the reserve already initialised. Fresh SVM per
+   `test()` so cases are independent. A small local `alarmEvents(logs)` decodes `Program data:` lines whose first
+   8 bytes are `sha256("event:AlarmUpdated")[..8]`. Anchor codes as named local constants: `CONSTRAINT_HAS_ONE`
+   2001, `CONSTRAINT_ADDRESS` 2012, `CONSTRAINT_TOKEN_OWNER` 2015 (anchor-lang-error 1.2.2).
+4. **Docs** (independent, can run alongside 2 and 3): `docs/program.md` (~70, new): PDAs and seeds, the `Reserve`
+   byte table (offsets, 248 bytes), the `validate` bounds, an instruction table (name, signer, args, accounts,
+   guards, error), error codes, "withdraw ignores pause; no admin". Link it from `README.md` only if it has a docs
+   list (one line).
+5. **Gates and close-out**: `npm run lint`, `typecheck`, `test:unit`, `lint:rust`, `test:program` in WSL; tick the
+   Done-when boxes; record counts for the PR body. Marketing hand-off line in
+   `tasks/marketing/07-from-the-build.md` (owner can always withdraw, even paused, proven in LiteSVM) once the PR
+   number exists.
+
+Independent: 1 ∥ 2 ∥ 4. Step 3 needs the built `.so` (1) and the SDK (2). Step 5 last.
+
+### Tests (one block per Done-when item)
+
+1. `init_reserve` stores state: owner, `hlRecipient`, mint, keeper, full params equal what was sent (deep equal
+   via `decodeReserve`); `paused` false, counters 0, `lastAlarmUpdateTs` = clock; account data length 248, owner
+   = `PROGRAM_ID`; vault ATA exists, owned by the reserve, 0 USDC.
+2. `init_reserve` rejects: zero recipient → `ERR.InvalidRecipient`; non-USDC mint → 2012. Table, one row per
+   bound → `ERR.InvalidParams`: side 2; alarm 0; tolerance 201; age 4; age 121; `maxPerRescue` 0;
+   `maxPerHour` < `maxPerRescue`; cooldown 9; fee cap 2_000_001; keeper move 2001; keeper = default. One
+   accepting row at every edge (tolerance 200, age 5 and 120, cooldown 10, fee cap 2 USDC, move 2000,
+   `maxPerHour == maxPerRescue`) succeeds.
+3. `deposit`: 100 USDC moves owner ATA → vault (both balances checked); zero → `ERR.ZeroAmount`; stranger
+   signing for the reserve → 2001.
+4. `withdraw`: owner withdraws 10 of 100 (vault 90, owner +10); stranger → 2001; zero → `ERR.ZeroAmount`;
+   101 → `ERR.InsufficientReserve`; into a stranger-owned token account → 2015; after `set_paused(true)` the owner
+   still withdraws.
+5. `update_params` / `set_paused`: owner updates params (decoded params equal the new ones; a changed alarm emits
+   `AlarmUpdated { by_keeper: false }`); owner pauses and unpauses (decoded `paused`); keeper and stranger → 2001
+   on both; invalid params (e.g. tolerance 201) → `ERR.InvalidParams`.
+6. `update_alarm`: keeper waits 30 s after init, moves 70 → 66.5 (5%) and it emits
+   `AlarmUpdated { by_keeper: true, old, new }`; exactly 10% (70 → 63) is accepted after another 30 s; 70 → 62.9
+   (> 10%) → `ERR.AlarmMoveTooLarge`; a second keeper move 5 s later → `ERR.AlarmMoveTooLarge`; within 30 s of
+   init → `ERR.AlarmMoveTooLarge`; stranger → `ERR.NotOwnerOrKeeper`; owner sets 50 immediately (no step, no
+   interval); zero from owner or keeper → `ERR.InvalidParams`; the recipient never changes.
+7. `tests/unit/program-sdk.test.ts`: each builder's data starts with `sha256("global:<snake_name>")[..8]` and
+   carries its args in Borsh order (e.g. `withdrawIx` data = disc + u64 LE; `initReserveIx` data length
+   8 + 20 + 110); `decodeReserve` round-trips a hand-built buffer prefixed with `sha256("account:Reserve")[..8]`
+   and throws on another prefix; `reservePda` equals `findProgramAddressSync(["reserve", owner, 20 bytes])`;
+   `vaultAta` is the off-curve USDC ATA; `evmBytes` rejects short / non-hex / 0x-less-bad input and accepts mixed
+   case; `feedIdBytes` rejects 63 chars; `ERR` names and codes match the variant order parsed from
+   `programs/talos/src/errors.rs`; SDK `PROGRAM_ID` matches `declare_id!` in `lib.rs`.
+8. `docs/program.md` reviewed against the code (no test).
+
+### Feature-specific check
+
+After `anchor build --arch v0`, compare `target/idl/talos.json` with
+`../margin-reserve/target/idl/margin_reserve.json`: for the six instructions, their arg names/types and account
+names in order, plus the `Reserve` account and `AlarmUpdated` event discriminators, must be identical (a short
+`node -e` over both JSON files; output pasted into the PR, not committed).
