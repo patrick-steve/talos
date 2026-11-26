@@ -106,3 +106,79 @@ verifier: nothing here touches CCTP or Pyth bytes.
   the safe direction, and raising it is an owner action anyway.
 - **A legitimate keeper can lag a fast-moving liquidation price** by more than one bound per hour. The owner (or the
   SDK `protect` flow) can always set the alarm directly; noted in the security model.
+
+## Plan
+
+No prototype code to port: `margin-reserve` has only the per-step rule (it has no anchor or window), so this is a new
+change on top of the F-01 port. Line counts are rough net changes.
+
+**Steps (in order):**
+
+1. **Rust state + constant** (~12 lines)
+   - `programs/talos/src/constants.rs`: add `ALARM_WINDOW_SECS: i64 = 3_600`, with a one-line why comment.
+   - `programs/talos/src/state.rs`: append `alarm_anchor_e8: u64` and `alarm_window_start: i64` to `Reserve` (after
+     `total_rescued`), with doc comments. Change the size comment to `8 + 256 = 264`. Add
+     `impl Reserve { pub fn reanchor(&mut self, now: i64) }`, which sets anchor = `params.alarm_price_e8` and
+     window_start = `now`. `layout_sizes` asserts 264.
+2. **Rust instructions** (`programs/talos/src/lib.rs`, ~10 lines changed)
+   - `init_reserve`: `r.reanchor(now)`, using the same `now` as `last_alarm_update_ts`.
+   - `update_params`: `r.reanchor(now)` after `r.params = params`.
+   - `update_alarm`: the keeper branch keeps the 30 s interval check. Then, if `now - r.alarm_window_start >=
+     ALARM_WINDOW_SECS`, call `r.reanchor(now)`, which anchors to the current alarm because the new one is not written
+     yet. Replace the step check with the anchor check: `anchor.abs_diff(new) * 10_000 <= anchor * bps` (u128),
+     error `AlarmMoveTooLarge`. The owner branch calls `r.reanchor(now)` after writing the new alarm. Update the
+     doc comment on `update_alarm` to say "within `keeper_alarm_move_bps` of the window's anchor, per hour".
+3. **SDK** (`sdk/src/program.ts`, ~4 lines): add `alarmAnchorE8: bigint` and `alarmWindowStart: bigint` to
+   `ReserveAccount`; `decodeReserve` reads `r.u64()` and `r.i64()` after `totalRescued`. `getReserve` and
+   `scripts/src/reserve.ts` need no change.
+4. **Unit tests** (~8 lines)
+   - `tests/unit/program-sdk.test.ts`: append `u64(7n), u64(8n)` to the body. The length assert changes from 240 to
+     256, and the expected value gains `alarmAnchorE8: 7n, alarmWindowStart: 8n`.
+   - `tests/unit/keeper-rescue.test.ts`: the `ReserveAccount` fixture literal gains `alarmAnchorE8: 0n,
+     alarmWindowStart: 0n` (typecheck).
+5. **Build**: `anchor build --arch v0`, then `npm run build:sandbox`. This regenerates the IDL and types.
+6. **Program tests** (`tests/program/owner.test.ts`, ~45 lines). Params: alarm 70, `keeper_alarm_move_bps` 1000,
+   so the first band is [63, 77].
+   - Init test: `acc.data.length === 264`; `alarmAnchorE8 === E8(70)`; `alarmWindowStart === s.h.now()`.
+   - Existing "update_alarm" test: the second keeper step goes from 59.85 to 63 (exactly 10% of the anchor 70), and
+     the owner-event assert's `old` changes from 59.85 to 63. Everything else stays: within 30 s refused, 62.9 over
+     10% refused, the 5 s interval, stranger, zero alarm, owner 50/120, 132.1 upward refused.
+   - New test "update_alarm: keeper drift is bounded per hour from the anchor":
+     a. chained steps: +30 s keeper 66.5 ok; +30 s keeper 63 ok (exactly on the bound); +30 s keeper 62.99 refused
+        `AlarmMoveTooLarge` (only 0.02% from 63, so the old per-step rule would have passed it); +30 s keeper 77
+        ok (the upper edge, a 22% step, still inside the band); state: anchor 70, window start unchanged.
+     b. window expiry: +30 s keeper 84 refused (outside [63, 77]). Advance to window start + `ALARM_WINDOW_SECS`;
+        keeper 84 now ok (inside the new band [69.3, 84.7] around the re-anchor 77). Assert anchor = E8(77) and
+        window start = now. Then +30 s keeper 84.7 ok (exactly the new upper bound), and +30 s keeper 69.29 refused
+        (past 77 − 7.7).
+   - New test "update_alarm: owner writes are unrestricted and re-anchor":
+     c. owner alarm 100 right after a keeper move (no interval, 43% away); anchor = E8(100), window start = now; +30 s
+     keeper 110 ok, +30 s keeper 110.01 refused; owner `update_params` with alarm 50 gives anchor E8(50); +30 s
+     keeper 45 ok, +30 s keeper 44.99 refused.
+7. **Docs** (~25 lines)
+   - `docs/program.md`: the size goes from 248 to 264 bytes. Add layout rows 248 `alarm_anchor_e8` and 256
+     `alarm_window_start`. The `update_alarm` guard row becomes "keeper move > `keeper_alarm_move_bps` from the
+     window's anchor (1 h, re-anchored on expiry and on every owner write) or < 30 s apart `AlarmMoveTooLarge`".
+     The rescue note at lines 123-124 is updated to match.
+   - `docs/security-model.md`: in trigger-model item 2, replace "per update" with "per hour from the anchor". The
+     keeper-stolen bullet gives the bound: at most b per window, worst case (1+b)²−1 in any hour (21% at 10%,
+     44% at 20%), then b per further hour. It says that a stolen key now needs hours, not minutes, which gives the
+     owner time to pause. Limits adds one bullet: the window-edge burst, and that a legitimate keeper can lag a
+     liquidation price that moves fast; the owner or `protect` resets the alarm. The keeper actor row names the
+     new owner.test.ts test.
+   - `README.md` line 61: "only within a band (at most 20%, default 10%) of the alarm at the start of each hour,
+     at most every 30 s". Update the `test:program` count in "What's verified" (42 to 44).
+8. **Marketing** (`tasks/marketing/07-from-the-build.md`, outside the repo): add one row (F-16): "A stolen keeper
+   key can move the alarm at most `keeper_alarm_move_bps` from its anchor per hour (worst case 21% in any 60 min at
+   the 10% default, 44% at the 20% max); before, about 30% in 1.5 min". Evidence: owner.test.ts plus
+   security-model.md. Caveat: LiteSVM, unaudited. The PR number is filled at ship.
+9. **Checks**: `npm run lint`, `npm run typecheck`, `npm run test:unit`, `npm run test:program`, `npm run lint:rust`.
+
+**Independent steps:** 1 and 2 are sequential (Rust). Steps 3–4 (SDK and unit tests) and 7–8 (docs) do not depend on
+the Rust work and can be done in any order. Step 6 needs 1–5. Step 9 is last.
+
+**Guards covered:** keeper 30 s interval (existing), stranger `NotOwnerOrKeeper` (existing), zero alarm
+`InvalidParams` (existing), drift past the band down and up (6a, 6b, 6c), exact band edges pass (6a, 6b, 6c),
+re-anchor on expiry (6b), owner unrestricted and re-anchoring via both `update_alarm` and `update_params` (6c).
+
+**Total:** about 15 Rust, 4 SDK, 55 test and 30 doc lines.
