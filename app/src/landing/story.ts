@@ -1,6 +1,6 @@
 // The landing story's model: the steps of scenes 1-6, what the chart shows at each (the scene-state reducer), the
 // arithmetic the copy quotes and the time labels. Pure, no DOM: tests/unit/landing-story.test.ts loads it as is.
-import { chartLabel, priceAt, reveal, type End, type Lane, type Marks, type Point } from "../chart.js";
+import { chartLabel, clock, priceAt, reveal, type End, type Lane, type Marks, type Point } from "../chart.js";
 
 type Ev = { t: number; kind: string; price: number };
 type Act = { entry: number; entryPrice: number; lev: number; points: number[][]; events: Record<LaneId, Ev[]> };
@@ -26,18 +26,17 @@ export function liqPrice(entry: number, notional: number, margin: number, maint:
 }
 
 /** What reaches the margin: the reserve (reserveX x margin) less the CCTP fast fee and the forwarder fee. */
-export const landedBackup = (sim: Sim, margin: number) =>
-  sim.reserveX * margin * (1 - sim.cctpFastFee) - sim.forwardFeeUsdc;
+const landedBackup = (sim: Sim, margin: number) => sim.reserveX * margin * (1 - sim.cctpFastFee) - sim.forwardFeeUsdc;
 
 /** A long's profit at `price`, before fees and funding. */
 export const pnlAt = (entry: number, notional: number, price: number) => (notional / entry) * (price - entry);
 
 /** Act 2's Talos liquidation line: the backup lands, then each 25% cut realizes its part (sim/lanes.ts costs). */
-export function cutLine(act: Act, sim: Sim): { line: Point[]; left: number } {
+function cutLine(act: Act, sim: Sim): { line: Point[]; left: number } {
   const P0 = act.entryPrice;
   let q = sim.notional / P0;
   let m = sim.notional / act.lev;
-  const liq = () => cents((q * P0 - m) / (q * (1 - sim.maint)));
+  const liq = () => cents(liqPrice(P0, q * P0, m, sim.maint));
   const line: Point[] = [{ t: act.entry, price: liq() }];
   for (const e of act.events.talos) {
     if (e.kind === "rescue_landed") m += landedBackup(sim, sim.notional / act.lev);
@@ -52,6 +51,8 @@ export function cutLine(act: Act, sim: Sim): { line: Point[]; left: number } {
 }
 
 const cents = (p: number) => Math.round(p * 100) / 100;
+/** A daily candle's close: 23:59:59 UTC on its date. */
+const closeAt = (date: string) => Date.parse(date) / 1000 + 86_399;
 const pts = (a: Act): Point[] => a.points.map(([t, price]) => ({ t, price }));
 function at(a: Act, lane: LaneId, kind: string): number {
   const e = a.events[lane].find((v) => v.kind === kind);
@@ -73,7 +74,7 @@ export function facts(d: StoryData, daily: Daily) {
     alarm: at(act1, "talos", "alarm_rescue_sent"),
     landed: at(act1, "talos", "rescue_landed"),
     liquidated: at(act1, "none", "liquidated"),
-    monday: { ...monday, t: Date.parse(monday.date) / 1000 + 86_399 }, // the candle's close, 23:59:59 UTC
+    monday: { ...monday, t: closeAt(monday.date) },
     pnl: pnlAt(act1.entryPrice, sim.notional, monday.close),
     act2: {
       alarm: at(act2, "talos", "alarm_rescue_sent"),
@@ -86,7 +87,6 @@ export function facts(d: StoryData, daily: Daily) {
     },
   };
 }
-export type Facts = ReturnType<typeof facts>;
 
 // Times: the story is told in UTC ("9:14:21 p.m."), and the visitor sees the same moment in their own zone.
 function parts(t: number, timeZone: string) {
@@ -117,9 +117,8 @@ export function timeLabel(t: number, timeZone: string): string {
 
 /** The stage clock, mono and 24 h: "Fri Oct 10 21:14:21". */
 export function stamp(t: number, timeZone: string): string {
-  const p = parts(t, timeZone);
   const md = new Intl.DateTimeFormat("en-US", { timeZone, month: "short", day: "numeric" }).format(new Date(t * 1000));
-  return `${p.weekday} ${md} ${p.hour.padStart(2, "0")}:${p.minute}:${p.second}`;
+  return `${parts(t, timeZone).weekday} ${md} ${clock(t, timeZone)}`;
 }
 
 /** A UTC date in the story's words: "Friday, Oct 10, 2025", "Monday", "Oct 13". */
@@ -158,10 +157,7 @@ export function buildStory(d: StoryData, daily: Daily, zone: string): StepState[
   const end1 = a1[a1.length - 1].t;
   const end2 = a2[a2.length - 1].t;
   // Days: the night's line, then each day's close at 23:59:59 UTC.
-  const days = [
-    ...a1,
-    ...daily.days.map((v) => ({ t: Date.parse(v.date) / 1000 + 86_399, price: v.close })).filter((p) => p.t > end1),
-  ];
+  const days = [...a1, ...daily.days.map((v) => ({ t: closeAt(v.date), price: v.close })).filter((p) => p.t > end1)];
   const brk = Math.floor(f.alarm / 60) * 60; // the minute the wick starts
   const before = cents(f.liqBefore);
   const bare: Marks = { liq: [{ t: act1.entry, price: before }], end: { t: f.liquidated, kind: "liquidated" } };
@@ -262,7 +258,8 @@ export function buildStory(d: StoryData, daily: Daily, zone: string): StepState[
       ["p", `${hm(f.landed)} Backup lands from your own Solana wallet. Liquidation line drops.`],
       ["n", `${slide} (our arithmetic)`],
     ]),
-    step(5, "act1", rescued, f.liquidated, [["p", `${hm(f.liquidated)} The wick passes.`]]),
+    // The time is when you'd have been liquidated; the frame runs to the night's end, past its low.
+    step(5, "act1", rescued, end1, [["p", `${hm(f.liquidated)} The wick passes.`]]),
     step(
       5,
       "days",
@@ -272,7 +269,7 @@ export function buildStory(d: StoryData, daily: Daily, zone: string): StepState[
         ["p", `${date(f.monday.t, { weekday: "long" })}: you're up about ${usd(f.pnl)}.`],
         ["n", `${up}: our arithmetic, before fees and funding`],
       ],
-      { from: f.liquidated },
+      { from: end1 },
     ),
     step(6, "act2", act2Marks, f.act2.alarm - 60, [
       ["h", "Some nights, money isn't enough."],
@@ -309,5 +306,7 @@ export function endFrame(s: StepState, now = s.now) {
 /** The chart's text for a step, read in order with the step's words. */
 export function stepSummary(s: StepState): string {
   const v = endFrame(s);
-  return `Chart, ${s.caveat}: ${chartLabel(v.points, v.marks, v.lanes)}.`;
+  const md = (t: number) => date(t, { month: "short", day: "numeric" });
+  const span = s.series === "days" ? ` from ${md(s.points[0].t)} to ${md(s.now)}` : ""; // the label's clock is HH:MM
+  return `Chart, ${s.caveat}${span}: ${chartLabel(v.points, v.marks, v.lanes)}.`;
 }

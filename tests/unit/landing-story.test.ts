@@ -56,13 +56,15 @@ test("Act 2: six cuts leave 18% of the size; parked margin dies 4 s after cut th
 
 test("the copy's claims hold on the data: SOL falls $20 within minutes of 9:12 p.m.", () => {
   const brk = utc("21:12:00");
-  const after = data.act1.points.filter((p: number[]) => p[0] >= brk).map((p: number[]) => p[1]);
-  assert.ok(after[0] - Math.min(...after) >= 20);
+  const fall = data.act1.points
+    .filter((p: number[]) => p[0] >= brk && p[0] <= brk + 15 * 60)
+    .map((p: number[]) => p[1]);
+  assert.ok(fall[0] - Math.min(...fall) >= 20, "a $20 fall within 15 minutes");
   assert.match(text(steps[1]), /^9:12 p\.m\. Something breaks\./);
   assert.match(text(steps[2]), /9:14:21 p\.m\. Liquidated\. Your \$100 is gone\./);
 });
 
-test("sceneState: no liquidated mark before Scene 3, no blue before Scene 5, green only in Scenes 5-6", () => {
+test("buildStory: no liquidated mark before Scene 3, no blue before Scene 5, green only in Scenes 5-6", () => {
   for (const s of steps) {
     const shown = ends(s);
     if (s.scene < 3) assert.equal(shown.length, 0, `scene ${s.scene} shows no outcome`);
@@ -77,9 +79,13 @@ test("sceneState: no liquidated mark before Scene 3, no blue before Scene 5, gre
   assert.equal(ends(steps[2])[0]?.kind, "liquidated");
   assert.equal(ends(steps[2])[0]?.t, utc("21:14:21"));
   assert.equal(ends(steps[3])[0]?.kind, "liquidated", "the zoom out keeps the red mark");
+  // The line reaches the liq line at the red mark: the liquidation second keeps its low.
+  const at = data.act1.points.find((p: number[]) => p[0] === f.liquidated);
+  assert.ok(at[1] <= Math.round(f.liqBefore * 100) / 100, `price ${at[1]} at the liquidation`);
+  assert.match(stepSummary(steps[3]), /from Oct 10 to Oct 13/, "the zoom out says it spans days");
 });
 
-test("sceneState: Scene 5 rewinds, the alarm and the backup come in order, the liq line slides, still open", () => {
+test("buildStory: Scene 5 rewinds, the alarm and the backup come in order, the liq line slides, still open", () => {
   const five = steps.filter((s) => s.scene === 5);
   assert.equal(five[0].from, data.act1.points[data.act1.points.length - 1][0], "rewinds from the night's end");
   assert.ok(five[0].now < five[0].from);
@@ -90,10 +96,15 @@ test("sceneState: Scene 5 rewinds, the alarm and the backup come in order, the l
   assert.equal(c.marks.liq.length, 2);
   assert.deepEqual(c.marks.backup, { from: utc("21:12:29"), to: utc("21:12:41") });
   assert.equal(d.marks.end?.kind, "open");
+  const low = Math.min(...data.act1.points.map((p: number[]) => p[1]));
+  assert.ok(
+    d.points.some((p) => p.price === low),
+    "'the wick passes' shows the night's low",
+  );
   assert.equal(ends(five[4])[0]?.kind, "open", "Monday: still open");
 });
 
-test("sceneState: Scene 6 draws three lanes on one line, six cuts and 'still open, 18% of size'", () => {
+test("buildStory: Scene 6 draws three lanes on one line, six cuts and 'still open, 18% of size'", () => {
   const six = steps.filter((s) => s.scene === 6);
   for (const s of six)
     assert.deepEqual(
@@ -134,7 +145,7 @@ test("times read in UTC and in the visitor's zone", () => {
 
 // 08 §4 and 09 §6, "not on the page": words the story must never use.
 const BANNED =
-  /\b(safe|secure|audited|trustless|insured|risk-free|never|protected|guaranteed|instant|crash-proof|yield|AI-powered|7 seconds)\b/i;
+  /\b(safe|secure|audited|trustless|insured|risk-free|never|protect(ed)?|guaranteed|instant|crash-proof|yield|AI-powered|7 seconds|7\.4 s|credited in 1 s|live on mainnet|beats parking|can't cost you a cent|earns while it waits)\b/i;
 
 test("copy: no em dashes and none of the banned words", () => {
   const copy = [...steps.flatMap((s) => [text(s), s.caveat, stepSummary(s)])];

@@ -67,6 +67,10 @@ visit, screen-reader and reduced-motion visitors.
 
 ## Changed in build
 
+- The scene-state reducer is `buildStory(data, daily, zone)`, which returns every step's state at once (not a
+  `sceneState(step)` over a `STEPS` list); `Scenes.tsx` holds the built steps.
+- A liquidation second keeps its low, not its close, so the drawn line meets the liq line at the red mark. "The wick
+  passes" keeps its 9:14:21 time but its frame runs to the night's end, past the $174.28 low.
 - F-25 merged before coding, so the scenes import `PriceChart` and `chart.ts` directly; no adapter was written.
 - The model is `app/src/landing/story.ts` and the component `Scenes.tsx` (a `Story.tsx` would clash with `story.ts` on
   case-insensitive disks).

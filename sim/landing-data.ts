@@ -8,7 +8,6 @@ import { MAINT, START, loadKlines } from "./klines.js";
 import {
   CCTP_FAST_FEE,
   FORWARD_FEE_USDC,
-  LAND_SECS,
   NOTIONAL,
   RESERVE_X,
   SHRINK_FRACTION,
@@ -29,10 +28,17 @@ export const DAILY_URL = `https://data-api.binance.vision/api/v3/klines?symbol=S
 export type Sample = [number, number];
 
 /**
- * Each bucket keeps its first close, its lowest low and its highest close; the `keep` seconds (events) keep their close.
+ * Each bucket keeps its first close, its lowest low and its highest close; the `keep` seconds (events) keep their close
+ * and the `keepLow` seconds (liquidations) their low, so the line meets the liq line where the red mark sits.
  * A low wins a shared second, so every bucket low (and so the global low) survives: a wick is never smoothed away.
  */
-export function downsample(close: number[], low: number[], keep: number[], buckets: number): Sample[] {
+export function downsample(
+  close: number[],
+  low: number[],
+  keep: number[],
+  buckets: number,
+  keepLow: number[] = [],
+): Sample[] {
   const size = Math.ceil(close.length / buckets);
   const at = new Map<number, number>();
   for (let b = 0; b < close.length; b += size) {
@@ -42,6 +48,7 @@ export function downsample(close: number[], low: number[], keep: number[], bucke
     at.set(hi, close[hi]);
   }
   for (const i of keep) at.set(i, close[i]);
+  for (const i of keepLow) at.set(i, low[i]);
   at.set(close.length - 1, close[close.length - 1]);
   for (let b = 0; b < close.length; b += size) {
     let lo = b;
@@ -64,17 +71,21 @@ type Featured = {
 
 const unix = (iso: string) => Date.parse(iso) / 1000;
 
-/** One act in unix seconds: the downsampled line and each lane's events, with the close at that second. */
+/** One act in unix seconds: the downsampled line and each lane's events, with the price at that second (a liquidation's low). */
 function act(f: Featured, close: number[], low: number[], offset: number) {
   const t0 = unix(f.entryTime);
   const events = Object.fromEntries(
     (["none", "static", "talos"] as const).map((l) => [
       l,
-      f.lanes[l].events.map((e) => ({ t: t0 + offset + e.t, kind: e.kind, price: close[offset + e.t] })),
+      f.lanes[l].events.map((e) => {
+        const i = offset + e.t;
+        return { t: t0 + i, kind: e.kind, price: e.kind === "liquidated" ? low[i] : close[i] };
+      }),
     ]),
   );
-  const keep = Object.values(events).flatMap((es) => es.map((e) => e.t - t0));
-  const points = downsample(close, low, keep, BUCKETS).map(([i, p]) => [t0 + i, p]);
+  const all = Object.values(events).flat();
+  const secs = (liq: boolean) => all.filter((e) => (e.kind === "liquidated") === liq).map((e) => e.t - t0);
+  const points = downsample(close, low, secs(false), BUCKETS, secs(true)).map(([i, p]) => [t0 + i, p]);
   return { entry: t0, entryPrice: f.entryPrice, lev: f.lev, points, events };
 }
 
@@ -92,7 +103,6 @@ async function main() {
     sim: {
       notional: NOTIONAL,
       reserveX: RESERVE_X,
-      landSecs: LAND_SECS,
       maint: MAINT.SOL,
       cctpFastFee: CCTP_FAST_FEE,
       forwardFeeUsdc: FORWARD_FEE_USDC,
