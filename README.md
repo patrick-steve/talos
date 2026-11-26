@@ -10,6 +10,31 @@ sends the backup into your Hyperliquid perps balance over Circle's CCTP V2 fast 
 
 - [docs/cctp.md](docs/cctp.md): the CCTP V2 Solana to HyperCore route, byte layout, maxFee rule and verifier.
 - [docs/sweep.md](docs/sweep.md): the sweep back from HyperCore to Solana, fallback relay and receive verifier.
+- [docs/sdk.md](docs/sdk.md): the SDK a wallet uses to protect a position, with every default and why.
+
+## For wallets
+
+A "Protect this position" toggle is one call and one signature. `protect` builds the instructions that create the
+trader's reserve (caps, alarm, keeper) and deposit the backup USDC; the wallet signs them. `onRescue` reports each
+rescue. You supply `connection`, `wallet`, the trader's HyperCore address `hlUser`, the `keeper` public key and
+`notify`. The same block runs in `tests/program/sdk.test.ts`. The full API is in [docs/sdk.md](docs/sdk.md).
+
+```ts
+import { Transaction } from "@solana/web3.js";
+import { onRescue, protect } from "@talos/sdk";
+
+const { instructions, reserve, alarmPrice, created } = await protect(connection, {
+  owner: wallet.publicKey,
+  hlUser, // rescues can only ever go to this address
+  coin: "SOL",
+  side: "long",
+  liqPx: 60.8,
+  keeper,
+  depositUsdc: 50,
+});
+await wallet.sendTransaction(new Transaction().add(...instructions), connection);
+const stop = onRescue(connection, notify, { hlUser }); // stop() unsubscribes
+```
 
 ## Build and test
 
