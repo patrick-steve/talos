@@ -3,6 +3,7 @@
   "testnetHl": false,
   "tickMs": 1000,
   "eventsPort": 8787,
+  "rescueLog": "docs/rescue-log.jsonl",
   "positions": [
     {
       "owner": "<owner Solana pubkey>",

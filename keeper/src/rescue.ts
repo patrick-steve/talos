@@ -1,0 +1,247 @@
+// Rescue executor, the Watcher's onAlarm hook: sizes the rescue, sends it with a fresh Pyth price (one in flight),
+// waits for the HyperCore credit, tops up isolated margin and, opt-in, shrinks. Every side effect goes through deps.
+import type { PublicKey } from "@solana/web3.js";
+import type { FeeQuote } from "../../sdk/src/cctp.js";
+import { SIDE_LONG, type ReserveAccount } from "../../sdk/src/program.js";
+import type { WatchConfig } from "./config.js";
+import type { Emit } from "./events.js";
+import { CREDIT_TYPES, type Agent, type HlReader } from "./hl.js";
+import type { PriceSource, PriceUpdate } from "./pyth.js";
+import type { AlarmContext } from "./watch.js";
+
+export const MIN_RESCUE = 1_000_000n; // 1 USDC in base units: anything smaller is not worth a transfer
+export const MAX_ATTEMPTS = 3;
+export const RETRY_MS = 1000;
+export const CREDIT_POLL_MS = 500;
+export const CREDIT_TIMEOUT_MS = 120_000;
+export const CREDIT_LOOKBACK_MS = 5_000; // the venue's clock may trail ours
+export const SHRINK_FRACTION = 0.25;
+export const SHRINK_GAP_MS = 60_000;
+const RESCUE_WINDOW_SECS = 3600n; // programs/talos/src/lib.rs RESCUE_WINDOW_SECS
+const ERROR_MAX = 300;
+
+/** Mirror of `pyth::alarm_crossed` (programs/talos/src/pyth.rs), so an uncrossed alarm costs no transaction. */
+export function alarmCrossed(side: number, priceE8: bigint, alarmE8: bigint, tolBps: number) {
+  const tol = BigInt(tolBps);
+  return side === SIDE_LONG
+    ? priceE8 * 10_000n <= alarmE8 * (10_000n + tol)
+    : priceE8 * 10_000n >= alarmE8 * (10_000n - tol);
+}
+
+export interface RescueChain {
+  readReserve(): Promise<ReserveAccount>;
+  vaultBalance(mint: PublicKey): Promise<bigint>;
+  /** Posts `update` and runs `rescue`; resolves once confirmed. */
+  sendRescue(a: { amount: bigint; maxFee: bigint; update: PriceUpdate }): Promise<{ sig: string; pythTxs: string[] }>;
+}
+
+export interface RescuerDeps {
+  chain: RescueChain;
+  price: PriceSource;
+  quoteFee: (amount: bigint) => Promise<FeeQuote>;
+  hl: Pick<HlReader, "position" | "ledger">;
+  agent?: Pick<Agent, "addIsolatedMargin" | "shrink">;
+  emit: Emit;
+  appendLog: (line: RescueLogLine) => void;
+  now: () => number;
+  sleep: (ms: number) => Promise<void>;
+  dryRun: boolean;
+}
+
+export type Step = "alarm" | "rescue_sent" | "solana_confirmed" | "hl_credited" | "margin_added";
+
+/** One line of docs/rescue-log.jsonl (docs/rescue-log.md). Steps not reached are absent. */
+export interface RescueLogLine {
+  reserve: string;
+  coin: string;
+  amount: string;
+  maxFee?: string;
+  fast?: boolean;
+  quote?: { bps: number; forwardFeeHigh: string };
+  pythPriceE8?: string;
+  sig?: string;
+  pythTxs?: string[];
+  credited?: number;
+  margin?: "isolated" | "cross" | "none";
+  t: Partial<Record<Step, number>>;
+  secondsSinceAlarm: Partial<Record<Step, number>>;
+  error?: string;
+}
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, ERROR_MAX);
+const min = (...xs: bigint[]) => xs.reduce((a, b) => (b < a ? b : a));
+
+export class Rescuer {
+  private inFlight = false;
+  private lastShrink = -Infinity;
+
+  constructor(
+    private readonly c: WatchConfig,
+    private readonly d: RescuerDeps,
+  ) {}
+
+  /** Never runs twice at once: a second alarm while one rescue is pending returns at once. */
+  onAlarm = async (ctx: AlarmContext) => {
+    if (this.inFlight) return;
+    this.inFlight = true;
+    try {
+      await this.run(ctx);
+    } finally {
+      this.inFlight = false;
+    }
+  };
+
+  private async run(ctx: AlarmContext) {
+    const { chain, emit, now } = this.d;
+    const { reserve, t: t0 } = ctx;
+    const r = await chain.readReserve();
+    if (r.paused) return emit({ type: "error", reserve, error: "reserve is paused" });
+    const nowS = BigInt(Math.floor(now() / 1000));
+    if (r.lastRescueTs > 0n && nowS - r.lastRescueTs < BigInt(r.params.cooldownSecs)) return; // one still landing
+
+    const vault = await chain.vaultBalance(r.mint);
+    const hourlyLeft = r.params.maxPerHour - (nowS - r.windowStart < RESCUE_WINDOW_SECS ? r.windowSpent : 0n);
+    const amount = min(vault, r.params.maxPerRescue, hourlyLeft);
+    if (vault < MIN_RESCUE) {
+      emit({ type: "reserve_empty", reserve, vault });
+      return this.maybeShrink(ctx, r);
+    }
+    if (amount < MIN_RESCUE) {
+      emit({ type: "refused_cap", reserve, hourlyLeft, maxPerRescue: r.params.maxPerRescue });
+      return this.maybeShrink(ctx, r);
+    }
+
+    const line: RescueLogLine = {
+      reserve,
+      coin: ctx.pos.coin,
+      amount: amount.toString(),
+      t: { alarm: t0 },
+      secondsSinceAlarm: { alarm: 0 },
+    };
+    const stamp = (type: Step, t: number, extra: Record<string, unknown> = {}) => {
+      const secondsSinceAlarm = (t - t0) / 1000;
+      line.t[type] = t;
+      line.secondsSinceAlarm[type] = secondsSinceAlarm;
+      emit({ type, reserve, t, secondsSinceAlarm, ...extra });
+    };
+    try {
+      await this.rescue(ctx, r, amount, line, stamp);
+    } catch (e) {
+      line.error = message(e);
+      emit({ type: "error", reserve, error: line.error });
+    } finally {
+      if (line.t.rescue_sent !== undefined) this.d.appendLog(line);
+    }
+  }
+
+  private async rescue(
+    ctx: AlarmContext,
+    r: ReserveAccount,
+    amount: bigint,
+    line: RescueLogLine,
+    stamp: (type: Step, t: number, extra?: Record<string, unknown>) => void,
+  ) {
+    const { chain, price, quoteFee, emit, now, sleep } = this.d;
+    const { reserve, pos } = ctx;
+    const feedIdHex = "0x" + Buffer.from(r.params.pythFeedId).toString("hex");
+    let maxFee = 0n;
+    let t1 = 0;
+    let landed = false;
+    let lastError = "";
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS && !landed; attempt++) {
+      if (attempt > 1) await sleep(RETRY_MS);
+      try {
+        const update = await price.latest(feedIdHex);
+        if (!alarmCrossed(r.params.side, update.priceE8, r.params.alarmPriceE8, r.params.priceToleranceBps)) {
+          emit({ type: "rescue_skipped", reserve, priceE8: update.priceE8, alarmPriceE8: r.params.alarmPriceE8 });
+          if (t1) line.error = "alarm no longer crossed after a failed send";
+          return;
+        }
+        const quote = await quoteFee(amount);
+        maxFee = min(quote.maxFee, r.params.maxFeeCap);
+        const fast = maxFee === quote.maxFee; // a fee under the quote silently runs a ~28 s standard transfer
+        Object.assign(line, {
+          maxFee: maxFee.toString(),
+          fast,
+          quote: { bps: quote.bps, forwardFeeHigh: quote.forwardFeeHigh.toString() },
+          pythPriceE8: update.priceE8.toString(),
+        });
+        if (this.d.dryRun) {
+          emit({ type: "rescue_planned", reserve, amount, maxFee, fast, priceE8: update.priceE8 });
+          return;
+        }
+        t1 = now();
+        stamp("rescue_sent", t1, { amount, maxFee, fast, priceE8: update.priceE8, attempt });
+        const { sig, pythTxs } = await chain.sendRescue({ amount, maxFee, update });
+        Object.assign(line, { sig, pythTxs });
+        stamp("solana_confirmed", now(), { sig, pythTxs: pythTxs.length });
+        landed = true;
+      } catch (e) {
+        lastError = message(e);
+        // A send can fail on our side after it landed: the reserve says which, and a landed rescue is never resent.
+        const again = await chain.readReserve().catch(() => null);
+        if (t1 && again && again.lastRescueTs !== r.lastRescueTs) {
+          stamp("solana_confirmed", now(), { landed: "reread" });
+          landed = true;
+        } else {
+          emit({ type: "error", reserve, error: lastError, attempt });
+        }
+      }
+    }
+    if (!landed) {
+      line.error = lastError;
+      return emit({ type: "rescue_failed", reserve, error: lastError, attempts: MAX_ATTEMPTS });
+    }
+
+    const credit = await this.waitForCredit(t1 - CREDIT_LOOKBACK_MS, amount - maxFee);
+    if (!credit) {
+      line.error = `no HyperCore credit within ${CREDIT_TIMEOUT_MS / 1000} s`;
+      return emit({ type: "error", reserve, error: line.error, sig: line.sig });
+    }
+    line.credited = credit.usdc;
+    stamp("hl_credited", credit.time, { usdc: credit.usdc, ledgerType: credit.type });
+
+    if (!pos.isolated) {
+      line.margin = "cross"; // cross margin uses the free balance as it is
+      stamp("margin_added", credit.time, { margin: "cross", usdc: credit.usdc });
+    } else if (this.d.agent) {
+      await this.d.agent.addIsolatedMargin(pos.coin, pos.side, credit.usdc);
+      line.margin = "isolated";
+      stamp("margin_added", now(), { margin: "isolated", usdc: credit.usdc });
+    } else {
+      line.margin = "none";
+      line.error = "isolated position but no agent key: the credit sits in the free balance";
+      emit({ type: "error", reserve, error: line.error });
+    }
+  }
+
+  private async waitForCredit(sinceMs: number, net: bigint) {
+    const { hl, now, sleep } = this.d;
+    const need = Number(net) / 1e6;
+    const deadline = now() + CREDIT_TIMEOUT_MS;
+    for (;;) {
+      const rows = await hl.ledger(this.c.hlUser, sinceMs).catch(() => []); // a failed poll is just retried
+      const row = rows.find((u) => u.time >= sinceMs && CREDIT_TYPES.includes(u.type) && u.usdc >= need);
+      if (row) return row;
+      if (now() >= deadline) return null;
+      await sleep(CREDIT_POLL_MS);
+    }
+  }
+
+  /** Opt-in fallback once the reserve is spent: shrink 25% instead of being liquidated, at most once a minute. */
+  private async maybeShrink(ctx: AlarmContext, r: ReserveAccount) {
+    const { agent, hl, now, dryRun } = this.d;
+    if (dryRun || !r.params.shrinkOptIn || !agent || now() - this.lastShrink < SHRINK_GAP_MS) return;
+    this.lastShrink = now();
+    const { pos, mark, reserve } = ctx;
+    const before = (await hl.position(this.c.hlUser, pos.coin)).withdrawable;
+    await agent.shrink(pos.coin, pos.side, pos.size, SHRINK_FRACTION, mark);
+    let readdedUsdc = 0;
+    if (pos.isolated) {
+      // Closing part of an isolated position frees its margin into the free balance: put it back.
+      readdedUsdc = Math.max(0, (await hl.position(this.c.hlUser, pos.coin)).withdrawable - before);
+      if (readdedUsdc > 0) await agent.addIsolatedMargin(pos.coin, pos.side, readdedUsdc);
+    }
+    this.d.emit({ type: "shrunk", reserve, fraction: SHRINK_FRACTION, readdedUsdc });
+  }
+}
