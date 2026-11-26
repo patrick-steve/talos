@@ -1,6 +1,6 @@
 # F-25: Design system v2 for the story
 
-**Task:** B-30 (fixes from the impeccable critique + audit of F-21) · **Depends on:** F-21 (#22) · **PR:** <#, filled at ship>
+**Task:** B-30 (fixes from the impeccable critique + audit of F-21) · **Depends on:** F-21 (#22) · **PR:** #23
 
 ## What it is
 
