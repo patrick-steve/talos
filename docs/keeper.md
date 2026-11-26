@@ -54,7 +54,7 @@ Rescue events (`keeper/src/rescue.ts`). The four timed ones carry `secondsSinceA
 | `rescue_failed`    | three attempts failed and none landed                                                                                      | `error`, `attempts`                                                         |
 | `reserve_empty`    | vault below 1 USDC                                                                                                         | `vault`                                                                     |
 | `refused_cap`      | the per-rescue cap, or the hourly cap left less the fee room, leaves under 1 USDC                                          | `hourlyLeft`, `maxPerRescue`                                                |
-| `shrunk`           | the opt-in shrink ran                                                                                                      | `fraction` (0.25), `readdedUsdc`                                            |
+| `shrunk`           | the opt-in shrink ran                                                                                                      | `fraction` (0.25), `readdedUsdc`; sandbox: `sizeBefore/After`, `liqPx`      |
 
 `distance` and `alarm` are fractions of the mark (0.014 = 1.4%). The judge sandbox (`keeper/src/sandbox.ts`) adds
 `sandbox_price` (`price`, `dryRun`) each time a button sets the price.

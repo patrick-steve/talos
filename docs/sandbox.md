@@ -78,14 +78,15 @@ alarms. The rescue reads the reserve's `MockPrice` instead of Hermes and passes 
 owner's on-chain `alarmPriceE8` must sit on the safe side of the crash price (for the long above, say 61 for
 `liqPx` 60), or the rescue is skipped as not crossed. After the CCTP credit the keeper emits `margin_added` with
 `sandbox: true` and `note: "simulated position; the credit is real on Hyperliquid testnet"`; `rescue_sent` and the
-rescue-log line also carry `sandbox: true`. The executor never shrinks a sandbox position and `main.ts` gives it no
-agent, so there is no top-up and no shrink. A `MockPrice` older than the reserve's `maxPriceAgeSecs` (60 s by default)
+rescue-log line also carry `sandbox: true`. `main.ts` gives a sandbox position no agent, so there is no real top-up
+and no venue order; once the reserve is spent the opt-in shrink cuts the simulated position instead (see
+[Both moves](#both-moves)). A `MockPrice` older than the reserve's `maxPriceAgeSecs` (60 s by default)
 is skipped (`rescue_skipped` with `stale: true`) instead of sent, since the program would reject it: press crash again.
 Presses run one at a time, so the simulated mark always matches the `MockPrice` that landed last.
 
 Real: the devnet `rescue`, the CCTP V2 burn and attestation, and the credit to the testnet perps balance (that last step
-has not been seen live yet: see [rescue-log.md](rescue-log.md#live-runs)). Simulated: the position and its liquidation
-price.
+has not been seen live yet: see [rescue-log.md](rescue-log.md#live-runs)). Simulated: the position, its liquidation
+price and its cut.
 
 The sandbox program runs on devnet at `G1mvfq7VmbYgbNZnceTptk5VJSpFJa3Pj9NQQx8r1JPY`, with a funded reserve and the
 keeper on a server; its first runs are in [rescue-log.md](rescue-log.md#live-runs). A judge:
@@ -93,7 +94,43 @@ keeper on a server; its first runs are in [rescue-log.md](rescue-log.md#live-run
 1. Open the app's sandbox view; it streams `/events`.
 2. Press crash (or `curl /crash`). Watch `sandbox_price`, `alarm`, `rescue_sent`, `solana_confirmed`, `hl_credited` and
    `margin_added` arrive with their `secondsSinceAlarm`.
-3. Check the devnet transaction and the testnet perps balance. Press reset; the cooldown applies to the next crash.
+3. Check the devnet transaction and the testnet perps balance.
+4. Keep the price where it is (or press crash again) after the cooldown: with a `--shrink` reserve whose hourly cap the
+   first rescue used up, `refused_cap` and `shrunk` follow (the steps are in [Both moves](#both-moves)).
+5. Press reset; the cooldown applies to the next crash.
+
+## Both moves
+
+The product is money first, then size. The crash button shows both, in that order: Move 1 is a real devnet rescue,
+Move 2 is the 25% cut on the simulated position once the reserve can no longer pay.
+
+Setup: the reserve must be created with `--shrink` (`status` shows `shrink on`) and an hourly cap that one rescue uses
+up, e.g. `--per-rescue 10 --per-hour 10.5 --fee-cap 0.5` (the window counts amount plus fee, and the keeper leaves room
+for the largest fee). The cooldown (`--cooldown`, 30 s by default) is the program's.
+
+The judge's buttons:
+
+1. **reset.** Price, simulated size and `liqPx` go back to the config.
+2. **crash.** Move 1: `sandbox_price`, `alarm`, `rescue_sent`, `solana_confirmed`, `hl_credited`, `margin_added`.
+3. **Wait out the cooldown with the price held**, or press **crash** again after it (that re-sets the `MockPrice` inside
+   the alarm of the current `liqPx`). The keeper alarms on every crossed tick, so the next one gives `refused_cap` (the
+   hour's cap is spent) and then Move 2: `shrunk` with `sandbox: true`, `fraction` 0.25, `sizeBefore`, `sizeAfter`,
+   the new `liqPx`, `readdedUsdc` 0 and a `note`. An empty vault gives `reserve_empty` then `shrunk` the same way.
+4. **Keep holding.** At most one cut per 60 s (`SHRINK_GAP_MS`, the real path's constant), each 25% of what is left:
+   size 1, 0.75, 0.5625, 0.4219. For SOL from the crash price the first two cuts stay inside the alarm and the third
+   clears it (`alarm_cleared`).
+5. **reset** restores price, size and `liqPx`.
+
+The cut (`Sandbox.cut`): a reduce-only cut at mark `M` keeps the equity, and the real isolated path re-adds the freed
+margin, so with `k = 1 - 0.25` a long's `liqPx` becomes `M - (M - liqPx) / k` and a short's `M + (liqPx - M) / k`: the
+distance grows by 4/3. Caveat: this ignores maintenance margin and fees, so it shows the direction and size of the
+move, not the venue's exact number. No cut has run live on Hyperliquid.
+
+| Simulated                                     | Real                                                              |
+| --------------------------------------------- | ----------------------------------------------------------------- |
+| The position, its size, its cut and `liqPx`   | The devnet `rescue` and its caps and cooldown                     |
+| The trigger (the `MockPrice` a button sets)   | The CCTP V2 burn, the attestation and the testnet perps credit    |
+| No venue order: the agent key is never loaded | The `shrinkOptIn` flag the keeper reads from the on-chain reserve |
 
 ## Recipient must exist on Hyperliquid mainnet
 
