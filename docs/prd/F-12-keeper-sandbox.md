@@ -1,6 +1,6 @@
 # F-12: Keeper sandbox: crash, reset and price endpoints
 
-**Task:** F-12 (B-28, keeper side) in `tasks/01-implementation.md` · **Depends on:** F-08, F-09, F-11 · **PR:** <#>
+**Task:** F-12 (B-28, keeper side) in `tasks/01-implementation.md` · **Depends on:** F-08, F-09, F-11 · **PR:** [#13](https://github.com/patrick-steve/talos/pull/13)
 
 ## What it is
 
