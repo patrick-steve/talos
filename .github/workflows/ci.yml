@@ -1,5 +1,5 @@
-# Lint, typecheck and unit tests on every PR. test:program is local-only (needs the Solana toolchain and
-# anchor build; see docs/prd/F-00-tooling.md).
+# Lint, typecheck and unit tests on every PR, plus the web app (lint, typecheck, build). test:program is local-only
+# (needs the Solana toolchain and anchor build; see docs/prd/F-00-tooling.md).
 name: ci
 
 on:
@@ -20,6 +20,22 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:unit
+
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            app/package-lock.json
+      - run: npm ci # the app's ESLint config extends the root one
+      - run: npm ci --prefix app
+      - run: npm run app:lint
+      - run: npm run app:build # tsc --noEmit, then vite build
 
   rust:
     runs-on: ubuntu-latest

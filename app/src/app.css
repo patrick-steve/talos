@@ -1,0 +1,399 @@
+/* Specimen layout and the gauge's drawing rules. Every value comes from tokens.css. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: var(--step-0) / 1.6 var(--font-body);
+  letter-spacing: 0.01em; /* light type on dark reads thinner */
+  font-kerning: normal;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1,
+h2 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: var(--step-3);
+  line-height: 1.1;
+  margin-bottom: var(--space-6);
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 3px solid var(--act);
+  outline-offset: 3px;
+}
+
+.masthead,
+main,
+.colophon {
+  max-width: 76rem;
+  margin-inline: auto;
+  padding-inline: clamp(var(--space-4), 5vw, var(--space-8));
+}
+
+.masthead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-5);
+}
+
+.wordmark {
+  font: var(--step-1) / 1 var(--font-display);
+}
+
+.masthead-note {
+  margin-left: auto;
+  color: var(--text-2);
+  font-size: var(--step--1);
+}
+
+main > section {
+  padding-block: clamp(var(--space-7), 9vw, 7rem);
+}
+
+.hero {
+  display: grid;
+  gap: var(--space-7);
+  align-items: center;
+  min-height: min(70vh, 46rem);
+}
+
+.hero h1 {
+  font-size: var(--step-5);
+  line-height: 0.98;
+  margin-bottom: var(--space-5);
+}
+
+.lead {
+  font-size: var(--step-1);
+  line-height: 1.45;
+  color: var(--text-2);
+  max-width: 34ch;
+}
+
+.hero .lead {
+  margin-bottom: var(--space-6);
+}
+
+.cta {
+  font: 700 var(--step-1) / 1.2 var(--font-body); /* 21px bold: WCAG large text, see --act-ink */
+  color: var(--act-ink);
+  background: var(--act);
+  border: 0;
+  border-radius: var(--radius);
+  padding: var(--space-4) var(--space-5);
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.cta:hover {
+  transform: translateY(-2px);
+}
+
+.cta:active {
+  transform: translateY(0);
+}
+
+.aside {
+  margin-top: var(--space-4);
+  color: var(--text-2);
+  font-size: var(--step--1);
+  max-width: 44ch;
+}
+
+.hero-gauge {
+  justify-self: center;
+  width: min(100%, 26rem);
+}
+
+@media (min-width: 900px) {
+  .hero {
+    grid-template-columns: 1.15fr 0.85fr;
+  }
+}
+
+/* Palette */
+.palette {
+  display: grid;
+  gap: var(--space-7) var(--space-6);
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+}
+
+.palette h3 {
+  font-size: var(--step-0);
+  font-weight: 700;
+  margin-bottom: var(--space-4);
+}
+
+.palette ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-5);
+}
+
+.palette li {
+  display: grid;
+  grid-template-columns: 2.75rem 1fr auto;
+  column-gap: var(--space-4);
+  align-items: baseline;
+}
+
+.swatch {
+  grid-row: 1 / span 2;
+  align-self: center;
+  width: 2.75rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}
+
+.means {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  color: var(--text-2);
+  font-size: var(--step--1);
+  line-height: 1.4;
+}
+
+.hex {
+  grid-column: 3;
+  grid-row: 1;
+  color: var(--text-2);
+}
+
+/* Type */
+.type-scale {
+  margin: 0;
+  display: grid;
+  gap: var(--space-6);
+}
+
+.type-scale dt {
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+  color: var(--text-2);
+  margin-bottom: var(--space-2);
+}
+
+.type-scale dd {
+  margin: 0;
+}
+
+@media (min-width: 900px) {
+  .type-scale > div {
+    display: grid;
+    grid-template-columns: 17rem 1fr;
+    align-items: baseline;
+  }
+}
+
+.display,
+.headline,
+.title,
+.subtitle {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+.display {
+  font-size: var(--step-5);
+  line-height: 1;
+}
+
+.headline {
+  font-size: var(--step-4);
+  line-height: 1.05;
+}
+
+.title {
+  font-size: var(--step-3);
+  line-height: 1.1;
+}
+
+.subtitle {
+  font-size: var(--step-2);
+  line-height: 1.2;
+}
+
+.type-scale .lead {
+  color: var(--text);
+  max-width: none;
+}
+
+.body {
+  max-width: var(--measure);
+  text-wrap: pretty;
+}
+
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A band that sits forward; the shadow paints the raised ground edge to edge without widening the page. */
+.band {
+  background: var(--raised);
+  box-shadow: 0 0 0 100vmax var(--raised);
+  clip-path: inset(0 -100vmax);
+}
+
+.band .body {
+  color: var(--text-2);
+  margin-bottom: var(--space-7);
+}
+
+.states {
+  display: grid;
+  gap: var(--space-7) var(--space-5);
+  grid-template-columns: repeat(2, 1fr);
+}
+
+@media (min-width: 900px) {
+  .states {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* Gauge */
+.gauge {
+  margin: 0;
+  display: grid;
+  gap: var(--space-4);
+  justify-items: center;
+  --state: var(--text-2);
+}
+
+.gauge[data-state="acting"] {
+  --state: var(--act);
+}
+
+.gauge[data-state="saved"] {
+  --state: var(--open);
+}
+
+.gauge[data-state="liquidated"] {
+  --state: var(--liq);
+}
+
+.gauge svg {
+  width: 100%;
+  overflow: visible;
+}
+
+.gauge .track {
+  stroke: var(--line);
+}
+
+.gauge .reserve {
+  stroke: var(--text);
+}
+
+.gauge .distance {
+  stroke: var(--state);
+  transition: stroke-dasharray var(--dur-slow) var(--ease-out);
+}
+
+.gauge .boss {
+  fill: var(--state);
+}
+
+.gauge .index {
+  color: var(--text);
+}
+
+.gauge .pulse {
+  stroke: var(--act);
+  transform-box: view-box;
+  transform-origin: 100px 100px;
+  animation: pulse var(--dur-pulse) var(--ease-out) infinite;
+}
+
+@keyframes pulse {
+  from {
+    opacity: 0.9;
+    transform: scale(0.88);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+
+.gauge figcaption {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: center;
+  text-align: center;
+}
+
+.gauge-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.glyph {
+  width: 1em;
+  height: 1em;
+  color: var(--state);
+}
+
+.gauge-reading {
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gauge .pulse {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .gauge .distance,
+  .cta {
+    transition: none;
+  }
+}
+
+.colophon {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-7);
+  color: var(--text-2);
+  font-size: var(--step--1);
+}

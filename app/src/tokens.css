@@ -1,0 +1,53 @@
+/* Talos design tokens: the only place colours, type, space and motion are defined. Colours are OKLCH inside sRGB,
+   each with its hex for reference; tests/unit/app-contrast.test.ts checks every pair the app uses against WCAG AA. */
+:root {
+  /* Ground: charcoal, tinted toward the sand hue. Depth comes from lightness, not shadow. */
+  --surface: oklch(23.43% 0.0038 106.7); /* #1e1e1c */
+  --raised: oklch(26.8% 0.0045 100); /* #262624 */
+  --line: oklch(36% 0.008 90); /* #3f3d38 */
+
+  /* Sand: the words, the market, the shield's metal. */
+  --text: oklch(84.64% 0.0355 82.9); /* #d8cbb3 */
+  --text-2: oklch(72% 0.03 82); /* #aea390 */
+  --rule: oklch(48% 0.02 82); /* #635d51 */
+
+  /* Electric blue means one thing: Talos acted (CTAs, alarm, backup path, cuts). Keep it under ~10% of a page. */
+  --act: oklch(58.06% 0.2289 263.86); /* #2f6bff */
+  --act-ink: oklch(17% 0.02 264); /* #0b0f18, label on blue: large bold text only */
+
+  /* Outcomes, each always paired with a word and a glyph. */
+  --open: oklch(74% 0.11 150); /* #76be86, still open / saved */
+  --liq: oklch(65.5% 0.105 33); /* #c87866, liquidated */
+  --fast: oklch(65% 0.025 82); /* #978e7e, too fast */
+
+  --font-display: "Gloock", "Georgia", serif;
+  --font-body: "Schibsted Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Consolas", monospace;
+
+  /* Major third (1.25) from a 17px body; the two display steps grow with the viewport. */
+  --step--1: 0.85rem;
+  --step-0: 1.0625rem;
+  --step-1: 1.328rem;
+  --step-2: 1.66rem;
+  --step-3: 2.075rem;
+  --step-4: clamp(2.594rem, 1.9rem + 1.8vw, 3.5rem);
+  --step-5: clamp(3.242rem, 1.6rem + 4.4vw, 5.5rem);
+
+  /* 4px base. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  --radius: 6px;
+  --measure: 68ch;
+
+  --dur-fast: 150ms;
+  --dur-slow: 600ms;
+  --dur-pulse: 1800ms;
+  --ease-out: cubic-bezier(0.25, 1, 0.5, 1); /* quart out */
+}

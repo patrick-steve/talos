@@ -23,8 +23,9 @@ Every change is one feature, one PRD, one pull request. Keep it small: if a chan
 | `keeper/src/`     | The off-chain keeper                                                                                                                   |
 | `scripts/src/`    | Owner CLI and one-off chain scripts                                                                                                    |
 | `sim/`            | Replays and proofs (data downloads are not committed)                                                                                  |
+| `app/`            | The web app (Vite + React + TypeScript, own `package.json`); design tokens in `app/src/tokens.css`                                     |
 | `tests/`          | **All** tests, one folder per area: `tests/unit/` (any OS), `tests/program/` (LiteSVM, Linux/WSL), `tests/helpers/`, `tests/fixtures/` |
-| `docs/`           | **All** docs: `docs/prd/` (one PRD per feature), plus one file per topic (security model, replays, ...)                                |
+| `docs/`           | **All** docs: `docs/prd/` (one PRD per feature), `docs/design/`, plus one file per topic (security model, replays, ...)                |
 
 Tests never live next to source, and docs never live inside tests. One test file per feature area, not one big file.
 
@@ -46,7 +47,11 @@ Tests never live next to source, and docs never live inside tests. One test file
 | `npm run test:unit`    | `node --test` over `tests/unit/`                                                                            | any OS           |
 | `npm run test:program` | LiteSVM suites in `tests/program/` (needs `npm run build:sandbox` after every program change, and fixtures) | Linux / WSL      |
 | `npm run lint:rust`    | `cargo fmt --check` + `cargo clippy -D warnings`                                                            | any OS with Rust |
+| `npm run app:lint`     | ESLint over `app/` (root rules + React hooks)                                                               | any OS           |
+| `npm run app:build`    | strict `tsc` + `vite build` of `app/`                                                                       | any OS           |
 | `npm run check`        | everything above that runs on this machine                                                                  |                  |
+
+Install the app's own dependencies once with `npm ci --prefix app` (the app checks need them).
 
 On this team's Windows machines run Node and Anchor inside WSL:
 
