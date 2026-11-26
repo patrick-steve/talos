@@ -52,4 +52,5 @@ it exists and how it was checked.
 - [F-19](prd/F-19-server-deploy.md): keeper server deploy, one script and docs for a Linux VM.
 - [F-20](prd/F-20-sandbox-cut.md): the sandbox shows the cut, trimming the simulated position after the backup is spent.
 - [F-21](prd/F-21-app-shell.md): frontend shell: `app/`, design tokens, type, the shield logo and gauge.
+- [F-22](prd/F-22-landing-story.md): landing scroll story, scenes 1-6 on real Oct 10 data.
 - [F-25](prd/F-25-design-system-v2.md): design system v2: chart layer, gauge outcomes and size, form tokens, bounded motion, small logo.
