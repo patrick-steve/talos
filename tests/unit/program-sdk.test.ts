@@ -18,9 +18,11 @@ import {
   evmBytes,
   feedIdBytes,
   initReserveIx,
+  mockPricePda,
   parseRescueSent,
   rescueIx,
   reservePda,
+  sandboxSetPriceIx,
   setPausedIx,
   updateAlarmIx,
   updateParamsIx,
@@ -74,6 +76,7 @@ test("instruction discriminators are sha256('global:<name>')[..8] and args follo
     { name: "set_paused", ix: setPausedIx({ owner, reserve, paused: true }), args: Buffer.from([1]) },
     { name: "update_alarm", ix: updateAlarmIx({ signer: owner, reserve, alarmPriceE8: 99n }), args: u64(99n) },
     { name: "rescue", ix: rescueIx(rescueArgs), args: Buffer.concat([u64(20_000_000n), u64(300_000n)]) },
+    { name: "sandbox_set_price", ix: sandboxSetPriceIx({ signer: owner, reserve, priceE8: 65n }), args: u64(65n) },
   ];
   for (const { name, ix, args, len } of cases) {
     assert.deepEqual(ix.data.subarray(0, 8), disc(`global:${name}`), name);
@@ -148,6 +151,7 @@ test("ERR matches the ReserveError variant order and PROGRAM_ID matches declare_
     Object.entries(ERR),
     variants.map((v, i) => [v, 6000 + i]),
   );
+  assert.equal(ERR.SandboxOnly, 6020, "appended last, so earlier codes keep their numbers");
   assert.equal(/declare_id!\("(\w+)"\)/.exec(src("lib.rs"))![1], PROGRAM_ID.toBase58());
 });
 
@@ -214,4 +218,27 @@ test("parseRescueSent decodes RescueSent from Program data logs and skips other 
       rescueCount: 3,
     },
   ]);
+});
+
+test("sandboxSetPriceIx keys follow SandboxSetPrice and mockPricePda uses seeds ['mock_price', reserve]", () => {
+  assert.deepEqual(Buffer.from(DISC.mockPriceAccount), disc("account:MockPrice"));
+  const mock = mockPricePda(reserve);
+  const [expected] = PublicKey.findProgramAddressSync([Buffer.from("mock_price"), reserve.toBuffer()], PROGRAM_ID);
+  assert.ok(mock.equals(expected));
+  const keys: [PublicKey, boolean, boolean][] = [
+    [owner, true, true],
+    [reserve, false, false],
+    [mock, true, false],
+    [SystemProgram.programId, false, false],
+  ];
+  assert.deepEqual(
+    sandboxSetPriceIx({ signer: owner, reserve, priceE8: 65n }).keys.map((k) => [
+      k.pubkey.toBase58(),
+      k.isWritable,
+      k.isSigner,
+    ]),
+    keys.map(([k, w, s]) => [k.toBase58(), w, s]),
+  );
+  const fields = /pub struct SandboxSetPrice<'info> \{([\s\S]*?)\n\}/.exec(src("lib.rs"))![1];
+  assert.equal([...fields.matchAll(/^\s*pub \w+:/gm)].length, keys.length);
 });
