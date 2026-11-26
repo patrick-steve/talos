@@ -82,3 +82,51 @@ them. Feature-specific: the three replay runs above.
 - The guards change behaviour on bad input from "returns Infinity/NaN" to "throws". Callers (F-08 keeper loop) must
   catch per position so one bad mark doesn't stop the watcher; noted for F-08.
 - The 375/375 result is in-sample: the floors were calibrated on this same day. Stated plainly in `docs/alarm.md`.
+
+## Plan
+
+Steps 1, 3 and 4 are independent once step 1's exports exist; step 2 needs step 1; step 5 needs step 3's output.
+
+1. **`sdk/src/alarm.ts`** (new, ~100 lines): port `margin-reserve/sdk/src/alarm.ts` verbatim (same exports, constants
+   and EWMA logic), Prettier-formatted (the prototype's one-line `if {...}` bodies expand). Add two private helpers,
+   `positive(name, x)` (finite and > 0) and `inUnit(name, d)` (finite and in `[0, 1)`), each throwing `RangeError`.
+   Call them from `alarmDistance` (sigma finite and >= 0, floor in `[0, 1)`), `distanceToLiq` (mark, liqPx),
+   `alarmPriceFromLiq` (liqPx, distance) and, through those, `decide`. `EwmaVol.update` keeps ignoring bad prices
+   (it is fed raw marks; ignoring is the prototype's tested behaviour). Header comment links the OR synthesis rule and
+   Circle's fast-transfer docs for tau; `standardRoute` tau 30 s becomes a named `TAU_STANDARD_SECS` constant (not
+   exported, so the export list is unchanged).
+2. **`tests/unit/alarm.test.ts`** (new, ~110 lines): `node:test` + `assert/strict`, imports `../../sdk/src/alarm.js`.
+   One `test` per Done-when item:
+   - _floor vs storm_: `alarmDistance(0, 0.01) === 0.01`; storm `0.002` gives `20 * 0.002 * sqrt(9.4)`.
+   - _never below floor_: for sigma in `[0, 1e-6, 1e-4, 1e-3, 1e-2]` and each coin floor, `alarmDistance >= floor`;
+     `decide` with sigma 0 and mark 0.1% outside the floor is `rescue: false` for long and short.
+   - _direction and round-trip_: long alarm price > liq, short < liq; mapping `d` to an alarm price and back with
+     `distanceToLiq` returns `d` within 1e-12, both sides, d in `[0, 0.014, 0.5]`.
+   - _decide_: the prototype's four SOL cases, plus the same pair on the standard route (floor 2.5%, tau 30 s) and a
+     mark past liq (negative distance) firing.
+   - _EWMA_: known sigma 0.0005 within 20% after 5000 s; `warm` false after 59 returns, true after 60; 10 s gap gives a
+     lower sigma than a 1 s gap; `update` with 0, -1, NaN and a same-second mark leaves sigma and `warm` unchanged.
+   - _guards_: `assert.throws(..., RangeError)` for mark / liqPx of 0, -1, NaN, Infinity; sigma -1 and NaN; distance
+     1, 1.5 and -0.1 in `alarmPriceFromLiq`; same via `decide`.
+   - _floors and sizing_: BTC 0.01, ETH 0.015, SOL 0.014, DOGE 0.02, standard-route values;
+     `reserveMultiple(20, 0.05, 0.0125) ≈ 0.25`, `reserveMultiple(2, 0.05, 0.0125) === 0`.
+3. **`sim/oct10-alarm.ts`** (new, ~85 lines): port with the import changed to `../sdk/src/alarm.js`. Replace
+   `as any[]` with `type Kline = [number, string, string, string, string, ...unknown[]]` (Binance
+   `GET /api/v3/klines` docs link), and throw an `Error` naming the HTTP status when `res.ok` is false. Named
+   constants for the window, entry step (300 s), warm-up (3600 s) and `NEEDED_SECS = 8.4 + 2`, each with a comment.
+   Logic unchanged.
+4. **`docs/alarm.md`** (new, ~70 lines): the rule; constants table with the reason and source for each (floors, Z,
+   tau fast 8.4 s / standard 30 s, half-life 300 s, warm 60 samples, 10.4 s needed); how the replay works; result
+   table filled from step 5; caveats (in-sample floors, Binance spot as stand-in for the perp mark, no funding,
+   keeper downtime or partial liquidation); reproduce command.
+5. **Run and record**: if `sim/data/` is empty, try the download; on failure copy
+   `margin-reserve/sim/data/*.json` into `sim/data/` and note it. Run
+   `npx tsx sim/oct10-alarm.ts SOLUSDT|BTCUSDT|ETHUSDT`, expect exit 0, 124 / 84 / 167 liquidated, min lead
+   33 / 17 / 32 s. Paste output into `docs/alarm.md`.
+6. **Gates**: `npm run lint`, `npm run typecheck`, `npm run test:unit`; `npm run lint:rust` and `test:program` once
+   to confirm still green (no build needed unless the program artifact is missing). Stage files by name, never
+   `git add -A` (the `node_modules` symlink shows as untracked).
+7. **Hand-off**: add the 375/375 line to `tasks/marketing/07-from-the-build.md` at ship.
+
+Files: `sdk/src/alarm.ts`, `tests/unit/alarm.test.ts`, `sim/oct10-alarm.ts`, `docs/alarm.md` (all new); nothing
+else changes. Total ~365 lines, about a third of it docs.
