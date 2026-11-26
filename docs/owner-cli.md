@@ -24,9 +24,11 @@ owner key and `--hl` address.
 ## Dry run by default
 
 Every state-changing command prints what it will do and each instruction it would sign: the instruction name,
-program id, and every account with its signer and writable flags. It sends nothing. Add `--send` to sign and
-send it, then the CLI prints `status`. Bad input (amount `0` or below, a malformed `--hl`, an unknown coin, side,
-flag or command, a bad `--keeper` key) prints the usage and exits 1 before the key file is read or the network is
+program id, and every account with its signer and writable flags. `init` also prints, in one line, every rule it
+would set (coin, side, alarm, keeper, caps, shrink). It sends nothing. Add `--send` to sign and
+send it, then the CLI prints `status`. Bad input (an amount that is not a plain positive decimal, has more
+decimals than USDC's 6 or a price's 8, or overflows u64; an integer flag out of its u16/u32 range; a malformed `--hl`;
+a missing or unknown `--coin` or `--side`; a flag given twice; an unknown flag or command; a bad `--keeper` key) prints the usage and exits 1 before the key file is read or the network is
 touched.
 
 ## Commands
@@ -42,13 +44,15 @@ npm run reserve -- withdraw 25 --hl 0x..       # take 25 USDC back to the owner'
 npm run reserve -- set-alarm 64.5 --hl 0x..    # move the alarm price
 npm run reserve -- pause --hl 0x..             # stop rescues
 npm run reserve -- unpause --hl 0x..           # resume them
-npm run reserve -- status --hl 0x..            # read only: caps, alarm, paused, vault balance, rescue count
+npm run reserve -- status --hl 0x..            # read only: every init rule, paused, vault balance, rescues
 
 npm run reserve -- deposit 25 --hl 0x.. --send # the same deposit, signed and sent
 ```
 
-`init` defaults are the SDK's (`DEFAULTS`): per-rescue 50 USDC, per-hour twice the per-rescue cap, fee cap
-0.5 USDC, tolerance 50 bps, price age 60 s, cooldown 30 s, keeper alarm move 1000 bps. Why each: [docs/sdk.md](sdk.md).
+`--coin` and `--side` are required, so a short position can't get a long reserve by omission. Defaults: per-rescue
+50 USDC and per-hour twice the per-rescue cap (CLI defaults, from the prototype); the rest from the SDK's
+`DEFAULTS`: fee cap 0.5 USDC, tolerance 50 bps, price age 60 s, cooldown 30 s, keeper alarm move 1000 bps. Why
+each: [docs/sdk.md](sdk.md).
 
 ## Safety rules
 

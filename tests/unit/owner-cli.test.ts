@@ -73,7 +73,7 @@ function harness(accounts = new Map<string, Buffer>()) {
 /** Dry-runs argv, checking nothing was read or signed; returns the harness for its printed lines. */
 async function dry(argv: string[]) {
   const h = harness();
-  assert.equal(await h.go(argv), 0);
+  await h.go(argv);
   assert.equal(h.calls.reads, 0);
   assert.equal(h.calls.signed.length, 0);
   assert.match(h.lines[0], /^dry run/);
@@ -116,6 +116,18 @@ test("bad input is refused before any key, read or send", async () => {
     [...INIT, "--side", "up"],
     [...INIT.slice(0, -1), "nope"],
     [...INIT, "--tol-bps", "1.5"],
+    [...INIT, "--tol-bps", "70000"],
+    [...INIT, "--cooldown", String(2 ** 32)],
+    [...INIT, "--per-rescue", "0.0000001"],
+    INIT.filter((a) => a !== "--side" && a !== "short"),
+    INIT.filter((a) => a !== "--coin" && a !== "eth"),
+    ["deposit", "0.0000001", "--hl", HL],
+    ["deposit", "0x19", "--hl", HL],
+    ["deposit", "1e3", "--hl", HL],
+    ["withdraw", "1e30", "--hl", HL],
+    ["withdraw", "100000000000000", "--hl", HL],
+    ["set-alarm", "0.000000001", "--hl", HL],
+    ["deposit", "5", "--hl", HL, "--hl", "0x" + "cd".repeat(20)],
     INIT.filter((a) => a !== "--alarm" && a !== "3100.5"),
   ];
   for (const argv of bad) {
@@ -146,6 +158,8 @@ test("dry runs build exactly the SDK instructions, owner as the only signer, and
     assert.deepEqual(ixs[0].data, want.data, name);
     assert.ok(ixs[0].programId.equals(want.programId));
     const h = await dry(argv);
+    if (name === "initReserve")
+      assert.match(h.lines[0], /: ETH short, alarm 3100\.5, keeper \w+, per-rescue 50 \/ per-hour 100 .* shrink off$/);
     const got = h.lines.slice(1);
     assert.equal(got[0], `  ${name} on ${want.programId.toBase58()} (${want.data.length} data bytes)`);
     assert.deepEqual(
@@ -163,7 +177,7 @@ test("dry runs build exactly the SDK instructions, owner as the only signer, and
 
 test("--send hands exactly the planned instructions to the signer, then reads status", async () => {
   const h = harness();
-  assert.equal(await h.go(["deposit", "25", "--hl", HL, "--send"]), 0);
+  await h.go(["deposit", "25", "--hl", HL, "--send"]);
   assert.equal(h.calls.signed.length, 1);
   const [ixs] = h.calls.signed;
   const want = depositIx({ owner, reserve, ownerToken, mint, amount: 25_000_000n });
@@ -198,14 +212,21 @@ test("status prints the reserve read-only, or 'no reserve' when absent", async (
       [vaultAta(reserve, mint).toBase58(), vault],
     ]),
   );
-  assert.equal(await h.go(["status", "--hl", HL]), 0);
-  for (const l of [`owner: ${owner.toBase58()}`, "alarm: 3100.5", "paused: true", "vaultUsdc: 12.5", "side: short"])
+  await h.go(["status", "--hl", HL]);
+  for (const l of [
+    `owner: ${owner.toBase58()}`,
+    "alarm: 3100.5",
+    "paused: true",
+    "vaultUsdc: 12.5",
+    "side: short",
+    "coin: ETH",
+  ])
     assert.ok(h.lines.includes(l), l);
   assert.ok(h.lines.includes("rescues: 2") && h.lines.includes("totalRescued: 30"));
   assert.equal(h.calls.signed.length, 0);
 
   const empty = harness();
-  assert.equal(await empty.go(["status", "--hl", HL]), 0);
+  await empty.go(["status", "--hl", HL]);
   assert.deepEqual(empty.lines, [`no reserve yet at ${reserve.toBase58()}`]);
 });
 

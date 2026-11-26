@@ -104,7 +104,7 @@ exported names are fixed; 6 runs last.
    - `parseArgs(argv)`: command from `argv[0]`, positional amount or price from `argv[1]`, flags from a fixed allow
      list per command (unknown flag or command throws). `--hl` required (no `HL_RECIPIENT` fallback, so a stray env
      value can't pick the reserve), checked with `/^0x[0-9a-fA-F]{40}$/`. Amounts and prices: finite and `> 0`.
-     `--coin` must be a key of `PYTH_FEEDS` (default `SOL`); `--side long|short`; `--keeper` via `new PublicKey`;
+     `--coin` must be a key of `PYTH_FEEDS` and `--side long|short`, both required; `--keeper` via `new PublicKey`;
      integer flags (`--tol-bps`, `--max-age`, `--cooldown`, `--keeper-move-bps`) non-negative integers.
    - `plan(c, owner, mint)`: one SDK call per command (table in Design); `init` fills `ReserveParams` from flags with
      `DEFAULTS` and `PYTH_FEEDS`. Returns `{ summary, ixs }`.
@@ -112,7 +112,7 @@ exported names are fixed; 6 runs last.
      `signer`/`writable` flags.
    - `status(conn, owner, hl, log)`: `getReserve`; prints the prototype's field set, or `no reserve yet at <pda>`.
    - `run(argv, deps)`: parse, then `status` read only, or log plan + `describe` per ix; call `deps.sign(ixs)` only on
-     `--send`, then `status`. Returns the exit code.
+     `--send`, then `status`. Errors throw.
    - Entry point under `if (import.meta.main)`: `dotenv/config`, keypair from `SOLANA_KEYPAIR_PATH` (read only after
      parse succeeds), `Connection(SOLANA_RPC_URL)`, mint from `USDC_MINT` or `USDC_MINT_MAINNET`, and a `sign` that
      prepends `setComputeUnitPrice(50_000)`, signs, sends and confirms. `UsageError` prints usage, exit 1.
