@@ -1,0 +1,40 @@
+{
+ "universe": [
+  {
+   "szDecimals": 5,
+   "name": "BTC",
+   "maxLeverage": 40,
+   "marginTableId": 56
+  },
+  {
+   "szDecimals": 1,
+   "name": "ARB",
+   "maxLeverage": 10,
+   "marginTableId": 51
+  },
+  {
+   "szDecimals": 0,
+   "name": "kPEPE",
+   "maxLeverage": 10,
+   "marginTableId": 52
+  },
+  {
+   "szDecimals": 1,
+   "name": "NEAR",
+   "maxLeverage": 10,
+   "marginTableId": 52
+  },
+  {
+   "szDecimals": 0,
+   "name": "ENA",
+   "maxLeverage": 10,
+   "marginTableId": 52
+  },
+  {
+   "szDecimals": 0,
+   "name": "MET",
+   "maxLeverage": 3,
+   "marginTableId": 3
+  }
+ ]
+}
