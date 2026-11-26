@@ -1,6 +1,6 @@
 # F-21: Frontend shell
 
-**Task:** B-30 (frontend foundation) · **Depends on:** F-00..F-19 (main) · **PR:** <#, filled at ship>
+**Task:** B-30 (frontend foundation) · **Depends on:** F-00..F-19 (main) · **PR:** [#22](https://github.com/patrick-steve/talos/pull/22)
 
 ## What it is
 
