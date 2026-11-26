@@ -1,0 +1,112 @@
+//! The `Reserve` account, its owner-chosen `ReserveParams` and the `AlarmUpdated` event.
+//! Field order is the on-chain layout: never reorder (docs/program.md has the byte table).
+use anchor_lang::prelude::*;
+
+use crate::constants::*;
+use crate::errors::ReserveError;
+
+pub const SIDE_LONG: u8 = 0;
+pub const SIDE_SHORT: u8 = 1;
+
+/// Owner-chosen rules. Validated on every write. 110 bytes Borsh.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, InitSpace, Debug, PartialEq)]
+pub struct ReserveParams {
+    /// The only key allowed to call `rescue` (and nudge the alarm within bounds).
+    pub keeper: Pubkey,
+    /// Pyth feed id for the protected market (e.g. SOL/USD).
+    pub pyth_feed_id: [u8; 32],
+    /// 0 = long (rescue when price falls to the alarm), 1 = short (rescue when it rises to it).
+    pub side: u8,
+    /// Alarm price in USD with 8 decimals.
+    pub alarm_price_e8: u64,
+    /// Slack between Pyth and Hyperliquid's mark price, in bps.
+    pub price_tolerance_bps: u16,
+    /// Oldest acceptable Pyth publish time, in seconds.
+    pub max_price_age_secs: u32,
+    /// Most USDC (base units) a single rescue can send.
+    pub max_per_rescue: u64,
+    /// Most USDC a rolling one-hour window can send.
+    pub max_per_hour: u64,
+    /// Minimum seconds between rescues (one transfer in flight).
+    pub cooldown_secs: u32,
+    /// Most Circle `maxFee` the keeper may set per rescue (USDC base units).
+    pub max_fee_cap: u64,
+    /// How far the keeper may move the alarm in one update, in bps.
+    pub keeper_alarm_move_bps: u16,
+    /// Read by the keeper: may it shrink the position if the reserve runs out.
+    pub shrink_opt_in: bool,
+}
+
+impl ReserveParams {
+    pub fn validate(&self) -> Result<()> {
+        require!(
+            self.side == SIDE_LONG || self.side == SIDE_SHORT,
+            ReserveError::InvalidParams
+        );
+        require!(self.alarm_price_e8 > 0, ReserveError::InvalidParams);
+        require!(
+            self.price_tolerance_bps <= MAX_PRICE_TOLERANCE_BPS,
+            ReserveError::InvalidParams
+        );
+        require!(
+            (MIN_PRICE_AGE_SECS..=MAX_PRICE_AGE_SECS).contains(&self.max_price_age_secs),
+            ReserveError::InvalidParams
+        );
+        require!(
+            self.max_per_rescue > 0 && self.max_per_hour >= self.max_per_rescue,
+            ReserveError::InvalidParams
+        );
+        require!(
+            self.cooldown_secs >= MIN_COOLDOWN_SECS,
+            ReserveError::InvalidParams
+        );
+        require!(self.max_fee_cap <= MAX_FEE_CAP, ReserveError::InvalidParams);
+        require!(
+            self.keeper_alarm_move_bps <= MAX_KEEPER_ALARM_MOVE_BPS,
+            ReserveError::InvalidParams
+        );
+        require!(
+            self.keeper != Pubkey::default(),
+            ReserveError::InvalidParams
+        );
+        Ok(())
+    }
+}
+
+/// PDA `["reserve", owner, hl_recipient]`. 8 discriminator + 240 = 248 bytes.
+#[account]
+#[derive(InitSpace)]
+pub struct Reserve {
+    pub owner: Pubkey,
+    /// HyperCore address that every rescue credits. Set once at init, never changeable.
+    pub hl_recipient: [u8; 20],
+    pub mint: Pubkey,
+    pub bump: u8,
+    pub params: ReserveParams,
+    pub paused: bool,
+    pub window_start: i64,
+    pub window_spent: u64,
+    pub last_rescue_ts: i64,
+    pub last_alarm_update_ts: i64,
+    pub rescue_count: u32,
+    pub total_rescued: u64,
+}
+
+#[event]
+pub struct AlarmUpdated {
+    pub reserve: Pubkey,
+    pub by_keeper: bool,
+    pub old_alarm_price_e8: u64,
+    pub new_alarm_price_e8: u64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn layout_sizes() {
+        assert_eq!(ReserveParams::INIT_SPACE, 110);
+        assert_eq!(8 + Reserve::INIT_SPACE, 248);
+    }
+}
