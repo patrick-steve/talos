@@ -7,6 +7,8 @@ import type { WatchConfig } from "./config.js";
 import type { Emit } from "./events.js";
 import type { Position, Snapshot } from "./hl.js";
 
+const ERROR_MAX = 300; // characters of an error message in an `error` event; venue errors can carry whole responses
+
 export interface AlarmContext {
   reserve: string;
   pos: Position;
@@ -28,6 +30,7 @@ export class Watcher {
   private hadPosition = false;
   private inAlarm = false;
   private busy = false;
+  private reading = false;
 
   constructor(
     private readonly c: WatchConfig,
@@ -41,8 +44,11 @@ export class Watcher {
   async tick(nowMs = Date.now()) {
     const { emit, dryRun, onAlarm } = this.deps;
     const reserve = this.reserve;
+    // A read slower than the tick skips this tick, so an older snapshot never lands after a newer one.
+    if (this.reading) return;
     try {
-      const { pos, mark } = await this.deps.read();
+      this.reading = true;
+      const { pos, mark } = await this.deps.read().finally(() => (this.reading = false));
       this.vol.update(mark, nowMs);
       if (!pos) {
         if (this.hadPosition) emit({ type: "position_closed", reserve, t: nowMs });
@@ -50,6 +56,10 @@ export class Watcher {
         return;
       }
       this.hadPosition = true;
+      if (pos.liqPx == null && this.inAlarm) {
+        this.inAlarm = false;
+        emit({ type: "alarm_cleared", reserve, t: nowMs, mark, liqPx: null, dryRun });
+      }
       // Live mode waits for 60 one-second returns so a cold sigma of 0 never sets the alarm; dry run shows it at once.
       if (pos.liqPx == null || (!dryRun && !this.vol.warm)) return;
 
@@ -90,7 +100,12 @@ export class Watcher {
         this.busy = false;
       }
     } catch (e) {
-      emit({ type: "error", reserve, t: nowMs, error: (e instanceof Error ? e.message : String(e)).slice(0, 300) });
+      emit({
+        type: "error",
+        reserve,
+        t: nowMs,
+        error: (e instanceof Error ? e.message : String(e)).slice(0, ERROR_MAX),
+      });
     }
   }
 }

@@ -11,7 +11,7 @@ Every `tickMs` (1 s), for each configured position (`keeper/src/watch.ts`, `Watc
 
 1. Read the position (`clearinghouseState`) and the mark (`allMids`) through `keeper/src/hl.ts`.
 2. Feed the mark to the EWMA volatility estimate (`EwmaVol`, 1-second returns, 5-minute half-life).
-3. No position: emit `position_closed` once if there was one. No liquidation price: skip.
+3. No position: emit `position_closed` once if there was one. No liquidation price: skip (clearing an open alarm first). A read still in flight from the previous tick skips this tick.
 4. Live mode waits until the estimate has 60 one-second returns (the first mark is not a return, so the first `tick`
    is on read 61). Dry run evaluates from the first read with whatever sigma it has.
 5. `decide()` gives the distance, the alarm distance and the alarm price; emit `tick`.
@@ -23,7 +23,8 @@ A failed read, a rate limit or a bad mark (the F-03 `RangeError`) becomes an `er
 
 ## Events
 
-Served as Server-Sent Events at `http://localhost:<eventsPort>/events`; the last 500 non-tick events are replayed to
+Served as Server-Sent Events at `http://127.0.0.1:<eventsPort>/events` (bound to loopback only; POST routes take
+`application/json` only, so a browser must preflight them); the last 500 non-tick events are replayed to
 each new client and listed at `GET /recent`. Non-tick events are also appended to `docs/keeper-events.jsonl` (ignored
 by git), one JSON object per line. Every event has `type`, `t` (ms since epoch) and `reserve` (the reserve PDA, base58);
 bigints are sent as strings.
@@ -33,7 +34,7 @@ bigints are sent as strings.
 | `watching`        | keeper start, once per position                | `hlUser`, `coin`, `dryRun`                                          |
 | `tick`            | every evaluated read (stream only, not logged) | `mark`, `liqPx`, `distance`, `alarm`, `alarmPrice`, `sigma`, `warm` |
 | `alarm`           | distance falls below the alarm distance        | `mark`, `liqPx`, `distance`, `alarm`, `dryRun`                      |
-| `alarm_cleared`   | distance back above the alarm distance         | same as `alarm`                                                     |
+| `alarm_cleared`   | distance back above the alarm, or no liq price | same as `alarm`                                                     |
 | `position_closed` | a watched position is gone                     | none                                                                |
 | `error`           | read or evaluation failed                      | `error` (message, at most 300 characters)                           |
 

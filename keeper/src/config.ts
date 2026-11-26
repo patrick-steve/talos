@@ -35,20 +35,26 @@ function posInt(field: string, v: unknown, dflt: number) {
   return v as number;
 }
 
+// Strings only: PublicKey also takes numbers and byte arrays.
+function isPublicKey(s: string) {
+  try {
+    new PublicKey(s);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function watch(i: number, v: unknown): WatchConfig {
   if (typeof v !== "object" || v === null) fail(`positions[${i}]`, "must be an object");
   const p = v as Record<string, unknown>;
   const f = (k: string) => `positions[${i}].${k}`;
-  try {
-    new PublicKey(p.owner as string);
-  } catch {
-    fail(f("owner"), `is not a Solana public key: ${p.owner}`);
-  }
+  if (typeof p.owner !== "string" || !isPublicKey(p.owner)) fail(f("owner"), `is not a Solana public key: ${p.owner}`);
   if (typeof p.hlUser !== "string" || !EVM_ADDRESS.test(p.hlUser)) fail(f("hlUser"), `is not 0x + 40 hex: ${p.hlUser}`);
   if (typeof p.coin !== "string" || p.coin === "") fail(f("coin"), "must be a non-empty string");
   const agentKeyEnv = optString(f("agentKeyEnv"), p.agentKeyEnv);
   return {
-    owner: p.owner as string,
+    owner: p.owner,
     hlUser: p.hlUser as `0x${string}`,
     coin: p.coin,
     ...(agentKeyEnv && { agentKeyEnv }),

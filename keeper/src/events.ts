@@ -27,6 +27,7 @@ export interface Events {
 
 const RECENT_MAX = 500; // replayed to each new SSE client
 const BODY_MAX = 10_000; // bytes; routes take small JSON commands only
+const CONSOLE_MAX = 220; // characters per console line; the JSONL log keeps the full event
 
 const toJson = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x));
 
@@ -60,6 +61,10 @@ export function startEvents(port: number, logFile: string, routes: Record<string
     } else if (path === "/recent") {
       json(res, 200, recent);
     } else if (req.method === "POST" && routes[path]) {
+      // JSON only: a text/plain POST skips the browser preflight, so any page could otherwise call a route.
+      if (!req.headers["content-type"]?.startsWith("application/json")) {
+        return json(res, 415, { error: "content-type must be application/json" });
+      }
       let body = "";
       let tooBig = false;
       req.on("data", (c) => {
@@ -87,7 +92,7 @@ export function startEvents(port: number, logFile: string, routes: Record<string
       recent.push(ev);
       if (recent.length > RECENT_MAX) recent.shift();
       appendFileSync(logFile, line + "\n");
-      console.log(new Date(ev.t).toISOString(), ev.type, line.slice(0, 220));
+      console.log(new Date(ev.t).toISOString(), ev.type, line.slice(0, CONSOLE_MAX));
     }
     for (const c of clients) c.write(`data: ${line}\n\n`);
   };
@@ -101,6 +106,6 @@ export function startEvents(port: number, logFile: string, routes: Record<string
 
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(port, () => resolve({ emit, close, port: (server.address() as AddressInfo).port }));
+    server.listen(port, "127.0.0.1", () => resolve({ emit, close, port: (server.address() as AddressInfo).port }));
   });
 }

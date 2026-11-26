@@ -25,7 +25,7 @@ export interface Snapshot {
 export class HlReader {
   private readonly info: InfoClient;
 
-  constructor(readonly testnet = false) {
+  constructor(testnet = false) {
     this.info = new InfoClient({ transport: new HttpTransport({ isTestnet: testnet }) });
   }
 

@@ -17,7 +17,7 @@ before(async () => {
       throw new Error("boom");
     },
   });
-  base = `http://localhost:${ev.port}`;
+  base = `http://127.0.0.1:${ev.port}`;
 });
 after(() => ev.close());
 
@@ -71,7 +71,7 @@ test("non-tick events go to the log as JSON lines with bigints as strings; tick 
   for (const e of [alarm, error]) assert.equal(typeof e.t, "number");
 });
 
-test("POST routes return the route's JSON, errors and bad JSON are 400, unknown paths 404", async () => {
+test("POST routes return the route's JSON, errors and bad JSON are 400, non-JSON 415, unknown paths 404", async () => {
   const post = (path: string, body: string) =>
     fetch(`${base}${path}`, { method: "POST", body, headers: { "content-type": "application/json" } });
   const ok = await post("/echo", JSON.stringify({ price: 42 }));
@@ -83,6 +83,8 @@ test("POST routes return the route's JSON, errors and bad JSON are 400, unknown 
     assert.equal(typeof ((await res.json()) as { error: unknown }).error, "string");
   }
   assert.equal((await post("/echo", "x".repeat(20_000))).status, 400);
+  const plain = await fetch(`${base}/echo`, { method: "POST", body: "{}", headers: { "content-type": "text/plain" } });
+  assert.equal(plain.status, 415);
   assert.equal((await fetch(`${base}/nope`)).status, 404);
 });
 

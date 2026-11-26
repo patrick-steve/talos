@@ -30,7 +30,7 @@ const watchers = cfg.positions.map(
     }),
 );
 
-console.log(`events on http://localhost:${events.port}/events`);
+console.log(`events on http://127.0.0.1:${events.port}/events`);
 console.log(`watching ${watchers.length} position(s), tick ${cfg.tickMs} ms${dryRun ? " (DRY RUN)" : ""}`);
 if (!dryRun) console.log("no rescue executor wired (F-11): alarms are reported only");
 setInterval(() => {

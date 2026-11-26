@@ -48,9 +48,10 @@ function rig(opts: {
   return { w, snap, events, tick, types, of: (t: string) => events.filter((e) => e.type === t) };
 }
 
-/** Mark at `k` times the SOL floor away from liquidation, on the safe side. */
+/** Let a pending tick reach onAlarm. */
 const flush = () => new Promise((r) => setImmediate(r));
 
+/** Mark at `k` times the SOL floor away from liquidation, on the safe side. */
 const markAt = (side: Side, liqPx: number, k: number) => {
   const d = floorFor("SOL") * k;
   return side === "long" ? liqPx / (1 - d) : liqPx / (1 + d);
@@ -145,6 +146,32 @@ test("guards: no liquidation price, closed position, reader errors, bad marks", 
   await noLiq.tick();
   assert.deepEqual(noLiq.types(), []);
 
+  const lost = rig({ dryRun: true });
+  lost.snap.pos = position("long", 60);
+  lost.snap.mark = markAt("long", 60, 0.5);
+  await lost.tick();
+  lost.snap.pos = position("long", null);
+  await lost.tick();
+  lost.snap.pos = position("long", 60);
+  await lost.tick();
+  assert.deepEqual(lost.types(), ["tick", "alarm", "alarm_cleared", "tick", "alarm"]);
+
+  let releaseRead = () => {};
+  let reads = 0;
+  const slow = rig({
+    dryRun: true,
+    read: () => {
+      reads++;
+      return new Promise((res) => (releaseRead = () => res({ pos: position("long", 60), withdrawable: 0, mark: 75 })));
+    },
+  });
+  const pending = slow.tick();
+  await slow.tick(); // previous read still in flight: skipped
+  releaseRead();
+  await pending;
+  assert.equal(reads, 1);
+  assert.equal(slow.of("tick").length, 1);
+
   const closed = rig({ dryRun: true });
   await closed.tick();
   closed.snap.pos = null;
@@ -195,6 +222,7 @@ test("loadConfig accepts the example with real values and names each bad field",
   const bad: [unknown, RegExp][] = [
     [{ ...good, positions: [] }, /config: positions /],
     [pos({ owner: "not-a-key" }), /config: positions\[0\]\.owner /],
+    [pos({ owner: 5 }), /config: positions\[0\]\.owner /],
     [pos({ hlUser: "0x1234" }), /config: positions\[0\]\.hlUser /],
     [pos({ coin: "" }), /config: positions\[0\]\.coin /],
     [{ ...good, tickMs: 0 }, /config: tickMs /],
