@@ -1,6 +1,6 @@
 # F-08: Keeper position watcher and event stream
 
-**Task:** F-08 (B-20, B-27) in `tasks/01-implementation.md` · **Depends on:** F-03 · **PR:** <#, filled at ship>
+**Task:** F-08 (B-20, B-27) in `tasks/01-implementation.md` · **Depends on:** F-03 · **PR:** #8
 
 ## What it is
 
