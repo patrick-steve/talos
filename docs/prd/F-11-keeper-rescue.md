@@ -1,7 +1,7 @@
 # F-11: Keeper rescue executor, credit watch and agent actions
 
 **Task:** F-11 (B-22, B-23, B-24, B-25, B-05 script) in `tasks/01-implementation.md` · **Depends on:** F-02, F-05,
-F-08 · **PR:** <#, filled at ship>
+F-08 · **PR:** #12
 
 ## What it is
 
