@@ -76,10 +76,21 @@ test("protect: initial alarm is the SOL floor (1.4%) above liquidation", () => {
   assert.ok(Math.abs(alarmPrice - 60.8 / (1 - 0.014)) < 1e-9);
 });
 
-test("getReserve: vault 50 USDC, recipient fixed to hlUser, address is the reserve", async () => {
+test("getReserve: vault 50 USDC, recipient fixed to hlUser, address is the reserve, documented defaults", async () => {
   const v = await getReserve(connection, trader.publicKey, hlUser);
   assert.ok(v);
   assert.deepEqual([v.vaultUsdc, v.account.hlRecipient, v.address.toBase58()], [50, hlUser, reserve.toBase58()]);
+  const { keeper: _k, pythFeedId: _f, side: _s, alarmPriceE8: _a, ...caps } = v.account.params;
+  assert.deepEqual(caps, {
+    priceToleranceBps: 50,
+    maxPriceAgeSecs: 60,
+    maxPerRescue: USDC(50),
+    maxPerHour: USDC(100),
+    cooldownSecs: 30,
+    maxFeeCap: USDC(0.5),
+    keeperAlarmMoveBps: 1000,
+    shrinkOptIn: false,
+  });
   assert.equal(await getReserve(connection, Keypair.generate().publicKey, hlUser), null);
 });
 
@@ -107,6 +118,12 @@ test("protect rejects an unknown coin and non-positive amounts", async () => {
   await assert.rejects(protect(connection, { ...o, depositUsdc: -1 }), /must be positive/);
 });
 
+test("protect refuses to re-aim an existing reserve at another coin or side", async () => {
+  const o = { owner: trader.publicKey, hlUser, coin: "SOL", side: "long" as const, liqPx: 60, keeper, depositUsdc: 5 };
+  await assert.rejects(protect(connection, { ...o, coin: "BTC", liqPx: 90000 }), /another coin or side/);
+  await assert.rejects(protect(connection, { ...o, side: "short", liqPx: 70 }), /another coin or side/);
+});
+
 test("onRescue: fires once with amount 50 and price 58.5 after a real CCTP V2 rescue", () => {
   const price = Keypair.generate().publicKey;
   setPrice(h, price, { price: 58.5 });
@@ -131,15 +148,20 @@ test("onRescue: fires once with amount 50 and price 58.5 after a real CCTP V2 re
   );
 });
 
-test("onRescue ignores other HyperCore addresses and failed transactions", () => {
+test("onRescue ignores other HyperCore addresses and failed transactions; hlUser case and 0x don't matter", () => {
   const heard: RescueNotice[] = [];
   const subs: LogsCallback[] = [];
   const fake = { onLogs: (_f: unknown, cb: LogsCallback) => subs.push(cb), removeOnLogsListener: async () => {} };
   onRescue(fake, (r) => heard.push(r), { hlUser: "0x" + "11".repeat(20) });
   onRescue(fake, (r) => heard.push(r));
+  onRescue(fake, (r) => heard.push(r), { hlUser: "0x" + hlUser.slice(2).toUpperCase() });
+  onRescue(fake, (r) => heard.push(r), { hlUser: hlUser.slice(2) });
   subs[0]({ err: null, logs: rescueLogs, signature: "a" }, { slot: 0 });
   subs[1]({ err: { InstructionError: [0, "Custom"] }, logs: rescueLogs, signature: "b" }, { slot: 0 });
   assert.equal(heard.length, 0);
+  for (const s of subs.slice(1)) s({ err: null, logs: rescueLogs, signature: "c" }, { slot: 0 });
+  assert.equal(heard.length, 3);
+  assert.throws(() => onRescue(fake, () => {}, { hlUser: "0x1234" }), /not an EVM address/);
 });
 
 test("onRescue: the unsubscribe function removes the listener", async () => {
@@ -155,9 +177,18 @@ test("setPaused pauses; withdraw takes the last 10 USDC back while paused", asyn
   assert.equal(h.tokenBalance(traderUsdc), USDC(150));
 });
 
-test("README's For wallets block appears verbatim in this file", () => {
-  const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
-  const block = /## For wallets[\s\S]*?```ts\n([\s\S]*?)```/.exec(readme)?.[1];
-  assert.ok(block, "README has a ts block under ## For wallets");
-  assert.ok(readFileSync(new URL(import.meta.url), "utf8").includes(block));
+test("README's For wallets block and docs/sdk.md's integration block appear verbatim in this file", () => {
+  const self = readFileSync(new URL(import.meta.url), "utf8");
+  const blocks = [
+    /## For wallets[\s\S]*?```ts\n([\s\S]*?)```/.exec(
+      readFileSync(new URL("../../README.md", import.meta.url), "utf8"),
+    ),
+    /## The integration[\s\S]*?```ts\n([\s\S]*?)```/.exec(
+      readFileSync(new URL("../../docs/sdk.md", import.meta.url), "utf8"),
+    ),
+  ];
+  for (const b of blocks) {
+    assert.ok(b, "README and docs/sdk.md each have the ts block");
+    assert.ok(self.includes(b[1]));
+  }
 });

@@ -38,7 +38,7 @@ lines" claim (B-33, pitch) is not true. Users: wallet integrators, the owner CLI
 ## Design
 
 `protect(conn: Pick<Connection,"getAccountInfo">, opts)` returns `{ reserve, vault, alarmPrice, created, instructions }`.
-Defaults, unchanged from the prototype so the caps match `docs/security-model.md`:
+Defaults, unchanged from the prototype (also tabled in `docs/sdk.md`):
 
 | Param                | Default                                          | Why                                                   |
 | -------------------- | ------------------------------------------------ | ----------------------------------------------------- |

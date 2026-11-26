@@ -1,12 +1,13 @@
 // Writes Pyth PriceUpdateV2 accounts straight into LiteSVM, for the suites that need a fresh price (rescue, sdk).
 import { PublicKey } from "@solana/web3.js";
+import { PYTH_FEEDS } from "../../sdk/src/index.js";
 import type { Harness } from "./svm.js";
 
-export const SOL_FEED = "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d";
+export const SOL_FEED = PYTH_FEEDS.SOL;
 /** Pyth Solana receiver, owner of every PriceUpdateV2: https://docs.pyth.network/price-feeds/contract-addresses/solana */
-export const PYTH_RECEIVER = new PublicKey("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
+const PYTH_RECEIVER = new PublicKey("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
 /** sha256("account:PriceUpdateV2")[..8], as in programs/talos/src/pyth.rs. */
-export const PRICE_UPDATE_V2_DISC = [34, 241, 35, 99, 157, 126, 244, 205];
+const PRICE_UPDATE_V2_DISC = [34, 241, 35, 99, 157, 126, 244, 205];
 const E8 = (x: number) => BigInt(Math.round(x * 1e8));
 
 /** Writes a Pyth PriceUpdateV2 (layout in programs/talos/src/pyth.rs) with exponent -8. */

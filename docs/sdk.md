@@ -37,7 +37,8 @@ const stop = onRescue(connection, notify, { hlUser }); // stop() unsubscribes
 
 - If the reserve does not exist yet: `init_reserve` (caps, alarm, keeper, recipient) and `deposit`; `created` is true.
 - If it exists: the owner's `update_alarm` to the new liquidation price, and `deposit`; `created` is false. The caps
-  and keeper are left alone (change those with `updateParamsIx`).
+  and keeper are left alone (change those with `updateParamsIx`). It throws if the existing reserve watches another
+  coin or side: one reserve per (owner, hlUser), so protect a second position from a different HyperCore address.
 
 Throws on a coin without a feed in `PYTH_FEEDS`, and on a `liqPx` or `depositUsdc` that is not positive.
 
@@ -71,7 +72,7 @@ Defaults (`DEFAULTS` in the code, plus the two derived from the deposit):
 | `keeperAlarmMoveBps` | 1000                                             | Keeper may move the alarm at most 10% per update                      |
 | `shrinkOptIn`        | false                                            | Shrink is opt-in                                                      |
 
-## `getReserve(conn, owner, hlUser, { mint?, programId? })`
+## `getReserve(conn, owner, hlUser, { programId? })`
 
 Returns `{ address, vault, vaultUsdc, account }` or `null` if this owner never protected this address. `account` is
 the decoded on-chain `Reserve` (params, paused flag, rate-limit window, rescue count and total).

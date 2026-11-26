@@ -10,6 +10,7 @@ import {
   USDC_MINT_MAINNET,
   decodeReserve,
   depositIx,
+  evmBytes,
   feedIdBytes,
   initReserveIx,
   parseRescueSent,
@@ -100,7 +101,16 @@ export async function protect(conn: Reader, o: ProtectOptions) {
     keeperAlarmMoveBps: DEFAULTS.keeperAlarmMoveBps,
     shrinkOptIn: !!o.shrink,
   };
-  const created = !(await conn.getAccountInfo(reserve));
+  const existing = await conn.getAccountInfo(reserve);
+  const created = !existing;
+  if (existing) {
+    // The reserve is keyed by (owner, hlUser) only: re-aiming another coin's or side's reserve would fire at once.
+    const p = decodeReserve(Buffer.from(existing.data)).params;
+    if (!Buffer.from(p.pythFeedId).equals(params.pythFeedId) || p.side !== params.side)
+      throw new Error(
+        `reserve for ${o.hlUser} protects another coin or side; use a different hlUser or updateParamsIx`,
+      );
+  }
   const instructions: TransactionInstruction[] = [
     created
       ? initReserveIx({ owner: o.owner, hlRecipient: o.hlUser, params, mint, programId })
@@ -129,15 +139,16 @@ export async function getReserve(
   conn: Reader,
   owner: PublicKey,
   hlUser: string,
-  o: Target = {},
+  o: { programId?: PublicKey } = {},
 ): Promise<ReserveView | null> {
   const address = reservePda(owner, hlUser, o.programId ?? PROGRAM_ID);
   const a = await conn.getAccountInfo(address);
   if (!a) return null;
-  const vault = vaultAta(address, o.mint ?? USDC_MINT_MAINNET);
+  const account = decodeReserve(Buffer.from(a.data));
+  const vault = vaultAta(address, account.mint);
   const v = await conn.getAccountInfo(vault);
   const vaultUsdc = v ? Number(AccountLayout.decode(Buffer.from(v.data)).amount) / 1e6 : 0;
-  return { address, vault, vaultUsdc, account: decodeReserve(Buffer.from(a.data)) };
+  return { address, vault, vaultUsdc, account };
 }
 
 /** Owner: take USDC back out. Works while paused, so pausing never locks the trader's money. */
@@ -184,7 +195,7 @@ export function onRescue(
   cb: (r: RescueNotice) => void,
   o: { hlUser?: string; programId?: PublicKey } = {},
 ) {
-  const want = o.hlUser?.toLowerCase();
+  const want = o.hlUser && "0x" + evmBytes(o.hlUser).toString("hex");
   const id = conn.onLogs(
     o.programId ?? PROGRAM_ID,
     (l) => {
