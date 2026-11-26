@@ -1,6 +1,6 @@
 # F-18: Live-run log
 
-**Task:** B-04, B-41 (records only) · **Depends on:** F-17 · **PR:** <#, filled at ship>
+**Task:** B-04, B-41 (records only) · **Depends on:** F-17 · **PR:** [#20](https://github.com/patrick-steve/talos/pull/20)
 
 ## What it is
 
