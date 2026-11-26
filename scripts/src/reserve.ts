@@ -18,6 +18,7 @@ import {
   SIDE_LONG,
   SIDE_SHORT,
   USDC_MINT_MAINNET,
+  checkRecipient,
   depositIx,
   feedIdBytes,
   getReserve,
@@ -32,7 +33,7 @@ import {
 export const USAGE = `usage: npm run reserve -- <command> --hl 0x<HyperCore address> [--send]
   init --coin SOL|BTC|ETH --side long|short --alarm <price> --keeper <pubkey>
        [--per-rescue 50 --per-hour 100 --fee-cap 0.5 --tol-bps 50 --max-age 60 --cooldown 30
-        --keeper-move-bps 1000 --shrink]
+        --keeper-move-bps 1000 --shrink --force-recipient]
   deposit <usdc>       withdraw <usdc>       set-alarm <price>
   pause                unpause               status (read only)
 State-changing commands print the plan and send nothing unless --send is given.`;
@@ -49,7 +50,7 @@ export class UsageError extends Error {}
 const INIT_FLAGS = ["coin", "side", "alarm", "keeper", "per-rescue", "per-hour", "fee-cap"];
 const INIT_INTS = ["tol-bps", "max-age", "cooldown", "keeper-move-bps"];
 const COMMANDS: Record<string, { value?: string; flags: string[] }> = {
-  init: { flags: [...INIT_FLAGS, ...INIT_INTS, "shrink", "send"] },
+  init: { flags: [...INIT_FLAGS, ...INIT_INTS, "shrink", "force-recipient", "send"] },
   deposit: { value: "usdc", flags: ["send"] },
   withdraw: { value: "usdc", flags: ["send"] },
   "set-alarm": { value: "price", flags: ["send"] },
@@ -57,12 +58,14 @@ const COMMANDS: Record<string, { value?: string; flags: string[] }> = {
   unpause: { flags: ["send"] },
   status: { flags: [] },
 };
-const BOOLEAN = new Set(["send", "shrink"]);
+const BOOLEAN = new Set(["send", "shrink", "force-recipient"]);
 
 export interface Command {
   cmd: string;
   hl: string;
   send: boolean;
+  /** init only: create the reserve even if the recipient check fails (docs/sandbox.md). */
+  forceRecipient?: boolean;
   /** USDC for deposit/withdraw, price for set-alarm. */
   value?: number;
   params?: ReserveParams;
@@ -106,7 +109,10 @@ export function parseArgs(argv: string[]): Command {
   if (!/^0x[0-9a-fA-F]{40}$/.test(f.hl ?? "")) throw new UsageError("--hl must be a 0x + 40 hex HyperCore address");
   const c: Command = { cmd, hl: f.hl, send: !!f.send };
   if (spec.value) c.value = (cmd === "set-alarm" ? price : positive)(pos[0], `<${spec.value}>`);
-  if (cmd === "init") c.params = initParams(f);
+  if (cmd === "init") {
+    c.params = initParams(f);
+    c.forceRecipient = !!f["force-recipient"];
+  }
   return c;
 }
 
@@ -220,10 +226,28 @@ export interface Deps {
   mint: PublicKey;
   sign: (ixs: TransactionInstruction[]) => Promise<string>;
   log: (s: string) => void;
+  fetch?: typeof globalThis.fetch;
+}
+
+/** The hl address is fixed forever at init, so check it can receive first. Any non-mainnet mint counts as testnet. */
+async function preflight(c: Command, d: Deps) {
+  let why: string;
+  try {
+    const r = await checkRecipient(c.hl, { testnet: !d.mint.equals(USDC_MINT_MAINNET), fetch: d.fetch });
+    if (r.note) d.log(`recipient ${r.role}: ${r.note}`);
+    if (r.ok) return;
+    why = r.note;
+  } catch (e) {
+    why = `recipient check failed: ${(e as Error).message}`;
+  }
+  if (!c.forceRecipient)
+    throw new UsageError(`${c.hl} may not receive the rescue (${why}); --force-recipient to override`);
+  d.log(`warning: ${why} (--force-recipient)`);
 }
 
 export async function run(argv: string[], d: Deps): Promise<void> {
   const c = parseArgs(argv);
+  if (c.cmd === "init") await preflight(c, d);
   if (c.cmd !== "status") {
     const { summary, ixs } = plan(c, d.owner, d.mint);
     d.log(`${c.send ? "sending" : "dry run (add --send to sign and send)"}: ${summary}`);

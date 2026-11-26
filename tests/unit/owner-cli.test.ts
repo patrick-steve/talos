@@ -47,8 +47,9 @@ const INIT = [
   keeper.toBase58(),
 ];
 
-function harness(accounts = new Map<string, Buffer>()) {
-  const calls = { reads: 0, signed: [] as TransactionInstruction[][] };
+/** `role` answers the recipient check (a string, or an Error the fetch rejects with); `mint` picks the network. */
+function harness(accounts = new Map<string, Buffer>(), o: { role?: string | Error; mint?: PublicKey } = {}) {
+  const calls = { reads: 0, fetches: 0, signed: [] as TransactionInstruction[][] };
   const lines: string[] = [];
   const info = (data: Buffer): AccountInfo<Buffer> => ({ data, executable: false, lamports: 0, owner, rentEpoch: 0 });
   const deps = {
@@ -60,7 +61,12 @@ function harness(accounts = new Map<string, Buffer>()) {
       },
     },
     owner,
-    mint,
+    mint: o.mint ?? mint,
+    fetch: (async () => {
+      calls.fetches++;
+      if (o.role instanceof Error) throw o.role;
+      return new Response(JSON.stringify({ role: o.role ?? "user" }));
+    }) as typeof globalThis.fetch,
     sign: async (ixs: TransactionInstruction[]) => {
       calls.signed.push(ixs);
       return "fake-signature";
@@ -235,4 +241,45 @@ test("status prints the reserve read-only, or 'no reserve' when absent", async (
 test("the CLI builds no instruction bytes itself: SDK only", () => {
   const src = readFileSync(new URL("../../scripts/src/reserve.ts", import.meta.url), "utf8");
   assert.doesNotMatch(src, /new TransactionInstruction\(|TransactionInstruction\(\{/);
+});
+
+test("init on devnet refuses an address with no mainnet state unless --force-recipient", async () => {
+  const devnet = Keypair.generate().publicKey; // any non-mainnet mint is testnet
+  for (const role of ["missing", new Error("ECONNRESET")]) {
+    const refused = harness(undefined, { role, mint: devnet });
+    await assert.rejects(
+      refused.go([...INIT, "--send"]),
+      (e: Error) => e instanceof UsageError && /force-recipient/.test(e.message),
+    );
+    assert.equal(refused.calls.fetches, 1);
+    assert.equal(refused.calls.signed.length + refused.calls.reads, 0);
+
+    const forced = harness(undefined, { role, mint: devnet });
+    await forced.go([...INIT, "--force-recipient"]);
+    assert.ok(forced.lines.some((l) => /^warning: .*\(--force-recipient\)$/.test(l)));
+    assert.ok(forced.lines.some((l) => l.startsWith("dry run")));
+    assert.equal(forced.calls.signed.length, 0);
+  }
+
+  const capped = harness(undefined, { mint: devnet });
+  await capped.go(INIT);
+  assert.match(capped.lines[0], /^recipient user: .*1000/);
+
+  const mainnet = harness(undefined, { role: "missing" });
+  await mainnet.go(INIT);
+  assert.match(mainnet.lines[0], /^recipient missing: .*1 USDC activation/);
+  assert.match(mainnet.lines[1], /^dry run/);
+});
+
+test("only init checks the recipient, and only init takes --force-recipient", async () => {
+  for (const argv of [
+    ["deposit", "5", "--hl", HL],
+    ["pause", "--hl", HL],
+    ["status", "--hl", HL],
+  ]) {
+    const h = harness(undefined, { role: "missing", mint: Keypair.generate().publicKey });
+    await h.go(argv);
+    assert.equal(h.calls.fetches, 0, argv[0]);
+  }
+  assert.throws(() => parseArgs(["deposit", "5", "--hl", HL, "--force-recipient"]), UsageError);
 });
