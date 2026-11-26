@@ -54,3 +54,4 @@ it exists and how it was checked.
 - [F-21](prd/F-21-app-shell.md): frontend shell: `app/`, design tokens, type, the shield logo and gauge.
 - [F-22](prd/F-22-landing-story.md): landing scroll story, scenes 1-6 on real Oct 10 data.
 - [F-25](prd/F-25-design-system-v2.md): design system v2: chart layer, gauge outcomes and size, form tokens, bounded motion, small logo.
+- [F-23](prd/F-23-address-check.md): "Would Talos have saved you?" check, replaying an address's real liquidations.
