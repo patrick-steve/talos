@@ -6,6 +6,10 @@ sends the backup into your Hyperliquid perps balance over Circle's CCTP V2 fast 
 > Unaudited, experimental hackathon code. Work in progress: features land one PR at a time
 > (see [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/prd/](docs/prd/)).
 
+## Docs
+
+- [docs/cctp.md](docs/cctp.md): the CCTP V2 Solana to HyperCore route, byte layout, maxFee rule and verifier.
+
 ## Build and test
 
 Node 24, Rust, the Solana CLI and Anchor 1.x. On Windows, run everything inside WSL (LiteSVM has no Windows build):
