@@ -1,6 +1,6 @@
 # F-09: Judge sandbox program build (devnet-only mock price)
 
-**Task:** B-28 (program side) in tasks/01-implementation.md · **Depends on:** F-05, F-00 · **PR:** <#, filled at ship>
+**Task:** B-28 (program side) in tasks/01-implementation.md · **Depends on:** F-05, F-00 · **PR:** [#11](https://github.com/patrick-steve/talos/pull/11)
 
 ## What it is
 
