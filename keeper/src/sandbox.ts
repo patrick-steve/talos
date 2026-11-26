@@ -85,8 +85,10 @@ export class Sandbox {
 
   /** The opt-in shrink on the simulated position: a reduce-only cut at `mark` keeps the equity (the freed margin is
    *  re-added, as the real isolated path does), so the remaining size stands `1 / (1 - fraction)` further from
-   *  liquidation. Maintenance margin and fees are ignored, as everywhere in the sandbox. No chain or venue call. */
+   *  liquidation. Maintenance margin and fees are ignored, as everywhere in the sandbox. No chain or venue call.
+   *  A mark at or past liqPx (only POST /price can set one) means the position is already liquidated: null, no cut. */
   cut = (fraction: number, mark: number) => {
+    if (this.s.side === "long" ? mark <= this.liqPx : mark >= this.liqPx) return null;
     const k = 1 - fraction;
     const sizeBefore = this.size;
     const away = this.s.side === "long" ? mark - (mark - this.liqPx) / k : mark + (this.liqPx - mark) / k;

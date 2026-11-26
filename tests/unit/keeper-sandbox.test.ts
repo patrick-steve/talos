@@ -235,6 +235,7 @@ interface RescueOpts {
   shrinkOptIn?: boolean;
   dryRun?: boolean;
   withSimCut?: boolean;
+  forwardFeeHigh?: bigint;
 }
 
 /** A sandbox Rescuer over fakes, with an agent it must never call. The fake chain keeps the cooldown and hourly window
@@ -283,7 +284,7 @@ function sandboxRescue(o: RescueOpts = {}) {
       },
     },
     price: mockPriceSource(async () => mockAccount({ time: o.mockTime ?? nowS() }), RESERVE),
-    quoteFee: async () => ({ bps: 1, forwardFeeHigh: 0n, maxFee: 5_000n }),
+    quoteFee: async () => ({ bps: 1, forwardFeeHigh: o.forwardFeeHigh ?? 0n, maxFee: 5_000n }),
     hl: {
       position: async (u) => (hlPositionCalls.push(u), { pos: null, withdrawable: 0 }),
       ledger: async () =>
@@ -363,6 +364,24 @@ test("the cut runs only once the reserve is spent (empty vault or refused cap), 
   }
 });
 
+test("a rescue skipped for fee_share also falls through to the sandbox cut", async () => {
+  const h = sandboxRescue({ forwardFeeHigh: 10n * USDC }); // over 5% of the 50 USDC rescue
+  await h.sb.crash();
+  await h.alarm();
+  assert.deepEqual(types(h.events), ["rescue_skipped", "shrunk"]);
+  assert.equal(h.events[0].reason, "fee_share");
+  assert.deepEqual([h.sends.length, h.sb.size], [0, 1 - SHRINK_FRACTION]);
+});
+
+test("a mark at or past liqPx (POST /price) is already liquidated: no cut, liqPx unchanged", async () => {
+  const h = sandboxRescue({ vault: 0n });
+  await h.sb.setPrice(55);
+  await h.alarm();
+  assert.deepEqual(types(h.events), ["reserve_empty"]);
+  assert.deepEqual([h.sb.size, h.sb.liqPx], [1, 60]);
+  assert.equal(h.sb.cut(SHRINK_FRACTION, 60), null);
+});
+
 test("each cut is SHRINK_FRACTION of the remaining size, at most once per SHRINK_GAP_MS", async () => {
   const h = sandboxRescue({ vault: 0n });
   await h.alarm();
@@ -385,7 +404,7 @@ test("a cut moves liqPx away by 1/(1 - fraction), long and short; read() reports
     await sb.crash();
     const mark = sb.price;
     const before = Math.abs(mark - sb.liqPx);
-    const r = sb.cut(SHRINK_FRACTION, mark);
+    const r = sb.cut(SHRINK_FRACTION, mark)!;
     const want = round4(s.side === "long" ? mark - before / 0.75 : mark + before / 0.75);
     assert.deepEqual(r, { sizeBefore: 1, sizeAfter: 0.75, liqPx: want });
     assert.ok(Math.abs(Math.abs(mark - r.liqPx) / before - 4 / 3) < 1e-3, `${s.side}: distance grows by 4/3`);

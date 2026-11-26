@@ -55,7 +55,7 @@ export interface RescuerDeps {
   dryRun: boolean;
   sandbox?: boolean; // the position is simulated: no margin to add, and the shrink is simCut
   /** Sandbox only: cuts the simulated position (Sandbox.cut) in place of the agent's reduce-only order. */
-  simCut?: (fraction: number, mark: number) => { sizeBefore: number; sizeAfter: number; liqPx: number };
+  simCut?: (fraction: number, mark: number) => { sizeBefore: number; sizeAfter: number; liqPx: number } | null;
   testnetHl?: boolean; // a missing credit then gets TESTNET_CREDIT_HINT
 }
 
@@ -307,8 +307,9 @@ export class Rescuer {
     const { pos, mark, reserve } = ctx;
     if (sandbox) {
       if (!simCut) return; // a sandbox never falls through to a real order
-      this.lastShrink = now();
       const cut = simCut(SHRINK_FRACTION, mark); // same shape as the real event, plus the simulated sizes
+      if (!cut) return; // the mark is past the simulated liqPx: nothing left to cut
+      this.lastShrink = now();
       const shrunk = { fraction: SHRINK_FRACTION, readdedUsdc: 0, sandbox: true, ...cut, note: SIM_CUT_NOTE };
       return this.d.emit({ type: "shrunk", reserve, ...shrunk });
     }

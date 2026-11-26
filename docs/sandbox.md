@@ -97,7 +97,9 @@ keeper on a server; its first runs are in [rescue-log.md](rescue-log.md#live-run
 3. Check the devnet transaction and the testnet perps balance.
 4. Keep the price where it is (or press crash again) after the cooldown: with a `--shrink` reserve whose hourly cap the
    first rescue used up, `refused_cap` and `shrunk` follow (the steps are in [Both moves](#both-moves)).
-5. Press reset; the cooldown applies to the next crash.
+5. Press reset; the cooldown applies to the next crash. Reset does not touch the program's hourly window or the
+   keeper's 60 s cut gap, so Move 1 shows again only once the window expires, about an hour after the first rescue:
+   a crash before then goes straight to the cut (and gives no cut within 60 s of the last one).
 
 ## Both moves
 
@@ -106,7 +108,9 @@ Move 2 is the 25% cut on the simulated position once the reserve can no longer p
 
 Setup: the reserve must be created with `--shrink` (`status` shows `shrink on`) and an hourly cap that one rescue uses
 up, e.g. `--per-rescue 10 --per-hour 10.5 --fee-cap 0.5` (the window counts amount plus fee, and the keeper leaves room
-for the largest fee). The cooldown (`--cooldown`, 30 s by default) is the program's.
+for the largest fee). The cooldown (`--cooldown`, 30 s by default) is the program's. The deployed devnet reserve has
+not been re-initialised with these settings yet (the CLI default hourly cap is twice the per-rescue cap), so until it
+is, only Move 1 shows live: holding the price gives a second real rescue, not a cut.
 
 The judge's buttons:
 
@@ -114,16 +118,19 @@ The judge's buttons:
 2. **crash.** Move 1: `sandbox_price`, `alarm`, `rescue_sent`, `solana_confirmed`, `hl_credited`, `margin_added`.
 3. **Wait out the cooldown with the price held**, or press **crash** again after it (that re-sets the `MockPrice` inside
    the alarm of the current `liqPx`). The keeper alarms on every crossed tick, so the next one gives `refused_cap` (the
-   hour's cap is spent) and then Move 2: `shrunk` with `sandbox: true`, `fraction` 0.25, `sizeBefore`, `sizeAfter`,
+   hour's cap is spent; it repeats on every tick between cuts) and then Move 2: `shrunk` with `sandbox: true`, `fraction` 0.25, `sizeBefore`, `sizeAfter`,
    the new `liqPx`, `readdedUsdc` 0 and a `note`. An empty vault gives `reserve_empty` then `shrunk` the same way.
 4. **Keep holding.** At most one cut per 60 s (`SHRINK_GAP_MS`, the real path's constant), each 25% of what is left:
-   size 1, 0.75, 0.5625, 0.4219. For SOL from the crash price the first two cuts stay inside the alarm and the third
+   size 1, 0.75, 0.5625, 0.421875 (rounded to 6 decimals). For SOL from the crash price the first two cuts stay inside the alarm and the third
    clears it (`alarm_cleared`).
-5. **reset** restores price, size and `liqPx`.
+5. **reset** restores price, size and `liqPx`, but not the program's hourly window or the 60 s cut gap: Move 1 can be
+   shown again only after the window expires, about an hour after the first rescue. A crash before then goes straight
+   to `refused_cap` and the cut, and within 60 s of the last cut gives only `refused_cap`.
 
 The cut (`Sandbox.cut`): a reduce-only cut at mark `M` keeps the equity, and the real isolated path re-adds the freed
 margin, so with `k = 1 - 0.25` a long's `liqPx` becomes `M - (M - liqPx) / k` and a short's `M + (liqPx - M) / k`: the
-distance grows by 4/3. Caveat: this ignores maintenance margin and fees, so it shows the direction and size of the
+distance grows by 4/3. A mark at or past `liqPx` (only `POST /price` can set one) is a liquidated position, so
+there is no cut. Caveat: this ignores maintenance margin and fees, so it shows the direction and size of the
 move, not the venue's exact number. No cut has run live on Hyperliquid.
 
 | Simulated                                     | Real                                                              |
