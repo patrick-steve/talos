@@ -11,6 +11,7 @@ sends the backup into your Hyperliquid perps balance over Circle's CCTP V2 fast 
 - [docs/cctp.md](docs/cctp.md): the CCTP V2 Solana to HyperCore route, byte layout, maxFee rule and verifier.
 - [docs/sweep.md](docs/sweep.md): the sweep back from HyperCore to Solana, fallback relay and receive verifier.
 - [docs/sdk.md](docs/sdk.md): the SDK a wallet uses to protect a position, with every default and why.
+- [docs/owner-cli.md](docs/owner-cli.md): `npm run reserve`, the owner's CLI to create, fund, pause and empty a reserve.
 
 ## For wallets
 

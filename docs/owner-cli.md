@@ -1,0 +1,65 @@
+# Owner CLI: `npm run reserve`
+
+The trader's own tool for running a Talos reserve from a terminal until the web app exists: create it, fund it,
+pause it, move its alarm, read it, and take the money back. Code: [`scripts/src/reserve.ts`](../scripts/src/reserve.ts).
+Tests: [`tests/unit/owner-cli.test.ts`](../tests/unit/owner-cli.test.ts).
+
+Every instruction comes from the SDK ([`sdk/src/index.ts`](../sdk/src/index.ts), [docs/sdk.md](sdk.md)); the CLI
+builds no bytes of its own, and a test checks that.
+
+## Setup
+
+Copy `.env.example` to `.env` and set:
+
+| Variable              | What                                                                   |
+| --------------------- | ---------------------------------------------------------------------- |
+| `SOLANA_RPC_URL`      | Solana RPC (default: the public mainnet endpoint)                      |
+| `SOLANA_KEYPAIR_PATH` | The reserve owner's key (a JSON keypair file). Never the keeper's key. |
+| `USDC_MINT`           | Optional mint override for a sandbox build. Default: mainnet USDC.     |
+
+Every command takes `--hl 0x<address>`, the HyperCore address the reserve protects. It is required on every call
+(there is no env fallback), so a stale `.env` value can never pick the wrong reserve. One reserve exists per
+owner key and `--hl` address.
+
+## Dry run by default
+
+Every state-changing command prints what it will do and each instruction it would sign: the instruction name,
+program id, and every account with its signer and writable flags. It sends nothing. Add `--send` to sign and
+send it, then the CLI prints `status`. Bad input (amount `0` or below, a malformed `--hl`, an unknown coin, side,
+flag or command, a bad `--keeper` key) prints the usage and exits 1 before the key file is read or the network is
+touched.
+
+## Commands
+
+```bash
+# create the reserve: which keeper may trigger rescues, which Pyth feed, the side and the alarm price
+npm run reserve -- init --hl 0x.. --coin SOL --side long --alarm 65 --keeper <keeper pubkey>
+#   optional caps: --per-rescue 50 --per-hour 100 --fee-cap 0.5 --tol-bps 50 --max-age 60 --cooldown 30
+#                  --keeper-move-bps 1000, and --shrink to opt in to the 25% shrink fallback
+
+npm run reserve -- deposit 25 --hl 0x..        # move 25 USDC from the owner's USDC account into the vault
+npm run reserve -- withdraw 25 --hl 0x..       # take 25 USDC back to the owner's USDC account
+npm run reserve -- set-alarm 64.5 --hl 0x..    # move the alarm price
+npm run reserve -- pause --hl 0x..             # stop rescues
+npm run reserve -- unpause --hl 0x..           # resume them
+npm run reserve -- status --hl 0x..            # read only: caps, alarm, paused, vault balance, rescue count
+
+npm run reserve -- deposit 25 --hl 0x.. --send # the same deposit, signed and sent
+```
+
+`init` defaults are the SDK's (`DEFAULTS`): per-rescue 50 USDC, per-hour twice the per-rescue cap, fee cap
+0.5 USDC, tolerance 50 bps, price age 60 s, cooldown 30 s, keeper alarm move 1000 bps. Why each: [docs/sdk.md](sdk.md).
+
+## Safety rules
+
+- **Withdraw works while paused.** Pausing never locks the money. To leave cleanly, `pause` first (no rescue can
+  fire), then `withdraw` the balance. Tested in LiteSVM: "withdraw ... even while paused" in
+  [`tests/program/owner.test.ts`](../tests/program/owner.test.ts).
+- **The keeper can't withdraw.** `withdraw` requires the owner's signature (Anchor `has_one = owner`); any other key,
+  the keeper's included, is rejected. The same test sends a withdraw from a non-owner key and gets the constraint
+  error. The keeper can only trigger `rescue`, which pays only the `--hl` address fixed at `init`, and nudge the
+  alarm by at most `--keeper-move-bps` per update.
+- **The owner key is a hot key.** It sits on disk in `SOLANA_KEYPAIR_PATH`. Keep only the reserve's funds (and SOL
+  for fees) on it.
+- **Read the dry run before `--send`.** The owner is the only signer in every instruction this CLI builds; if the
+  plan shows anything else, don't send.
