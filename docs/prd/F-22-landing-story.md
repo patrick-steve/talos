@@ -65,20 +65,33 @@ visit, screen-reader and reduced-motion visitors.
   `chartLabel`). If F-25 has not merged when coding starts, scenes target a thin local adapter with the same types,
   replaced by F-25's real import at rebase; no second chart primitive lands.
 
+## Changed in build
+
+- F-25 merged before coding, so the scenes import `PriceChart` and `chart.ts` directly; no adapter was written.
+- The model is `app/src/landing/story.ts` and the component `Scenes.tsx` (a `Story.tsx` would clash with `story.ts` on
+  case-insensitive disks).
+- Reduced motion: `PriceChart` draws everything it is given, so the stage passes `endFrame(step)` (the data cut at the
+  step's time) instead of a progress; each end frame fits its own scale.
+- The stage draws its own head (liq readout only once reached, clock in UTC and the visitor's zone with the date), so
+  `PriceChart`'s head is hidden there; the liq readout would otherwise show $141.2 before the backup lands.
+- Phones: a step is about as tall as the visible bottom half with its words at its foot, so they are in view the whole
+  time the step drives the chart. Copy times come from the data (event times, the 9:12 break minute, "4 s after cut
+  three", "Six times", 18%); "SOL falls $20 in minutes" is checked against the data by a test.
+
 ## Done when
 
-- [ ] Downsampling keeps each act's global low and high, every event second (21:12:29, 21:12:41, 21:14:21; 19:10:43,
+- [x] Downsampling keeps each act's global low and high, every event second (21:12:29, 21:12:41, 21:14:21; 19:10:43,
       19:10:55, 19:29:37, 21:14:17, the six cuts) and stays under the point budget (`tests/unit/landing-data.test.ts`).
-- [ ] `sol-daily.json` has Oct 10-13 closes with Oct 12 197.00 and Oct 13 208.69 and the source URL
+- [x] `sol-daily.json` has Oct 10-13 closes with Oct 12 197.00 and Oct 13 208.69 and the source URL
       (`tests/unit/landing-data.test.ts`).
-- [ ] The arithmetic gives liq $181.4 and $141.2 (to $0.1) and +$62 on $1,000 at $208.69, from the data
+- [x] The arithmetic gives liq $181.4 and $141.2 (to $0.1) and +$62 on $1,000 at $208.69, from the data
       (`tests/unit/landing-story.test.ts`).
-- [ ] `sceneState`: no liquidated mark before the Scene 3 step; alarm, backup and slide only from Scene 5; green
+- [x] `sceneState`: no liquidated mark before the Scene 3 step; alarm, backup and slide only from Scene 5; green
       "still open" only in Scenes 5-6; act 2 shows 3 lanes, 6 cuts and "still open, 18% of size"; every replay step
       carries a simulation caveat (`tests/unit/landing-story.test.ts`).
-- [ ] Times render in UTC and a given IANA zone (`tests/unit/landing-story.test.ts`).
-- [ ] Copy has no em dashes and none of 08/09's "not on the page" words (`tests/unit/landing-story.test.ts`).
-- [ ] Playwright at 1440x900 and 390x844, normal and reduced motion, through every step: no horizontal scroll, no
+- [x] Times render in UTC and a given IANA zone (`tests/unit/landing-story.test.ts`).
+- [x] Copy has no em dashes and none of 08/09's "not on the page" words (`tests/unit/landing-story.test.ts`).
+- [x] Playwright at 1440x900 and 390x844, normal and reduced motion, through every step: no horizontal scroll, no
       console errors, the chart shows each step's end frame; screenshots committed under `docs/design/screenshots/`.
 
 ## Checks that gate the PR
