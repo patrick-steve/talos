@@ -1,17 +1,73 @@
 # Talos
 
-Backup USDC for Hyperliquid perps, kept in your own Solana wallet. When a position nears liquidation, Talos
-sends the backup into your Hyperliquid perps balance over Circle's CCTP V2 fast transfer.
+Backup USDC for Hyperliquid perps, kept in your own Solana wallet. When a position nears liquidation, Talos sends the
+backup straight into your Hyperliquid perps balance over Circle's CCTP V2 fast transfer. When you close, you sweep
+what is left back to Solana.
 
-> Unaudited, experimental hackathon code. Work in progress: features land one PR at a time
-> (see [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/prd/](docs/prd/)).
+> **Unaudited, experimental hackathon code.** Don't deposit more than you can lose. During the hackathon the deployer
+> holds the program's upgrade authority. See the [limits](docs/security-model.md#limits-said-plainly).
 
-## Docs
+## How it works
 
-- [docs/cctp.md](docs/cctp.md): the CCTP V2 Solana to HyperCore route, byte layout, maxFee rule and verifier.
-- [docs/sweep.md](docs/sweep.md): the sweep back from HyperCore to Solana, fallback relay and receive verifier.
-- [docs/sdk.md](docs/sdk.md): the SDK a wallet uses to protect a position, with every default and why.
-- [docs/owner-cli.md](docs/owner-cli.md): `npm run reserve`, the owner's CLI to create, fund, pause and empty a reserve.
+```
+ wallet ──deposit USDC──▶ Talos reserve (Solana program, one PDA per owner + HyperCore address)
+                                │
+ keeper sees danger ──▶ rescue(): fresh Pyth price crossed the owner's alarm? caps OK?
+                                │  CCTP V2 depositForBurnWithHook (fast), hook built on-chain
+                                ▼
+                   Circle forwarder ──▶ the owner's own HyperCore perps balance
+                                │
+ keeper (trader's agent key: can trade, can't withdraw) ──▶ add isolated margin, or shrink 25% (opt-in)
+                                │
+ position closed ──▶ trader signs sendToEvmWithData ──▶ USDC back in the Solana wallet (or the reserve)
+```
+
+The keeper can push the button but can't take the car: the destination is fixed when the reserve is created, and
+every rescue needs a fresh, fully verified Pyth price past the owner's alarm. The keeper can move that alarm in
+bounded steps, though, so the hard limits are the fixed destination and the caps; a stolen keeper key can still waste
+reserve on Circle fees until the owner pauses ([security model](docs/security-model.md#if-the-keepers-key-is-stolen)).
+
+## What's verified
+
+Every result below is from a run on 2026-11-26. Mainnet calls are read-only, and the verifiers scan recent transfers,
+so their sample changes between runs. LiteSVM runs Circle's real CCTP V2 programs on a snapshot of mainnet (and
+devnet) state; it is a local simulation, not a live transfer.
+
+| Claim                                                                            | Command                                                                               | Result                                                                    |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Our CCTP burn is byte-for-byte what real Solana to HyperCore transfers use       | `npm run verify:cctp`                                                                 | 6/6 recent mainnet transfers MATCH                                        |
+| Our sweep relay matches real HyperCore to Solana receives                        | `npm run verify:receive`                                                              | 5/5 recent mainnet receives MATCH                                         |
+| The guards hold, and a rescue runs through Circle's real CCTP V2 programs        | `anchor build --arch v0 && npm run build:sandbox && npm run test:program`             | 42/42 LiteSVM tests pass                                                  |
+| The keeper, alarm, encoding, sweep and CLI logic                                 | `npm run test:unit`                                                                   | 128/128 pass                                                              |
+| The "For wallets" snippet below runs verbatim; the sandbox exists only on devnet | `tests/program/sdk.test.ts`, `tests/program/sandbox*.test.ts` (inside `test:program`) | pass (drift test included)                                                |
+| The alarm fires early enough in the Oct 10, 2025 crash                           | `npx tsx sim/oct10-alarm.ts SOLUSDT` (and `BTCUSDT`, `ETHUSDT`)                       | 375/375 liquidations warned at least 17 s ahead (a rescue needs 10.4 s)   |
+| The rescue protects as well as parking the same money on the venue               | `npx tsx sim/oct10-lanes.ts`                                                          | liquidated of 864: no backup 375, parked 84, rescue 84, rescue + shrink 0 |
+| A program PDA can open a Jupiter Perps position request (roadmap)                | `npm run cpi-proof`                                                                   | 3/3 OK, no `CPINotAllowed`                                                |
+
+The replays are simulations: in-sample (the alarm floors were tuned on this day), Binance spot 1 s klines as a stand-in
+for the mark price, no funding, fast-allowance limits or keeper downtime ([alarm.md](docs/alarm.md),
+[oct10-replay.md](docs/oct10-replay.md)).
+
+## Guards
+
+The full list, each with its test, is in [docs/security-model.md](docs/security-model.md).
+
+- The principal only goes to the HyperCore address fixed at setup (Circle keeps the fee); the program builds the hook
+  and both CCTP recipients.
+- Only the stored keeper can call `rescue`, and only with a fully verified Pyth price for the right feed, at most
+  `max_price_age_secs` old, past the owner's alarm.
+- Per-rescue cap, hourly cap, cooldown between rescues, and a `maxFee` ceiling (at most 2 USDC per rescue, not tied to
+  the amount).
+- The keeper may move the alarm only a bounded step (at most 20%, default 10%) at most every 30 s; steps add up.
+- Circle's two program ids are pinned.
+- The owner can withdraw at any time, even while paused. There is no admin key.
+- The agent key can trade and add margin but can't withdraw; the sweep back is signed by the trader.
+- The devnet sandbox build can't target mainnet USDC, and the mainnet build refuses mock prices.
+
+## Program
+
+Program ID: `G1mvfq7VmbYgbNZnceTptk5VJSpFJa3Pj9NQQx8r1JPY`. **Not deployed yet**, on mainnet or devnet. Accounts and
+instructions: [docs/program.md](docs/program.md).
 
 ## For wallets
 
@@ -37,6 +93,18 @@ await wallet.sendTransaction(new Transaction().add(...instructions), connection)
 const stop = onRescue(connection, notify, { hlUser }); // stop() unsubscribes
 ```
 
+## Layout
+
+| Folder            | What lives there                                                                                                                                         |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `programs/talos/` | Anchor program: `init_reserve`, `deposit`, `withdraw`, `update_params`, `set_paused`, `update_alarm`, `rescue`, `sandbox_set_price` (sandbox build only) |
+| `sdk/src/`        | TypeScript SDK (`@talos/sdk`): CCTP encoding, program client, alarm math, sweep                                                                          |
+| `keeper/src/`     | The keeper: watcher, rescue executor, agent top-up and shrink, event stream, sandbox endpoints, `agent-check`                                            |
+| `scripts/src/`    | Owner CLI (`npm run reserve`), sweep, first test transfer, credit watch, chain verifiers                                                                 |
+| `sim/`            | Oct 10, 2025 replays and the Jupiter Perps CPI proof (data downloads are not committed)                                                                  |
+| `tests/`          | All tests: `tests/unit/` (any OS), `tests/program/` (LiteSVM, Linux/WSL), `tests/helpers/`, `tests/fixtures/`                                            |
+| `docs/`           | All docs, indexed in [docs/README.md](docs/README.md); one PRD per feature in [docs/prd/](docs/prd/)                                                     |
+
 ## Build and test
 
 Node 24, Rust, the Solana CLI and Anchor 1.x. On Windows, run everything inside WSL (LiteSVM has no Windows build):
@@ -51,11 +119,35 @@ npm run build:sandbox         # target/deploy/talos_sandbox.so, then talos.so (a
 npm run fetch:fixtures        # Circle's .so files into tests/fixtures/mainnet/, and refreshes the committed JSON state
 npm run fetch:fixtures:devnet # same for tests/fixtures/devnet/ (git checkout tests/fixtures keeps the pinned state)
 npm run check                 # lint, typecheck, unit tests, cargo fmt + clippy, LiteSVM program tests
+npm run verify:cctp           # read-only mainnet: rebuild recent real Solana to HyperCore transfers
+npm run verify:receive        # read-only mainnet: rebuild recent real HyperCore to Solana receives
+npm run cpi-proof             # Jupiter Perps CPI proof in LiteSVM
+npx tsx sim/oct10-alarm.ts SOLUSDT && npx tsx sim/oct10-lanes.ts   # Oct 10 replays (download Binance klines once)
 ```
 
 CI runs lint, typecheck, unit tests and the Rust checks. It skips `test:program`, which needs the Solana toolchain and
-`npm run build:sandbox` (rerun it after every program change); run it locally before opening a PR.
+`npm run build:sandbox` (rerun it after every program change); run it locally before opening a PR. How to contribute:
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Not yet verified live
+
+- A mainnet rescue end to end (no rescue has run on mainnet; [docs/rescue-log.md](docs/rescue-log.md) stays empty
+  until one does).
+- The agent key on the Hyperliquid testnet (`npm run agent-check`: trade and add margin allowed, withdraw refused).
+- A live sweep from HyperCore back to Solana (`npm run sweep -- --send`).
+- The judge sandbox deployed on devnet (it has run only in LiteSVM).
+
+## Prior work
+
+- **Research (before the build):** transfer-latency measurements, a 477-liquidation replay, crash simulations and
+  protocol checks. These live outside this repo, in the team's research notes.
+- **Jupiter Perps CPI test:** first run on Nov 25, 2026; `sim/jupiter-cpi/` carries it into this repo
+  ([docs/jupiter-cpi-proof.md](docs/jupiter-cpi-proof.md)).
+- **Prototype:** a working prototype was written on Nov 26, 2026 in a separate local repo. This repo re-implements it
+  feature by feature through reviewed PRs (#1 to #14, then the one adding this README), starting Nov 26, 2026. Each
+  PRD in [docs/prd/](docs/prd/) says what was ported and what changed; the git history has every step.
 
 ## License
 
-Apache-2.0.
+Apache-2.0 ([LICENSE](LICENSE)). Circle's CCTP layouts are from
+[circlefin/solana-cctp-contracts](https://github.com/circlefin/solana-cctp-contracts) (Apache-2.0).

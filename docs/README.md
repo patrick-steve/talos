@@ -1,0 +1,39 @@
+# Docs index
+
+Start with the [security model](security-model.md), then the topic you need. Each PRD says what one feature is, why
+it exists and how it was checked.
+
+## Topics
+
+- [security-model.md](security-model.md): who can do what with the trader's money, every guard with its test, and the
+  limits.
+- [program.md](program.md): the Talos program's accounts, owner instructions and `rescue`.
+- [cctp.md](cctp.md): the CCTP V2 Solana to HyperCore route, byte layout, `maxFee` rule and verifier.
+- [alarm.md](alarm.md): the alarm rule, its floors and the Oct 10, 2025 alarm-timing replay.
+- [oct10-replay.md](oct10-replay.md): the Oct 10, 2025 same-capital lanes replay (no backup, parked, rescue, shrink).
+- [keeper.md](keeper.md): the keeper's watcher, rescue executor, agent top-up and shrink, event stream, `agent-check`.
+- [rescue-log.md](rescue-log.md): how each live rescue is timed and logged (empty until the first live rescue).
+- [sandbox.md](sandbox.md): the devnet-only judge sandbox build and its keeper crash endpoints.
+- [sdk.md](sdk.md): the SDK a wallet calls to protect a position, with every default.
+- [owner-cli.md](owner-cli.md): `npm run reserve`, the owner's CLI to create, fund, pause and empty a reserve.
+- [sweep.md](sweep.md): the sweep back from HyperCore to Solana, fallback relay and receive verifier.
+- [jupiter-cpi-proof.md](jupiter-cpi-proof.md): a program PDA can open a Jupiter Perps position request (roadmap).
+
+## PRDs
+
+- [TEMPLATE.md](prd/TEMPLATE.md): the template every PRD starts from.
+- [F-00](prd/F-00-tooling.md): tooling, lint, CI, LiteSVM harness and program skeleton.
+- [F-01](prd/F-01-reserve-owner.md): reserve account and owner instructions.
+- [F-02](prd/F-02-cctp-encoding.md): CCTP V2 Solana to HyperCore encoding and the mainnet verifier.
+- [F-03](prd/F-03-alarm-engine.md): alarm engine and the Oct 10 alarm-timing replay.
+- [F-04](prd/F-04-cpi-proof.md): Jupiter Perps CPI proof as one command.
+- [F-05](prd/F-05-rescue.md): `rescue`: fresh Pyth check, caps, on-chain hook, CCTP V2 CPI.
+- [F-06](prd/F-06-sweep.md): sweep back from HyperCore to Solana.
+- [F-07](prd/F-07-lanes-replay.md): Oct 10 same-capital lanes replay.
+- [F-08](prd/F-08-keeper-watch.md): keeper position watcher and event stream.
+- [F-09](prd/F-09-sandbox-program.md): judge sandbox program build (devnet-only mock price).
+- [F-10](prd/F-10-sdk.md): SDK `protect`, `getReserve`, `onRescue`, `withdraw`, `setPaused`.
+- [F-11](prd/F-11-keeper-rescue.md): keeper rescue executor, credit watch and agent actions.
+- [F-12](prd/F-12-keeper-sandbox.md): keeper sandbox crash, reset and price endpoints.
+- [F-13](prd/F-13-owner-cli.md): owner CLI for reserves.
+- [F-14](prd/F-14-security-readme.md): this index, the security model and the final README.
