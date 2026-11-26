@@ -106,3 +106,131 @@ Files after this PR: `app/{package.json,package-lock.json,index.html,vite.config
   asserts it.
 - Fontsource weights add bytes; ship only the weights used (serif 400, grotesk 400/600, mono 400/500).
 - Builds on `/mnt/c` are slow; `vite build` of a specimen is small, so acceptable.
+
+## Plan
+
+Steps run in order. Steps marked _(parallel)_ depend only on step 1 and can be done side by side. Line counts are
+rough targets, not quotas.
+
+1. **Scaffold `app/`** (everything else needs it). In WSL with Node 24, write `package.json` by hand, then
+   `npm i react@19 react-dom@19 @fontsource/gloock @fontsource/schibsted-grotesk @fontsource/jetbrains-mono` and
+   `npm i -D vite @vitejs/plugin-react typescript @types/react @types/react-dom eslint eslint-plugin-react-hooks globals`
+   (current majors; the lockfile pins them).
+   - `app/package.json` (~25): `"type": "module"`, engines node >=24, scripts `dev`, `build`
+     (`tsc --noEmit && vite build`), `preview`, `lint` (`eslint .`), `typecheck`.
+   - `app/tsconfig.json` (~20): strict, `moduleResolution: bundler`, `jsx: react-jsx`, `lib: [ES2022, DOM]`, `noEmit`,
+     include `src` and `vite.config.ts`.
+   - `app/vite.config.ts` (~6): the `react()` plugin only.
+   - `app/index.html` (~15): `lang="en"`, title "Talos", `color-scheme: dark`, mounts `#root`.
+   - `app/src/main.tsx` (~12): imports the latin-subset font files actually used (serif 400, grotesk 400/600, mono
+     400/500), `tokens.css` and `app.css`, and renders `<App/>` in `StrictMode`.
+2. **Tokens** _(parallel)_: `app/src/tokens.css` (~60). One `:root` block. Colour roles `--surface`, `--raised`,
+   `--line`, `--text`, `--text-2`, `--rule`, `--act`, `--act-ink` (text on blue buttons), `--open`, `--liq`, `--fast`,
+   each `oklch(L C H)` with a trailing hex comment. Font stacks `--font-display`, `--font-body`, `--font-mono`. Type
+   scale `--step--1..--step-5` at ratio 1.25, with fluid `clamp()` on the top two steps. Spacing `--space-1..--space-8`
+   on a 4px base. `--radius`, `--dur-fast`, `--dur-slow`, `--ease-out`. All values inside the sRGB gamut.
+3. **Gauge math** _(parallel)_: `app/src/gauge.ts` (~35). `type GaugeState`, `clamp01`, `arc(fraction, radius)`
+   returning `{ dash, gap }` for `stroke-dasharray`, a `STATE_WORD` map, and `gaugeLabel(value, reserve, state)`. No DOM
+   and no imports, so the root `tsc` and `node --test` load it as is.
+4. **Shield logo** _(parallel)_: `app/src/ShieldLogo.tsx` (~25). A round shield in a `0 0 200 200` viewBox: rim circle,
+   inner ring, central boss, and one sharp detail on the rim so it reads as a shield, not a target. `currentColor`,
+   `role="img"`, `<title>Talos</title>`, a `size` prop.
+5. **Shield gauge** (after 3 and 4): `app/src/ShieldGauge.tsx` (~60). Same geometry as the logo. The outer sand ring
+   is `reserve` and the inner ring is `value` (distance to liquidation), both via `arc()`. Colour by state: watching
+   `--text-2`, acting `--act` plus a pulse ring, saved `--open`, liquidated `--liq`. The state word and a small glyph sit
+   as text under the circle so colour is never the only signal. `role="img"` with `aria-label={gaugeLabel(...)}`, and
+   the inner SVG is `aria-hidden`.
+6. **Specimen** (after 2 and 5): `app/src/App.tsx` (~70) and `app/src/app.css` (~90). Sections: the logo with a
+   one-line purpose; palette swatches (token name, hex, role sentence, sample text on it); the type scale (one line per
+   step in the family it is used for, numbers in mono with `tabular-nums`); the four gauge states side by side,
+   wrapping to a 2x2 grid at 390px; a blue CTA button showing `--act` and `--act-ink`. Body text `max-width: 68ch`. The
+   pulse keyframes animate `opacity` and `transform` only, ease-out, and `@media (prefers-reduced-motion: reduce)` swaps
+   the pulse for a static ring. Stay out of the editorial-typographic lane that `brand.md` lists (no italic display, no
+   lowercase tracked mono labels, no three rule-separated columns): the shield carries the page, not rules and labels.
+7. **Lint wiring** (after 1): `app/eslint.config.js` (~15) spreads `../eslint.config.js`, adds the
+   `eslint-plugin-react-hooks` recommended flat config and `globals.browser`, and ignores `dist/`. The root
+   `eslint.config.js` adds `app/` to `ignores`, because the app is linted by its own config, which has the React
+   plugin. The root `.prettierignore` adds `app/dist/` (`package-lock.json` and `node_modules/` already match at any
+   depth).
+8. **Root scripts and CI** (after 7): root `package.json` adds `app:dev` (`npm --prefix app run dev`), `app:build` and
+   `app:lint` (`npm --prefix app run lint`), and appends `&& npm run app:lint && npm run app:build` to `check`.
+   `.github/workflows/ci.yml` adds an `app` job: checkout, setup-node 24 with the npm cache over both lockfiles
+   (`cache-dependency-path`), `npm ci`, `npm ci --prefix app`, then lint, typecheck and build with
+   `npm --prefix app run ...`. `CONTRIBUTING.md` gets an `app/` row in Layout, `app:lint` and `app:build` rows in
+   Checks, and a note that `npm ci --prefix app` is needed once.
+9. **Tests** (after 2 and 3, parallel with 4 to 8):
+   - `tests/unit/app-contrast.test.ts` (~80): parses `--name: oklch(...)` from `tokens.css`, then converts OKLCH to
+     OKLab to linear sRGB (Ottosson's matrices) and computes WCAG luminance and ratio.
+   - `tests/unit/app-gauge.test.ts` (~40): imports `../../app/src/gauge.js`.
+10. **Docs** _(parallel)_: copy `PRODUCT.md`, `landing-brief.md` and `landing-story.md` into `docs/design/` and run
+    Prettier on them. Write `docs/design/DESIGN.md` (~120) in the Stitch shape: YAML frontmatter with hex colours and
+    the OKLCH values in prose (option (b) in `document.md`), then Overview, Colors, Typography, Elevation, Components,
+    Do's and Don'ts, from the final `tokens.css` and font picks. `docs/README.md` gets a "Design" list that links the
+    four files. This PRD's Done-when boxes are ticked at ship.
+11. **Verify** (last): in WSL run `npm run app:build && npm --prefix app run preview -- --port 4173`. Take full-page
+    Playwright screenshots at 1440x900 and 390x844 into `docs/design/screenshots/specimen-1440.png` and
+    `specimen-390.png` (each under about 400 KB; if larger, describe them instead of committing), and check
+    `scrollWidth <= innerWidth` at 390. Look at both against the impeccable slop test and absolute bans, fix, reshoot,
+    and note the findings for the PR body. Then run `npm run check` in WSL and add any pitch-worthy fact to
+    `tasks/marketing/07-from-the-build.md`.
+
+### Files
+
+| File                                           | Purpose                                                  |
+| ---------------------------------------------- | -------------------------------------------------------- |
+| `app/package.json`, `app/package-lock.json`    | App deps and scripts, pinned                             |
+| `app/tsconfig.json`                            | Strict TS for the browser build                          |
+| `app/vite.config.ts`                           | Vite with the React plugin                               |
+| `app/index.html`                               | Entry page, dark colour scheme                           |
+| `app/eslint.config.js`                         | Root rules plus react-hooks and browser globals          |
+| `app/src/main.tsx`                             | Fonts, CSS and the React mount                           |
+| `app/src/tokens.css`                           | The only source of colour, type, space and motion values |
+| `app/src/app.css`                              | Specimen layout, gauge pulse, reduced-motion rule        |
+| `app/src/gauge.ts`                             | Pure gauge math and the aria label                       |
+| `app/src/ShieldLogo.tsx`                       | The round shield mark                                    |
+| `app/src/ShieldGauge.tsx`                      | The shield as an instrument                              |
+| `app/src/App.tsx`                              | The design specimen page                                 |
+| `tests/unit/app-contrast.test.ts`              | AA contrast, no pure black or white, hex anchors         |
+| `tests/unit/app-gauge.test.ts`                 | Clamping, arc mapping, aria labels                       |
+| `docs/design/*.md`, `docs/design/screenshots/` | Approved design copies, DESIGN.md, specimen screenshots  |
+| `package.json`, `eslint.config.js`             | `app:*` scripts, `check`, root lint ignores `app/`       |
+| `.prettierignore`, `.github/workflows/ci.yml`  | Ignore `app/dist/`; the CI `app` job                     |
+| `CONTRIBUTING.md`, `docs/README.md`            | Layout and Checks rows for the app; design doc links     |
+
+### Test cases
+
+One per Done-when item, plus guards:
+
+1. _AA pairs_ (`app-contrast`): a table of `[fg, bg, min]` for every pair the app uses. `text` and `text-2` on
+   `surface` and `raised` at 4.5. `act`, `open`, `liq` and `fast` on `surface` and `raised` at 3 (UI marks and large
+   state words); any status colour used for body-size text is listed at 4.5 instead. `act-ink` on `act` at 4.5. `line`
+   and `rule` on `surface` at 3 only where they mark a meaningful UI boundary; otherwise they are listed as decorative
+   with a comment. Each row asserts `ratio >= min` and puts the ratio in the message.
+2. _No pure black or white_ (`app-contrast`): no parsed token converts to `#000000` or `#ffffff`.
+3. _Hex anchors_ (`app-contrast`): `surface`, `text` and `act` convert to `#1e1e1c`, `#d8cbb3` and `#2f6bff` within
+   1/255 per channel.
+4. _Gamut guard_ (`app-contrast`): every token's linear sRGB is within [0, 1] before clamping, so the test agrees with
+   browsers.
+5. _Parser guard_ (`app-contrast`): the parser finds every role the pair table names, so a renamed token fails loudly
+   instead of silently skipping a pair.
+6. _Converter guard_ (`app-contrast`): known values (the black on white ratio is 21, and white's OKLCH round-trips), so
+   a broken matrix cannot pass case 1 by accident.
+7. _Clamp_ (`app-gauge`): `clamp01(-1)` is 0, `clamp01(2)` is 1, `NaN` gives 0.
+8. _Arc mapping_ (`app-gauge`): `arc(0, r).dash` is 0, `arc(1, r).dash` is `2πr`, `arc(0.5, r)` is half, and
+   out-of-range input is clamped.
+9. _Aria labels_ (`app-gauge`): for each of the four states the label names the rounded distance %, the reserve % and
+   the state word; out-of-range inputs show 0% and 100%.
+10. _app:lint and app:build_: run in WSL and in the CI `app` job (the job is the test).
+11. _`npm run check`_: a full run in WSL, with counts in the PR body.
+12. _Screenshots_: both files present, `scrollWidth <= innerWidth` at 390 checked in the Playwright script, and a
+    slop-test note in the PR.
+13. _DESIGN.md matches tokens.css_: checked by hand at ship. The builder prints each token's sRGB hex once from the
+    contrast converter and pastes it into the frontmatter. Not a test, to keep the docs test about links.
+14. _Existing guard_: `tests/unit/docs.test.ts` still passes with the new `docs/README.md` links, since it checks
+    that they resolve.
+
+### Independence
+
+After step 1, steps 2, 3, 4 and the doc copies in step 10 are independent. Step 5 needs 3 and 4. Step 6 needs 2 and 5.
+Steps 7 and 8 need only 1. Step 9 needs 2 and 3. DESIGN.md (in step 10) and step 11 come last because they record what
+was built. New code totals about 450 lines of app and test code, plus about 120 lines of DESIGN.md.
