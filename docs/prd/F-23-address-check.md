@@ -1,7 +1,7 @@
 # F-23: "Would Talos have saved you?" address check
 
 **Task:** B-31 (the check the founder asked for; must explain itself and show both moves) · **Depends on:** F-21 (#22),
-F-25 (#23, design system v2) · **PR:** <#, filled at ship>
+F-25 (#23, design system v2) · **PR:** [#25](https://github.com/patrick-steve/talos/pull/25)
 
 ## What it is
 
