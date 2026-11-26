@@ -217,6 +217,8 @@ test("loadConfig accepts the example with real values and names each bad field",
   assert.deepEqual([cfg.tickMs, cfg.eventsPort, cfg.testnetHl], [1000, 8787, false]);
   assert.deepEqual(cfg.positions[0], { owner: OWNER, hlUser: HL_USER, coin: "SOL", agentKeyEnv: "HL_AGENT_KEY_1" });
   assert.equal(cfg.rpc, example.rpc);
+  assert.equal(cfg.rescueLog, "docs/rescue-log.jsonl");
+  assert.equal(loadConfig(write({ ...good, rescueLog: "x.jsonl" })).rescueLog, "x.jsonl");
 
   const pos = (o: object) => ({ ...good, positions: [{ ...good.positions[0], ...o }] });
   const bad: [unknown, RegExp][] = [
@@ -227,6 +229,7 @@ test("loadConfig accepts the example with real values and names each bad field",
     [pos({ coin: "" }), /config: positions\[0\]\.coin /],
     [{ ...good, tickMs: 0 }, /config: tickMs /],
     [{ ...good, eventsPort: 1.5 }, /config: eventsPort /],
+    [{ ...good, rescueLog: 5 }, /config: rescueLog /],
   ];
   for (const [c, msg] of bad) assert.throws(() => loadConfig(write(c)), msg);
 });
