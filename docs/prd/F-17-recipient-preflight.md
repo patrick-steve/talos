@@ -109,3 +109,52 @@ the incident address on mainnet returns `missing`.
   Accepted: watching an address that can't receive is worse than not starting.
 - **Testnet detection by mint** means a custom non-mainnet mint counts as testnet, which is the safe side.
 - Rate limits: one request per `init` and one per position at keeper start.
+
+## Plan
+
+Steps 1, 5 and 6 are independent; 2 to 4 need step 1. About 90 lines of code, 110 of tests, 25 of docs.
+
+1. **SDK** (~35 lines). New `sdk/src/recipient.ts`: module header, `HL_MAINNET_INFO`, `RecipientCheck`,
+   `checkRecipient(hlUser, { testnet, fetch = globalThis.fetch })` with the Circle and info-endpoint links. POSTs
+   `{type: "userRole", user}` as JSON; throws on reject, `!res.ok` (with the status) or a non-string `role`; returns
+   per the Design table. `sdk/src/index.ts`: one `export * from "./recipient.js"` line.
+2. **Owner CLI** (~15 lines, `scripts/src/reserve.ts`). Add `force-recipient` to init's flags and to `BOOLEAN`;
+   `Command.forceRecipient`; `Deps.fetch?: typeof fetch`. In `run`, for `init` only and before `plan`: `testnet =
+!d.mint.equals(USDC_MINT_MAINNET)`; call `checkRecipient`; log `recipient <role>: <note>` when there is a note; on
+   `ok: false` or a throw, throw `UsageError` naming `--force-recipient` unless the flag is set, else log
+   `warning: ... (--force-recipient)` and go on. `USAGE` gains `[--force-recipient]`. The `import.meta.main` block
+   passes `globalThis.fetch` (the default, so nothing to add there).
+3. **Keeper startup** (~20 lines). `keeper/src/hl.ts`: `receivable(positions, { testnet, emit, fetch? })`, returning
+   `positions` with no request when `!testnet`; otherwise checks each with `checkRecipient`, and for a failure (ok
+   false or throw) emits `{type: "error", reserve, hlUser, error}` and drops it. `reserve` is
+   `reservePda(owner, hlUser).toBase58()`, so the event names the reserve as every other event does.
+   `keeper/src/main.ts`: after `startEvents`, `const positions = await receivable(cfg.positions, { testnet:
+cfg.testnetHl, emit: events.emit })`; throw `no position can receive on HyperCore` if it is empty; build `watchers`
+   from `positions`.
+4. **Keeper credit hint** (~5 lines). `RescuerDeps.testnetHl?: boolean`; in `rescue.ts` the timeout error appends
+   `TESTNET_CREDIT_HINT` (exported const: "on testnet the address may lack Hyperliquid mainnet state, see
+   docs/sandbox.md") when `testnetHl`. `main.ts` passes `testnetHl: cfg.testnetHl`.
+5. **Tests** (~110 lines), all with an injected `fetch` returning `new Response(JSON.stringify(...))` or rejecting.
+   - `tests/unit/recipient.test.ts` (new): DW1 `missing` + testnet → ok false; `user` + testnet → ok with `/1000/`
+     note; `missing` + mainnet → ok with `/1 USDC activation/` note; `user` + mainnet → ok, empty note; the captured
+     request URL is `HL_MAINNET_INFO` and the body is `{type:"userRole",user}` for testnet. DW2 rejecting fetch,
+     status 500, `{}` body, `{role: 1}` body each `assert.rejects`. DW5 `receivable`: two positions (one missing, one
+     user) on testnet → one returned, one `error` event whose `reserve` is the missing one's PDA; `testnet: false` →
+     both returned and a fetch spy records zero calls.
+   - `tests/unit/owner-cli.test.ts`: `harness` gains a `role` / `fetch` option (default role `user`, counting calls),
+     and an optional `mint`, so the existing tests keep passing. DW3 devnet mint (`Keypair.generate().publicKey`) +
+     `missing` → `rejects(UsageError, /force-recipient/)`, zero signed even with `--send`; same with
+     `--force-recipient` → first line is the dry-run plan and a warning line is logged; mainnet mint + `missing` →
+     plan plus the activation-fee line. DW4 rejecting fetch on devnet `init` → refused; with the flag → plan; `deposit`,
+     `pause`, `status` → fetch calls 0. Guard: `parseArgs` rejects `--force-recipient` on `deposit`.
+   - `tests/unit/keeper-rescue.test.ts`: `rig` gains `testnetHl?`. DW6 extend the silent-ledger case: testnet error
+     matches `/mainnet state/`, mainnet error does not.
+   - DW7 `tests/unit/docs.test.ts`: no change. It already checks the PRD link and that no prototype names appear in
+     `docs/*.md`, so the new docs must not use them. Reviewers check the sandbox section by eye, since no test checks
+     doc content.
+6. **Docs** (~25 lines). `docs/sandbox.md`: section `## Recipient must exist on Hyperliquid mainnet` (Circle's three
+   quotes with the link, the $1000 cap, the incident sig and forward tx as the reason, that `reserve init` and the
+   keeper now refuse such an address). One line each: `docs/owner-cli.md` Safety rules (`--force-recipient`),
+   `docs/keeper.md` Config (`testnetHl` startup check), `docs/sdk.md` (`checkRecipient` entry, one line).
+7. **Checks**: `npm run lint`, `npm run typecheck`, `npm run test:unit` in WSL. No `anchor build`. Optional
+   read-only: one `userRole` call for the incident address on mainnet, expecting `missing`.
