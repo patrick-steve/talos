@@ -22,7 +22,8 @@ pass a domain as HOST to use your own.
 
 1. In the Azure portal, create an Ubuntu 24.04 VM in a free B-series size, with SSH key login for `azureuser`.
    Make its public IP static. In the network security group, allow inbound 22, 80 and 443 only.
-2. From a clean checkout of the commit to ship: `bash scripts/deploy-keeper.sh <ip> ~/.ssh/<vm key>` (`SSH_USER`
+2. From a clean checkout of the commit to ship, in a shell where `git` works on it (Git Bash for a worktree made
+   on Windows): `bash scripts/deploy-keeper.sh <ip> ~/.ssh/<vm key>` (`SSH_USER`
    overrides `azureuser`). It adds swap, Node 24 ([NodeSource](https://github.com/nodesource/distributions)), Caddy
    ([apt repo](https://caddyserver.com/docs/install#debian-ubuntu-raspbian)) and the `talos` user, ships the code,
    runs `npm ci`, then writes the config and the keeper key if they are missing.
@@ -35,7 +36,9 @@ pass a domain as HOST to use your own.
 
 - **A separate keeper key.** It is made on the VM and never leaves it. It holds only devnet SOL for transaction fees,
   and the program lets it do no more than trigger `rescue` to the reserve's fixed HyperCore address and nudge the alarm
-  within its hourly bound ([security-model.md](security-model.md)). It can't withdraw.
+  within its hourly bound ([security-model.md](security-model.md)). On the sandbox build this box runs it also sets
+  the reserve's mock price (that is what `/crash` does), so it can fire a rescue at any time, but still only to the
+  fixed address and within the per-rescue and hourly caps and the cooldown. It can't withdraw.
 - **The deployer key never leaves the dev machine.** The script ships `git archive HEAD`, never the working tree, so
   `.env`, `keys/`, `*-keypair.json` and local configs can't be sent, and it never reads or copies a key.
 - **Public sandbox buttons, on purpose.** `POST /crash`, `/reset` and `/price` are for judges and need no login. They

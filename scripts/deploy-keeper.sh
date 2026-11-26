@@ -17,7 +17,15 @@ if [[ $HOST =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then SITE="${HOST//./-}.ssli
 
 ssh_() { ssh "${SSH_OPTS[@]}" "$SSH_USER@$HOST" "$@"; }
 # Run stdin as root on the server; the heredocs below are quoted, so values arrive only as these arguments.
-remote() { ssh_ "sudo bash -s -- $(printf '%q ' "$@")"; }
+remote() {
+  local args=
+  if (($#)); then args=$(printf '%q ' "$@"); fi
+  ssh_ "sudo bash -s -- $args"
+}
+
+# Resolve the commit before touching the server, so a broken git stops here. Only committed files leave this machine
+# (git archive HEAD ships the whole tree from any subfolder): .env, key files and local configs are never in HEAD.
+rev=$(git rev-parse --short HEAD)
 
 echo "== base: swap, Node 24, Caddy, user talos"
 remote <<'REMOTE'
@@ -44,9 +52,7 @@ install -d -o talos -g talos /opt/talos
 install -d -o talos -g talos -m 700 /opt/talos/keys
 REMOTE
 
-# Only committed files leave this machine: .env, key files and local configs are never in HEAD.
-cd "$(git rev-parse --show-toplevel)"
-echo "== ship: git archive $(git rev-parse --short HEAD), npm ci"
+echo "== ship: git archive $rev, npm ci"
 remote <<'REMOTE'
 rm -rf /opt/talos/app.new && install -d -o talos -g talos /opt/talos/app.new
 REMOTE
@@ -64,6 +70,8 @@ set -euo pipefail
 home=$(getent passwd "$1" | cut -d: -f6)
 cfg=/opt/talos/keeper-config.json key=/opt/talos/keys/keeper.json log=/opt/talos/rescue-log.jsonl
 cd /opt/talos/app
+# Stop the keeper first, so a hand-made unit can't crash-loop on, or write into, the files moved below.
+systemctl stop talos-keeper 2>/dev/null || true
 # Adopt what a hand setup left in the SSH user's home, so the keeper keeps its pubkey and rescue history.
 if [[ ! -f $cfg ]]; then
   if [[ -f $home/keeper-config.json ]]; then mv "$home/keeper-config.json" "$cfg"; else cp keeper/config.sandbox.example.json "$cfg"; fi
@@ -92,8 +100,11 @@ echo "== services: Caddy for $SITE, talos-keeper"
 remote "$SITE" <<'REMOTE'
 set -euo pipefail
 cd /opt/talos/app
-sed "s/{{HOST}}/$1/" deploy/Caddyfile.template >/etc/caddy/Caddyfile
-caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+# Validate before installing, so a bad render never replaces the working Caddyfile.
+tmp=$(mktemp)
+sed "s/{{HOST}}/$1/" deploy/Caddyfile.template >"$tmp"
+caddy validate --config "$tmp" --adapter caddyfile
+install -m 644 "$tmp" /etc/caddy/Caddyfile && rm -f "$tmp"
 install -m 644 deploy/talos-keeper.service /etc/systemd/system/talos-keeper.service
 systemctl daemon-reload
 systemctl enable talos-keeper caddy
