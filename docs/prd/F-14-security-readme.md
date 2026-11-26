@@ -103,3 +103,61 @@ outputs pasted in the PR. Read-only only; never send a transaction.
 - "Agent key can't withdraw" rests on Hyperliquid's documented agent rules; `agent-check` has not run (no testnet
   key), so the doc says documented, not verified.
 - Overclaiming is the main risk: anything without a command and a result goes under "Not yet verified live".
+
+## Plan
+
+Order matters only where noted: measure first, so no number is typed from memory.
+
+1. **Measure (independent of 2-4).** In WSL, run and save each output to the scratchpad (not the repo), with the run
+   date: `npm run test:unit`; `anchor build --arch v0 && npm run build:sandbox && npm run test:program`;
+   `npm run verify:cctp`; `npm run verify:receive`; `npm run cpi-proof`; `npx tsx sim/oct10-alarm.ts SOLUSDT` (and
+   `BTCUSDT`, `ETHUSDT`); `npx tsx sim/oct10-lanes.ts`. `sim/data/` is absent in this worktree, so the sims download the
+   Binance klines once (public, read-only); if that fails, quote `sim/out/oct10-lanes.json` and `docs/alarm.md` and say
+   so. Expected from a test-count read: program 42 (harness 6, owner 8, rescue 8, sandbox-off 1, sandbox 4, sdk 11,
+   sweep-receive 4), unit about 104 `test(` calls; the real run decides.
+2. **`tests/unit/docs.test.ts`** (new, ~45 lines, files only). Write it first so it fails until 3-5 land. Helpers:
+   `links(file)` = relative targets of `](...)`, dropping `http(s):`, `mailto:` and `#anchor`, resolved from the file's
+   folder (`existsSync`, so a folder link like `docs/prd/` passes). Cases, one per Done-when item:
+   - `docs/README.md` links every `docs/*.md` and every `docs/prd/F-*.md`, and all its links resolve.
+   - every relative link in `README.md` and `docs/security-model.md` resolves.
+   - the README program ID equals the `declare_id!("...")` string in `programs/talos/src/lib.rs`; every
+     `npm run <name>` in `README.md` is a key of `package.json` `scripts`.
+   - no `/Soterp|soterp|margin_reserve|Margin Reserve/` in `README.md` or `docs/*.md`. PRDs are excluded: they record
+     the port mapping (this PRD names the old names on purpose). `margin-reserve/...` paths in `docs/alarm.md` and
+     `docs/jupiter-cpi-proof.md` are provenance pointers outside the repo and stay.
+3. **`docs/security-model.md`** (new, ~110 lines), port of the prototype's 59 lines. Sections: trigger model (alarm
+   rule; keeper step `MAX_KEEPER_ALARM_MOVE_BPS` = 20% ceiling, SDK default 10%, 30 s interval; tolerance <= 2%, age
+   5-120 s); actors table (owner, keeper, stranger, Circle, Pyth, HL agent key) with can / can't / guard (file and
+   error variant from `errors.rs`) / test (`tests/program/*.test.ts` test name); fixed destination; fresh-price rule;
+   caps, hourly window (`RESCUE_WINDOW_SECS`), cooldown (>= 10 s), `MAX_FEE_CAP` 2 USDC; pause (rescue refused,
+   withdraw works: `owner.test.ts` withdraw test, `sdk.test.ts` setPaused test); keeper worst case; agent key
+   (documented Hyperliquid behaviour, `agent-check` not run: said plainly); sandbox (`sandbox.test.ts`,
+   `sandbox-off.test.ts`); sweep (user-signed, relay fallback, replay refused: `sweep-receive.test.ts`); limits (all
+   from the brief, plus keeper down and Pyth vs mark gap). Each guard row names a test that exists in the step-1 run.
+4. **`docs/README.md`** (new, ~30 lines): one line per topic doc (11 plus the security model) and per PRD (F-00 to
+   F-14, plus `TEMPLATE.md`).
+5. **`README.md`** (rewrite, ~130 lines, after 1 and 3): one-liner; unaudited note; diagram (prototype's, renamed);
+   "What's verified" table, claim -> command -> result and date from step 1; guard list (6-8 bullets linking the
+   security model); program ID, not deployed; "For wallets" block byte-identical; layout table (from
+   CONTRIBUTING.md, with the instruction list); build and test (current commands kept); "Not yet verified live"
+   (mainnet rescue, `agent-check` on testnet, live sweep, devnet sandbox deploy); "Prior work" with the dates in Design;
+   license. The old "Docs" list becomes one link to `docs/README.md`.
+6. **Code-free doc fixes found while writing** (only if confirmed against the prototype's history):
+   `docs/jupiter-cpi-proof.md` "Prior work" says the Nov 25 test was "first done ... in the prototype", but the
+   prototype dates from Nov 26; reword to "first done on Nov 25, 2026 (`analysis/jupiter-cpi-test`, outside this
+   repo), then carried into the prototype". Anything else wrong in code becomes a follow-up named in the PR.
+7. **Gates:** `npx prettier --write` on the changed markdown, then `npm run lint`, `typecheck`, `test:unit`,
+   `lint:rust`; `test:program` from step 1 is valid (no program or test change besides the unit file). The sdk drift
+   test must still pass after step 5.
+8. **Hand-off:** add a #15 F-14 row to `../tasks/marketing/07-from-the-build.md` (the verified table as a
+   one-glance fact list, with caveats); report stale rows in the return value, not rewritten.
+
+Independent: 1 runs alongside 2-4; 3 and 4 are independent of each other; 5 needs 1 and 3; 7 needs all.
+
+Files: new `tests/unit/docs.test.ts` (drift checks), `docs/security-model.md` (trust model), `docs/README.md`
+(index); changed `README.md` (final), possibly `docs/jupiter-cpi-proof.md` (date wording), this PRD. About 320 lines
+of markdown, 45 of test. No program, SDK, keeper or script change.
+
+Known stale marketing rows to check against step 1: unit totals 67, 108, 118 (#8, #12, #13) and program totals 22, 37
+(#7, #10) are mid-build counts; #1 harness 6/6 should still hold (5 tests, one looped over 2 networks); #3 "default
+10%" is right (`DEFAULTS.keeperAlarmMoveBps` = 1000) with a 20% program ceiling.
