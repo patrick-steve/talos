@@ -43,3 +43,4 @@ it exists and how it was checked.
 - [F-17](prd/F-17-recipient-preflight.md): refuse a reserve whose HyperCore address can't receive (testnet needs mainnet state).
 - [F-18](prd/F-18-live-run-log.md): the first mainnet transfer and devnet sandbox runs, and the dry-run blockhash fix.
 - [F-19](prd/F-19-server-deploy.md): keeper server deploy, one script and docs for a Linux VM.
+- [F-20](prd/F-20-sandbox-cut.md): the sandbox shows the cut, trimming the simulated position after the backup is spent.

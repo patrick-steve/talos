@@ -1,5 +1,6 @@
 // Keeper judge sandbox over fakes: crash/reset prices and the alarm they cause, the /crash /reset /price routes, dry
-// run sends nothing, the devnet-only config gate and genesis check, MockPrice decoding and the sandbox rescue.
+// run sends nothing, the devnet-only config gate and genesis check, MockPrice decoding, the sandbox rescue and the
+// simulated cut once the reserve is spent.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,7 +11,14 @@ import { decide, floorFor } from "../../sdk/src/alarm.js";
 import { DISC, SIDE_LONG, USDC_MINT_MAINNET, reservePda, type ReserveAccount } from "../../sdk/src/program.js";
 import { loadConfig, type SandboxConfig, type WatchConfig } from "../../keeper/src/config.js";
 import { startEvents, type EmitInput } from "../../keeper/src/events.js";
-import { Rescuer, SANDBOX_NOTE, type RescueLogLine } from "../../keeper/src/rescue.js";
+import {
+  Rescuer,
+  SANDBOX_NOTE,
+  SHRINK_FRACTION,
+  SHRINK_GAP_MS,
+  SIM_CUT_NOTE,
+  type RescueLogLine,
+} from "../../keeper/src/rescue.js";
 import { DEVNET_GENESIS, Sandbox, assertDevnet, mockPriceSource, sandboxRoutes } from "../../keeper/src/sandbox.js";
 import { Watcher } from "../../keeper/src/watch.js";
 
@@ -221,14 +229,26 @@ test("mockPriceSource decodes the reserve's MockPrice and rejects anything else"
   await assert.rejects(src(mockAccount().subarray(0, 48)), /48 bytes/);
 });
 
-/** A sandbox Rescuer over fakes, with an agent it must never call; the vault and MockPrice time are set per case. */
-async function sandboxRescue(o: { vault?: bigint; mockTime?: bigint } = {}) {
-  let now = 1_700_000_000_000;
+interface RescueOpts {
+  vault?: bigint;
+  mockTime?: bigint;
+  shrinkOptIn?: boolean;
+  dryRun?: boolean;
+  withSimCut?: boolean;
+  forwardFeeHigh?: bigint;
+}
+
+/** A sandbox Rescuer over fakes, with an agent it must never call. The fake chain keeps the cooldown and hourly window
+ *  as the program does, and the hourly cap fits one rescue, so the alarm after the cooldown is a refused cap. */
+function sandboxRescue(o: RescueOpts = {}) {
+  const clock = { now: 1_700_000_000_000 };
   let sentAt = 0;
   const events: EmitInput[] = [];
   const logs: RescueLogLine[] = [];
   const agentCalls: string[] = [];
+  const hlPositionCalls: string[] = [];
   const sends: unknown[] = [];
+  const nowS = () => BigInt(Math.floor(clock.now / 1000));
   const reserve = {
     mint: USDC_MINT_MAINNET,
     paused: false,
@@ -242,73 +262,227 @@ async function sandboxRescue(o: { vault?: bigint; mockTime?: bigint } = {}) {
       priceToleranceBps: 50,
       maxPriceAgeSecs: 60,
       maxPerRescue: 50n * USDC,
-      maxPerHour: 100n * USDC,
+      maxPerHour: 51n * USDC, // 50 USDC + 1 USDC fee room: one rescue spends the hour
       cooldownSecs: 30,
       maxFeeCap: USDC,
-      shrinkOptIn: true,
+      shrinkOptIn: o.shrinkOptIn ?? true,
     },
   } as unknown as ReserveAccount; // only the fields the executor reads
+  const emit = (e: EmitInput) => events.push(e);
+  const { sb } = sandbox();
   const rescuer = new Rescuer(cfgOf(LONG), {
     chain: {
       readReserve: async () => reserve,
       vaultBalance: async () => o.vault ?? 200n * USDC,
-      sendRescue: async (a) => (sends.push(a), (sentAt = now += 400), { sig: "SIG", pythTxs: [] }),
+      sendRescue: async (a) => {
+        sends.push(a);
+        sentAt = clock.now += 400;
+        if (nowS() - reserve.windowStart >= 3600n) Object.assign(reserve, { windowStart: nowS(), windowSpent: 0n });
+        reserve.windowSpent += a.amount + a.maxFee;
+        reserve.lastRescueTs = nowS();
+        return { sig: "SIG", pythTxs: [] };
+      },
     },
-    price: mockPriceSource(async () => mockAccount({ time: o.mockTime }), RESERVE),
-    quoteFee: async () => ({ bps: 1, forwardFeeHigh: 0n, maxFee: 5_000n }),
+    price: mockPriceSource(async () => mockAccount({ time: o.mockTime ?? nowS() }), RESERVE),
+    quoteFee: async () => ({ bps: 1, forwardFeeHigh: o.forwardFeeHigh ?? 0n, maxFee: 5_000n }),
     hl: {
-      position: async () => ({ pos: null, withdrawable: 0 }),
-      ledger: async () => (sentAt && now >= sentAt + 3000 ? [{ time: sentAt + 3000, type: "send", usdc: 49.995 }] : []),
+      position: async (u) => (hlPositionCalls.push(u), { pos: null, withdrawable: 0 }),
+      ledger: async () =>
+        sentAt && clock.now >= sentAt + 3000 ? [{ time: sentAt + 3000, type: "send", usdc: 49.995 }] : [],
     },
     agent: {
       addIsolatedMargin: async () => (agentCalls.push("add"), null),
       shrink: async () => (agentCalls.push("shrink"), null),
     },
-    emit: (e) => events.push(e),
+    emit,
     appendLog: (l) => logs.push(l),
-    now: () => now,
-    sleep: async (ms) => void (now += ms),
-    dryRun: false,
+    now: () => clock.now,
+    sleep: async (ms) => void (clock.now += ms),
+    dryRun: o.dryRun ?? false,
     sandbox: true,
+    ...((o.withSimCut ?? true) && { simCut: sb.cut }),
   });
-  const { sb } = sandbox();
-  await sb.crash();
-  const { pos, mark } = await sb.read();
-  await rescuer.onAlarm({
-    reserve: RESERVE.toBase58(),
-    pos: { ...pos!, isolated: true }, // even an isolated-looking position gets no top-up: it is simulated
-    mark,
-    decision: decide({ side: "long", mark, liqPx: 60, sigma: 0, coin: "SOL" }),
-    t: now,
-  });
-  return { events, logs, agentCalls, sends };
+  /** One alarm on the simulated position as it stands, `afterMs` after the last. */
+  const alarm = async (afterMs = 0) => {
+    clock.now += afterMs;
+    const { pos, mark } = await sb.read();
+    await rescuer.onAlarm({
+      reserve: RESERVE.toBase58(),
+      pos: { ...pos!, isolated: true }, // even an isolated-looking position gets no top-up: it is simulated
+      mark,
+      decision: decide({ side: "long", mark, liqPx: pos!.liqPx!, sigma: 0, coin: "SOL" }),
+      t: clock.now,
+    });
+  };
+  return { rescuer, sb, clock, alarm, emit, events, logs, agentCalls, hlPositionCalls, sends };
 }
 
+const types = (events: EmitInput[]) => events.map((e) => e.type);
+const MOVE_1 = ["rescue_sent", "solana_confirmed", "hl_credited", "margin_added"];
+
 test("a sandbox rescue tags rescue_sent, margin_added and its log line as sandbox, and never calls an agent", async () => {
-  const { events, logs, agentCalls } = await sandboxRescue();
-  const sent = events.find((e) => e.type === "rescue_sent");
-  const added = events.find((e) => e.type === "margin_added");
-  assert.ok(sent && added, JSON.stringify(events.map((e) => e.type)));
+  const h = sandboxRescue();
+  await h.sb.crash();
+  await h.alarm();
+  const sent = h.events.find((e) => e.type === "rescue_sent");
+  const added = h.events.find((e) => e.type === "margin_added");
+  assert.ok(sent && added, JSON.stringify(types(h.events)));
   assert.equal(sent.sandbox, true);
   assert.deepEqual([added.sandbox, added.usdc, added.note, added.margin], [true, 49.995, SANDBOX_NOTE, undefined]);
-  assert.equal(logs.length, 1);
-  assert.equal(logs[0].sandbox, true);
-  assert.deepEqual(agentCalls, []);
+  assert.equal(h.logs.length, 1);
+  assert.equal(h.logs[0].sandbox, true);
+  assert.deepEqual(h.agentCalls, []);
 });
 
-test("a sandbox reserve that is empty never shrinks, even with shrinkOptIn and an agent", async () => {
-  const { events, agentCalls, sends } = await sandboxRescue({ vault: 0n });
+test("backup first: a funded reserve with shrinkOptIn rescues and does not cut", async () => {
+  const h = sandboxRescue();
+  await h.sb.crash();
+  await h.alarm();
+  assert.deepEqual(types(h.events), MOVE_1);
+  assert.deepEqual([h.sb.size, h.sb.liqPx], [1, 60]);
+});
+
+test("the cut runs only once the reserve is spent (empty vault or refused cap), and only with shrinkOptIn", async () => {
+  const empty = sandboxRescue({ vault: 0n });
+  await empty.alarm();
+  assert.deepEqual(types(empty.events), ["reserve_empty", "shrunk"]);
+  assert.deepEqual([empty.sends.length, empty.sb.size], [0, 1 - SHRINK_FRACTION]);
+
+  const capped = sandboxRescue();
+  await capped.sb.crash();
+  await capped.alarm();
+  await capped.alarm(31_000); // past the 30 s cooldown; the hour's cap is spent
+  assert.deepEqual(types(capped.events), [...MOVE_1, "refused_cap", "shrunk"]);
+  assert.deepEqual([capped.sends.length, capped.sb.size], [1, 1 - SHRINK_FRACTION]);
+
+  for (const h of [sandboxRescue({ vault: 0n, shrinkOptIn: false }), sandboxRescue({ shrinkOptIn: false })]) {
+    await h.sb.crash();
+    await h.alarm();
+    await h.alarm(31_000);
+    assert.ok(!types(h.events).includes("shrunk"), JSON.stringify(types(h.events)));
+    assert.equal(h.sb.size, 1);
+  }
+});
+
+test("a rescue skipped for fee_share also falls through to the sandbox cut", async () => {
+  const h = sandboxRescue({ forwardFeeHigh: 10n * USDC }); // over 5% of the 50 USDC rescue
+  await h.sb.crash();
+  await h.alarm();
+  assert.deepEqual(types(h.events), ["rescue_skipped", "shrunk"]);
+  assert.equal(h.events[0].reason, "fee_share");
+  assert.deepEqual([h.sends.length, h.sb.size], [0, 1 - SHRINK_FRACTION]);
+});
+
+test("a mark at or past liqPx (POST /price) is already liquidated: no cut, liqPx unchanged", async () => {
+  const h = sandboxRescue({ vault: 0n });
+  await h.sb.setPrice(55);
+  await h.alarm();
+  assert.deepEqual(types(h.events), ["reserve_empty"]);
+  assert.deepEqual([h.sb.size, h.sb.liqPx], [1, 60]);
+  assert.equal(h.sb.cut(SHRINK_FRACTION, 60), null);
+});
+
+test("each cut is SHRINK_FRACTION of the remaining size, at most once per SHRINK_GAP_MS", async () => {
+  const h = sandboxRescue({ vault: 0n });
+  await h.alarm();
+  await h.alarm(SHRINK_GAP_MS - 1000);
+  assert.equal(h.sb.size, 1 - SHRINK_FRACTION, "a second alarm inside the gap does not cut");
+  await h.alarm(1000);
+  assert.equal(h.sb.size, (1 - SHRINK_FRACTION) ** 2);
   assert.deepEqual(
-    events.map((e) => e.type),
-    ["reserve_empty"],
+    h.events.filter((e) => e.type === "shrunk").map((e) => [e.sizeBefore, e.sizeAfter]),
+    [
+      [1, 0.75],
+      [0.75, 0.5625],
+    ],
   );
-  assert.deepEqual([agentCalls, sends.length], [[], 0]);
+});
+
+test("a cut moves liqPx away by 1/(1 - fraction), long and short; read() reports it; crash and reset follow", async () => {
+  for (const s of [LONG, SHORT]) {
+    const { sb } = sandbox(s, true);
+    await sb.crash();
+    const mark = sb.price;
+    const before = Math.abs(mark - sb.liqPx);
+    const r = sb.cut(SHRINK_FRACTION, mark)!;
+    const want = round4(s.side === "long" ? mark - before / 0.75 : mark + before / 0.75);
+    assert.deepEqual(r, { sizeBefore: 1, sizeAfter: 0.75, liqPx: want });
+    assert.ok(Math.abs(Math.abs(mark - r.liqPx) / before - 4 / 3) < 1e-3, `${s.side}: distance grows by 4/3`);
+    assert.ok(s.side === "long" ? r.liqPx < s.liqPx : r.liqPx > s.liqPx, `${s.side}: liqPx moves away`);
+    const snap = await sb.read();
+    assert.deepEqual([snap.pos!.liqPx, snap.pos!.size, snap.pos!.positionValue], [want, 0.75, 0.75 * mark]);
+  }
+
+  // SOL from the crash price: two cuts stay in the alarm, the third clears it.
+  const { sb } = sandbox(LONG, true);
+  await sb.crash();
+  const inAlarm = () => decide({ side: "long", mark: sb.price, liqPx: sb.liqPx, sigma: 0, coin: "SOL" }).rescue;
+  const seen = [1, 2, 3].map(() => (sb.cut(SHRINK_FRACTION, sb.price), inAlarm()));
+  assert.deepEqual(seen, [true, true, false]);
+
+  const liq = sb.liqPx;
+  assert.equal(
+    (await sb.crash()).price,
+    round4(liq * (1 + floorFor("SOL") / 2)),
+    "a crash after a cut uses the new liqPx",
+  );
+  await sb.reset();
+  assert.deepEqual([sb.price, sb.size, sb.liqPx], [75, 1, 60]);
+});
+
+test("events in order over Watcher, Rescuer and Sandbox: Move 1, then refused_cap and a sandbox shrunk", async () => {
+  const h = sandboxRescue();
+  const w = new Watcher(cfgOf(LONG), {
+    read: h.sb.read,
+    emit: h.emit,
+    dryRun: false,
+    sandbox: true,
+    onAlarm: h.rescuer.onAlarm,
+  });
+  await h.sb.crash();
+  await w.tick(h.clock.now);
+  h.clock.now += 31_000;
+  await w.tick(h.clock.now); // price held past the alarm: the cooldown is over and the cap is spent
+  const keep = types(h.events).filter((t) => !["watching", "tick"].includes(String(t)));
+  assert.deepEqual(keep, ["alarm", ...MOVE_1, "refused_cap", "shrunk"]);
+  const { type, reserve, ...rest } = h.events.find((e) => e.type === "shrunk")!;
+  assert.deepEqual([type, reserve], ["shrunk", RESERVE.toBase58()]);
+  assert.deepEqual(rest, {
+    fraction: SHRINK_FRACTION,
+    readdedUsdc: 0,
+    sandbox: true,
+    sizeBefore: 1,
+    sizeAfter: 0.75,
+    liqPx: h.sb.liqPx,
+    note: SIM_CUT_NOTE,
+  });
+  assert.deepEqual([h.agentCalls, h.hlPositionCalls], [[], []], "no agent order and no venue read");
+});
+
+test("a sandbox Rescuer without simCut never cuts and never falls through to the agent", async () => {
+  const h = sandboxRescue({ vault: 0n, withSimCut: false });
+  await h.alarm();
+  assert.deepEqual(types(h.events), ["reserve_empty"]);
+  assert.deepEqual([h.agentCalls, h.hlPositionCalls, h.sb.size], [[], [], 1]);
+});
+
+test("DRY_RUN: no rescue sent, no cut, size unchanged", async () => {
+  for (const vault of [0n, 200n * USDC]) {
+    const h = sandboxRescue({ vault, dryRun: true });
+    await h.sb.crash();
+    await h.alarm();
+    await h.alarm(SHRINK_GAP_MS);
+    assert.ok(!types(h.events).includes("shrunk"), JSON.stringify(types(h.events)));
+    assert.deepEqual([h.sends.length, h.sb.size, h.agentCalls], [0, 1, []]);
+  }
 });
 
 test("a sandbox MockPrice older than maxPriceAgeSecs is skipped without a send", async () => {
-  const { events, logs, sends } = await sandboxRescue({ mockTime: 1_700_000_000n - 61n });
-  const skipped = events.find((e) => e.type === "rescue_skipped");
-  assert.ok(skipped, JSON.stringify(events.map((e) => e.type)));
+  const h = sandboxRescue({ mockTime: 1_700_000_000n - 61n });
+  await h.sb.crash();
+  await h.alarm();
+  const skipped = h.events.find((e) => e.type === "rescue_skipped");
+  assert.ok(skipped, JSON.stringify(types(h.events)));
   assert.equal(skipped.stale, true);
-  assert.deepEqual([sends.length, logs.length], [0, 0]);
+  assert.deepEqual([h.sends.length, h.logs.length], [0, 0]);
 });

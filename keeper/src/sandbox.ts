@@ -29,6 +29,8 @@ export class Sandbox {
   readonly reserve: string;
   private readonly s: SandboxConfig;
   price: number;
+  size: number;
+  liqPx: number;
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
@@ -39,12 +41,14 @@ export class Sandbox {
     this.s = c.sandbox;
     this.reserve = d.reserve.toBase58();
     this.price = this.s.startPrice;
+    this.size = this.s.size ?? 1;
+    this.liqPx = this.s.liqPx;
   }
 
-  /** The simulated cross position at the configured liquidation price, marked at our price. */
+  /** The simulated cross position at its current size and liquidation price, marked at our price. */
   read = async (): Promise<Snapshot> => {
-    const { side, liqPx, startPrice, size = 1 } = this.s;
-    const mark = this.price;
+    const { side, startPrice } = this.s;
+    const { size, liqPx, price: mark } = this;
     return {
       mark,
       withdrawable: 0,
@@ -79,14 +83,30 @@ export class Sandbox {
     return { reserve: this.reserve, price };
   }
 
-  /** Just inside the alarm: half the coin's floor away from liquidation, on the danger side. */
+  /** The opt-in shrink on the simulated position: a reduce-only cut at `mark` keeps the equity (the freed margin is
+   *  re-added, as the real isolated path does), so the remaining size stands `1 / (1 - fraction)` further from
+   *  liquidation. Maintenance margin and fees are ignored, as everywhere in the sandbox. No chain or venue call.
+   *  A mark at or past liqPx (only POST /price can set one) means the position is already liquidated: null, no cut. */
+  cut = (fraction: number, mark: number) => {
+    if (this.s.side === "long" ? mark <= this.liqPx : mark >= this.liqPx) return null;
+    const k = 1 - fraction;
+    const sizeBefore = this.size;
+    const away = this.s.side === "long" ? mark - (mark - this.liqPx) / k : mark + (this.liqPx - mark) / k;
+    this.liqPx = Number(away.toFixed(4));
+    this.size = Number((this.size * k).toFixed(6));
+    return { sizeBefore, sizeAfter: this.size, liqPx: this.liqPx };
+  };
+
+  /** Just inside the alarm: half the coin's floor away from the current liquidation price, on the danger side. */
   crash() {
-    const { side, liqPx } = this.s;
     const d = floorFor(this.c.coin) / 2;
-    return this.setPrice(Number((liqPx * (side === "long" ? 1 + d : 1 - d)).toFixed(4)));
+    return this.setPrice(Number((this.liqPx * (this.s.side === "long" ? 1 + d : 1 - d)).toFixed(4)));
   }
 
+  /** Back to the configured position: start price, size and liquidation price. */
   reset() {
+    this.size = this.s.size ?? 1;
+    this.liqPx = this.s.liqPx;
     return this.setPrice(this.s.startPrice);
   }
 }
