@@ -53,6 +53,7 @@ export function startEvents(port: number, logFile: string, routes: Record<string
         "Cache-Control": "no-cache",
         Connection: "keep-alive",
       });
+      res.flushHeaders(); // a new client with nothing to replay still gets its response now
       for (const e of recent) res.write(`data: ${toJson(e)}\n\n`);
       clients.add(res);
       req.on("close", () => clients.delete(res));
@@ -60,15 +61,14 @@ export function startEvents(port: number, logFile: string, routes: Record<string
       json(res, 200, recent);
     } else if (req.method === "POST" && routes[path]) {
       let body = "";
+      let tooBig = false;
       req.on("data", (c) => {
+        if (tooBig) return; // keep draining so the client still gets the 400
         body += c;
-        if (body.length > BODY_MAX && !res.headersSent) {
-          json(res, 400, { error: "body too large" });
-          req.destroy();
-        }
+        tooBig = body.length > BODY_MAX;
       });
       req.on("end", () => {
-        if (res.headersSent) return;
+        if (tooBig) return json(res, 400, { error: `body over ${BODY_MAX} bytes` });
         Promise.resolve()
           .then(() => routes[path](body ? JSON.parse(body) : {}))
           .then((out) => json(res, 200, out ?? { ok: true }))
@@ -96,6 +96,7 @@ export function startEvents(port: number, logFile: string, routes: Record<string
     new Promise<void>((resolve, reject) => {
       for (const c of clients) c.end();
       server.close((err) => (err ? reject(err) : resolve()));
+      server.closeAllConnections(); // idle keep-alive sockets would otherwise hold close() open
     });
 
   return new Promise((resolve, reject) => {
