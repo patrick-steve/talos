@@ -20,6 +20,13 @@ it exists and how it was checked.
 - [sweep.md](sweep.md): the sweep back from HyperCore to Solana, fallback relay and receive verifier.
 - [jupiter-cpi-proof.md](jupiter-cpi-proof.md): a program PDA can open a Jupiter Perps position request (roadmap).
 
+## Design
+
+- [design/DESIGN.md](design/DESIGN.md): the implemented design system: palette, type, gauge and logo, do's and don'ts.
+- [design/PRODUCT.md](design/PRODUCT.md): users, purpose, brand personality, anti-references, design principles.
+- [design/landing-brief.md](design/landing-brief.md): the landing page brief.
+- [design/landing-story.md](design/landing-story.md): the approved scroll-told story layout for the landing.
+
 ## PRDs
 
 - [TEMPLATE.md](prd/TEMPLATE.md): the template every PRD starts from.
@@ -44,3 +51,4 @@ it exists and how it was checked.
 - [F-18](prd/F-18-live-run-log.md): the first mainnet transfer and devnet sandbox runs, and the dry-run blockhash fix.
 - [F-19](prd/F-19-server-deploy.md): keeper server deploy, one script and docs for a Linux VM.
 - [F-20](prd/F-20-sandbox-cut.md): the sandbox shows the cut, trimming the simulated position after the backup is spent.
+- [F-21](prd/F-21-app-shell.md): frontend shell: `app/`, design tokens, type, the shield logo and gauge.
