@@ -1,16 +1,27 @@
 // Keeper config: keeper/config.json (or KEEPER_CONFIG), validated up front so a typo fails at start, not mid-watch.
 import { readFileSync } from "node:fs";
 import { PublicKey } from "@solana/web3.js";
+import type { Side } from "../../sdk/src/alarm.js";
+
+/** Judge sandbox (docs/sandbox.md): a simulated position whose mark is a price the keeper sets. */
+export interface SandboxConfig {
+  side: Side;
+  liqPx: number;
+  startPrice: number;
+  size?: number;
+}
 
 export interface WatchConfig {
   owner: string; // Solana pubkey of the reserve owner
   hlUser: `0x${string}`; // the owner's perps account
   coin: string;
   agentKeyEnv?: string; // env var holding the trader's agent key
+  sandbox?: SandboxConfig;
 }
 
 export interface KeeperConfig {
   rpc?: string;
+  cluster: "mainnet" | "devnet";
   testnetHl: boolean;
   tickMs: number;
   eventsPort: number;
@@ -59,19 +70,41 @@ function watch(i: number, v: unknown): WatchConfig {
     hlUser: p.hlUser as `0x${string}`,
     coin: p.coin,
     ...(agentKeyEnv && { agentKeyEnv }),
+    ...(p.sandbox !== undefined && { sandbox: sandbox(f("sandbox"), p.sandbox) }),
   };
+}
+
+const positive = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+
+function sandbox(field: string, v: unknown): SandboxConfig {
+  if (typeof v !== "object" || v === null) fail(field, "must be an object");
+  const s = v as Record<string, unknown>;
+  if (s.side !== "long" && s.side !== "short") fail(`${field}.side`, `must be "long" or "short", got ${s.side}`);
+  for (const k of ["liqPx", "startPrice"]) if (!positive(s[k])) fail(`${field}.${k}`, `must be > 0, got ${s[k]}`);
+  const { side, liqPx, startPrice } = s as unknown as SandboxConfig;
+  if (side === "long" ? startPrice <= liqPx : startPrice >= liqPx)
+    fail(`${field}.startPrice`, `must be on the safe side of liqPx for a ${side}`);
+  if (s.size !== undefined && !positive(s.size)) fail(`${field}.size`, `must be > 0, got ${s.size}`);
+  return { side, liqPx, startPrice, ...(s.size !== undefined && { size: s.size as number }) };
 }
 
 export function loadConfig(path: string | URL = process.env.KEEPER_CONFIG ?? DEFAULT_PATH): KeeperConfig {
   const c = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
   if (!Array.isArray(c.positions) || c.positions.length === 0) fail("positions", "must be a non-empty array");
   if (c.testnetHl !== undefined && typeof c.testnetHl !== "boolean") fail("testnetHl", "must be a boolean");
-  return {
+  const cluster = c.cluster ?? "mainnet";
+  if (cluster !== "mainnet" && cluster !== "devnet") fail("cluster", `must be "mainnet" or "devnet", got ${cluster}`);
+  const cfg: KeeperConfig = {
     rpc: optString("rpc", c.rpc),
+    cluster,
     testnetHl: (c.testnetHl as boolean | undefined) ?? false,
     tickMs: posInt("tickMs", c.tickMs, 1000),
     eventsPort: posInt("eventsPort", c.eventsPort, 8787),
     rescueLog: optString("rescueLog", c.rescueLog),
     positions: c.positions.map((p, i) => watch(i, p)),
   };
+  // The sandbox moves a price the program trusts: it must never run against mainnet.
+  if (cfg.positions.some((p) => p.sandbox) && (cluster !== "devnet" || !cfg.testnetHl))
+    fail("positions", 'with sandbox need cluster "devnet" and testnetHl true');
+  return cfg;
 }

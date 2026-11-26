@@ -52,7 +52,10 @@ export interface RescuerDeps {
   now: () => number;
   sleep: (ms: number) => Promise<void>;
   dryRun: boolean;
+  sandbox?: boolean; // the position is simulated: no margin to add (main also passes no agent, so no shrink)
 }
+
+export const SANDBOX_NOTE = "simulated position; the credit is real on Hyperliquid testnet";
 
 export type Step = "alarm" | "rescue_sent" | "solana_confirmed" | "hl_credited" | "margin_added";
 
@@ -225,7 +228,10 @@ export class Rescuer {
     line.credited = credit.usdc;
     stamp("hl_credited", credit.time, { usdc: credit.usdc, ledgerType: credit.type });
 
-    if (!pos.isolated) {
+    if (this.d.sandbox) {
+      line.margin = "none";
+      stamp("margin_added", credit.time, { sandbox: true, usdc: credit.usdc, note: SANDBOX_NOTE });
+    } else if (!pos.isolated) {
       line.margin = "cross"; // cross margin uses the free balance as it is
       stamp("margin_added", credit.time, { margin: "cross", usdc: credit.usdc });
     } else if (this.d.agent) {
