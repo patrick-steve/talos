@@ -1,0 +1,140 @@
+/* The landing story: the chart pinned (right on desktop, top half on phones) while the steps scroll past. Tokens only. */
+.story-stage {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  height: 56svh;
+  padding-block: var(--space-3);
+  background: var(--surface); /* the steps scroll under it on phones */
+}
+
+.story-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: var(--space-4);
+  font: var(--step--1) / 1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.story-liq,
+.story-clock span {
+  color: var(--text-2);
+}
+
+.story-clock {
+  margin-left: auto;
+  display: grid;
+  justify-items: end;
+  text-align: right;
+}
+
+/* The stage draws its own head: the clock in UTC and the visitor's zone, and the liq line only once it is reached. */
+.story-stage .chart-head {
+  display: none;
+}
+
+.story-stage .chart {
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.story-stage .chart > svg {
+  height: 100%;
+  min-height: 0;
+}
+
+.story-steps {
+  padding-bottom: 30svh;
+}
+
+/* On phones a step is about as tall as the visible bottom half, its words at its foot: they rise into view as the step
+   becomes active and reach the chart just as the next one takes over. */
+.story-step {
+  min-height: 44svh;
+  padding-bottom: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--space-4);
+  max-width: var(--measure);
+  opacity: 0.4;
+  transition: opacity var(--dur-scene) var(--ease-out);
+}
+
+.story-step:first-child {
+  min-height: 0; /* the page opens on Scene 1's words, right under the chart */
+}
+
+.story-step[aria-current="step"] {
+  opacity: 1;
+}
+
+.story-step h2 {
+  font-size: var(--step-4);
+  margin: 0;
+}
+
+.story-step p {
+  font-size: var(--step-1);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.story-step p.caveat {
+  font-size: var(--step-0);
+}
+
+.landing-next {
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+}
+
+@media (min-width: 900px) {
+  .story {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: var(--space-8);
+  }
+
+  .story-stage {
+    grid-column: 2;
+    grid-row: 1;
+    height: 100svh;
+    align-content: center;
+    grid-template-rows: auto auto auto;
+    padding-block: var(--space-7);
+  }
+
+  .story-stage .chart > svg {
+    height: auto;
+  }
+
+  .story-steps {
+    grid-column: 1;
+    grid-row: 1;
+    padding-bottom: 40svh;
+  }
+
+  .story-head {
+    font-size: var(--step-0);
+  }
+
+  .story-step,
+  .story-step:first-child {
+    min-height: 90svh;
+    padding-bottom: 0;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story-step {
+    transition: none;
+  }
+}
