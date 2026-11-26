@@ -1,7 +1,7 @@
 # F-06: Sweep back HyperCore to Solana
 
 **Task:** B-26 in tasks/01-implementation.md · **Depends on:** F-01 (`reservePda`, `vaultAta`), F-02 (`cctp.ts`) ·
-**PR:** <#, filled at ship>
+**PR:** [#9](https://github.com/patrick-steve/talos/pull/9)
 
 ## What it is
 
