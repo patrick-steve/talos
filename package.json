@@ -14,6 +14,9 @@
     "cpi-proof": "npm ci --prefix sim/jupiter-cpi --silent && tsc -p sim/jupiter-cpi && tsx sim/jupiter-cpi/fetch.ts && tsx sim/jupiter-cpi/prove.ts",
     "fetch:fixtures": "tsx tests/fetch-fixtures.ts",
     "fetch:fixtures:devnet": "tsx tests/fetch-fixtures.ts --devnet",
+    "verify:cctp": "tsx scripts/src/verify-cctp.ts",
+    "test-transfer": "tsx scripts/src/test-transfer.ts",
+    "watch-credit": "tsx scripts/src/watch-credit.ts",
     "lint:rust": "cargo fmt --check && cargo clippy --all-targets -- -D warnings",
     "check": "npm run lint && npm run typecheck && npm run test:unit && npm run lint:rust && npm run test:program"
   },
