@@ -93,3 +93,65 @@ the public info rate limit).
 - Edge-triggered `alarm` changes what the app sees versus the prototype; no app consumes it yet (frontend waits).
 - Finding a public address with an open position for the smoke run: pick one from the public leaderboard; skip and
   say so if none parses.
+
+## Plan
+
+Steps 1-3 are independent of each other; 4 needs the types from 1 and 3; 5 needs 1-4; tests 6-7 follow their modules;
+8 last. About 250 lines of source and 220 of tests in total.
+
+1. `keeper/src/hl.ts` (~45): `Position`, `Snapshot { pos: Position | null; withdrawable: number; mark: number }` and
+   `HlReader(testnet)` with `position(user, coin)` and `mark(coin)`, ported from the prototype with the `any` casts
+   replaced by the `@nktkas/hyperliquid` response types; `mark` throws if the coin is missing from `allMids`. Drop
+   `assetIndex`, `waitForCredit` and `Agent` (F-11).
+2. `keeper/src/events.ts` (~60): `startEvents(port, logFile, routes)` returning `{ emit, close, port }` once listening
+   (a promise, so `port: 0` reports the real port). Clients, ring buffer and log path live in the closure. Shared
+   `toJson` with the bigint replacer; `Route = (body: unknown) => Promise<unknown>`; `EventType` union of `watching`,
+   `tick`, `alarm`, `alarm_cleared`, `position_closed`, `error` (F-11/F-12 extend it). Route bodies over 10 kB or bad
+   JSON get 400. `close()` ends SSE clients, then the server.
+3. `keeper/src/config.ts` (~40) and `keeper/config.example.json` (~10): `loadConfig(path?)` reads
+   `path ?? KEEPER_CONFIG ?? keeper/config.json`, applies defaults (`testnetHl` false, `tickMs` 1000, `eventsPort`
+   8787), and throws `config: <field> ...` per bad field (`positions[i].owner` checked with `new PublicKey`, `hlUser`
+   with `/^0x[0-9a-fA-F]{40}$/`). `rpc` and `agentKeyEnv` optional strings, passed through untouched.
+4. `keeper/src/watch.ts` (~70): `Watcher(cfg, { read, emit, onAlarm?, dryRun })` with
+   `read: () => Promise<Snapshot>`. Exposes `reserve` (base58 of `reservePda`). Emits `watching` from the constructor.
+   `tick(nowMs = Date.now())` wraps everything in try/catch and emits `error` (message, 300 chars), so it never
+   rejects. Order: read, `vol.update(mark, nowMs)`, closed-position handling, null `liqPx` skip, warm-up skip (live
+   only), `decide()` with `sigma = vol.sigma`, emit `tick`, edge-detect `inAlarm` for `alarm` / `alarm_cleared`, then
+   (live only, not busy, `d.rescue`, hook set) `await onAlarm({ reserve, pos, mark, decision, t })` under the `busy`
+   flag. Dry run never calls `onAlarm`. `AlarmContext` type exported for F-11.
+5. `keeper/src/main.ts` (~30): `dotenv/config`, `loadConfig()`, `DRY_RUN === "1"`, one `HlReader`, `startEvents`
+   on `eventsPort` with no routes and `docs/keeper-events.jsonl`, one `Watcher` per position with a reader closure
+   over `HlReader`, `setInterval` calling `void w.tick()` for each. Logs `no rescue executor wired (F-11)` once.
+   `package.json`: `"keeper": "tsx keeper/src/main.ts"`.
+6. `tests/unit/keeper-events.test.ts` (~90), server on port 0 and a temp log dir, closed in `after`:
+   - SSE: `fetch` `/events`, emit `alarm`, read the stream until its `data:` line arrives; a second client opened
+     afterwards receives it as replay; `GET /recent` returns it.
+   - Log: after emitting `tick`, `alarm` (with a bigint field) and `error`, the file has exactly two lines, each valid
+     JSON with `t`, and the bigint as a string; `tick` was still delivered on SSE.
+   - Routes: POST `/echo` returns the parsed body; a throwing route and invalid JSON return 400 with `{ error }`;
+     `OPTIONS` returns 204 with `Access-Control-Allow-Origin: *` and `Access-Control-Allow-Methods` containing `POST`;
+     unknown path 404.
+7. `tests/unit/keeper-watch.test.ts` (~130), fake reader whose mark and position the test sets, events into an array,
+   `nowMs` stepped by 1000:
+   - Distance: long (liq 60, mark 75) and short (liq 90, mark 75), dry run; the `tick` distance equals
+     `distanceToLiq` and `alarmPrice` equals `decide()`'s.
+   - Edge-trigger: SOL long walks from safe into the alarm for 3 ticks, out for 1, in again: `alarm` x2 and
+     `alarm_cleared` x1 in that order. Live mode after warm-up with a fake `onAlarm` that resolves on a manual
+     signal: two ticks while it is pending call it once; after it resolves the next crossed tick calls it again.
+     Dry run with `onAlarm` set: never called.
+   - Warm-up: live mode emits no `tick` for the first 60 ticks and does on tick 61 (`EwmaVol` counts returns, so
+     the first mark is not a sample); dry run emits `tick` on tick 1.
+   - Guards: null `liqPx` emits nothing after `watching`; position present then `pos: null` twice emits
+     `position_closed` once; a reader that throws once emits `error` and the following tick emits `tick`; a mark of 0
+     (F-03 `RangeError`) emits `error`, not a rejection.
+   - Config: `loadConfig` on `keeper/config.example.json` copied to a temp file with a real pubkey and address
+     passes with defaults applied; each bad case (empty `positions`, bad `owner`, bad `hlUser`, empty `coin`,
+     `tickMs: 0`, `eventsPort: 1.5`) throws a message naming that field.
+8. `docs/keeper.md` (~60): job of the keeper, the loop in words, event table (type, when, payload), config fields
+   and defaults, how F-11 plugs in via `onAlarm`, `DRY_RUN=1 npm run keeper`, and the smoke run result. Smoke:
+   `DRY_RUN=1` with `KEEPER_CONFIG` pointing at a temp config for a public mainnet address with an open position
+   (try `0x5632c831ae74093163f171e122199a244749e78e` from the prototype first, else one from the leaderboard), ~30 s,
+   read-only; record coin, first `tick` distance and whether parsing held, or that it was skipped.
+
+Checks before the PR: `npm run lint`, `npm run typecheck`, `npm run test:unit`; `test:program` and `lint:rust`
+unchanged, run once to confirm green.
