@@ -17,6 +17,7 @@ import { AgentStore, parseStoreKey } from "./agents.js";
 import { loadConfig, reserveOf, type WatchConfig } from "./config.js";
 import { REFUSED_RETRY_MS, keeperFilters, reconcile, toPositions, type LiveView } from "./discover.js";
 import { startEvents, type GetRoute, type Route } from "./events.js";
+import { healthRoute } from "./health.js";
 import { Agent, HlReader, isAgentError, receivable } from "./hl.js";
 import { AccountBook } from "./book.js";
 import { HERMES_URL, PRIORITY_MICRO_LAMPORTS, hermesPrice, postWithRescue } from "./pyth.js";
@@ -27,6 +28,7 @@ import { Watcher } from "./watch.js";
 
 // Fail safe: a typo such as DRY_RUN=true must not run the keeper live.
 const dryRun = !["", "0"].includes(process.env.DRY_RUN ?? "");
+const startedMs = Date.now();
 const cfg = loadConfig();
 const hl = new HlReader(cfg.testnetHl);
 const SANDBOX_RESCUE_CU = 400_000; // rescue + CCTP burn with no Pyth post; the prototype's sandbox budget
@@ -61,11 +63,18 @@ const SIGNUP_PER_MIN = 10; // per caller; a trader needs about three calls
 const VENUE_PER_MIN = 30; // all callers: /register calls that reach Hyperliquid
 const routes: Record<string, Route> = { ...sandboxRoutes(sandboxes) }; // sandboxes filled below, before the first tick
 const gets: Record<string, GetRoute> = {};
+interface Live extends LiveView {
+  watcher: Watcher;
+  stop: () => void;
+}
+/** Every watched position by reserve (base58). Config positions stay; discovered ones come and go. */
+const live = new Map<string, Live>();
 const events = await startEvents(
   cfg.eventsPort,
   fileURLToPath(new URL("../../docs/keeper-events.jsonl", import.meta.url)),
   routes,
   gets,
+  { pinned: (r) => live.has(r) }, // a watched position's history is never evicted, ticking or not
 );
 
 /** Signs with the keeper (and `extra`), sends and confirms one legacy transaction. */
@@ -126,12 +135,10 @@ const BACKUP_MS = 15_000;
 
 const book = new AccountBook(); // one per process: positions on one address share its credits and testnet cap
 
-interface Live extends LiveView {
-  watcher: Watcher;
-  stop: () => void;
-}
-/** Every watched position by reserve (base58). Config positions stay; discovered ones come and go. */
-const live = new Map<string, Live>();
+Object.assign(
+  gets,
+  healthRoute({ statuses: () => [...live.values()].map((l) => l.watcher.status()), startedMs, tickMs: cfg.tickMs }),
+);
 
 /** Starts one position: its rescuer, its backup refresh and its watcher (ticked by the loop at the bottom).
  *  `onAgentError` sees the agent's failed venue calls (discovered positions: a revocation check). */
@@ -235,6 +242,7 @@ async function discover(s: AgentStore, k: Keypair) {
     for (const { reserve } of plan.stop) {
       live.get(reserve)?.stop();
       live.delete(reserve);
+      events.forget(reserve); // its watching/backup no longer describe a watched position
       noted.delete(reserve);
     }
     const ok = await receivable(
@@ -298,6 +306,7 @@ if (store && keeper) {
 
 console.log(`events on http://127.0.0.1:${events.port}/events`);
 if (sandboxes.length) console.log(`sandbox: POST http://127.0.0.1:${events.port}/{crash,reset,price}`);
+console.log(`health on http://127.0.0.1:${events.port}/health`);
 if (store) console.log(`sign-up: POST /agent and /register, GET /config; discovery every ${DISCOVER_MS / 1000} s`);
 console.log(`watching ${live.size} position(s), tick ${cfg.tickMs} ms${dryRun ? " (DRY RUN)" : ""}`);
 if (keeper) console.log(`keeper ${keeper.publicKey.toBase58()}, rescue log ${rescueLog}`);
