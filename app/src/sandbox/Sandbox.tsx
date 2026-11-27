@@ -128,8 +128,9 @@ export function Sandbox() {
               <strong>Crash.</strong> Move 1: the backup goes out.
             </li>
             <li>
-              <strong>Crash again</strong> after the 30 s cooldown. Once the hour's cap is spent, Move 2: Talos cuts the
-              simulated position 25%, at most once a minute.
+              <strong>Crash again</strong> after the 30 s cooldown. While the hour's cap lasts, that is another real
+              rescue. Once it is spent, Move 2, if the reserve is opted in to the cut: Talos cuts the simulated position
+              25%, at most once a minute. Otherwise the page says nothing was sent.
             </li>
             <li>
               <strong>Reset</strong> puts the price, size and liquidation price back. The program's hourly window stays.

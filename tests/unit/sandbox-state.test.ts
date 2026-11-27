@@ -152,3 +152,32 @@ test("a second rescue after the first ended starts its own moment, timed from it
   assert.equal(s.moment!.sent, 500);
   assert.equal(s.moment!.amount, 9.239741);
 });
+
+test("a refusal with no cut after it ends the moment, and its repeats don't move the stopwatch", () => {
+  const alarmed = upTo("alarm");
+  let s = reduce(alarmed, ev({ type: "refused_cap", t: T + 400, hourlyLeft: "0" }));
+  s = reduce(s, ev({ type: "refused_cap", t: T + 1400, hourlyLeft: "0" }));
+  assert.deepEqual(end(s.moment!), { kind: "refused", why: "cap" });
+  assert.equal(s.moment!.last, 400);
+  const empty = reduce(alarmed, ev({ type: "reserve_empty", t: T + 400, vault: "0" }));
+  assert.deepEqual(end(empty.moment!), { kind: "refused", why: "empty" });
+  const cut = reduce(s, ev({ type: "shrunk", t: T + 2000, sizeBefore: 1, sizeAfter: 0.75, liqPx: 59.86 }));
+  assert.deepEqual(end(cut.moment!), { kind: "cut", size: 0.75, liqPx: 59.86 }, "a later cut still takes over");
+});
+
+test("a paused reserve or a side mismatch ends the moment unsent; a dry-run alarm ends at once", () => {
+  for (const error of ["reserve is paused", "reserve protects a long, position is short"]) {
+    const s = reduce(upTo("alarm"), ev({ type: "error", t: T + 300, error }));
+    assert.deepEqual(end(s.moment!), { kind: "failed", why: error });
+    assert.equal(stops(s.moment!).solana, "failed");
+  }
+  const dry = reduce(live(), ev({ type: "alarm", t: T, liqPx: 60, dryRun: true }));
+  assert.deepEqual(end(dry.moment!), { kind: "dry" });
+});
+
+test("a confirm without a sig keeps the stops honest and links to nothing", () => {
+  const s = reduce(upTo("rescue_sent"), ev({ type: "solana_confirmed", t: T + 900, landed: "reread" }));
+  assert.equal(stops(s.moment!).solana, "confirmed");
+  assert.equal(s.moment!.sig, undefined);
+  assert.equal(links(s.moment!.sig).solana, undefined);
+});

@@ -329,7 +329,6 @@
   justify-items: start;
 }
 
-/* .test-tag is the sandbox's (sandbox.css): one label for test mode wherever it shows. */
 .try .cta {
   text-decoration: none;
   margin-top: var(--space-3);

@@ -188,7 +188,7 @@ function Trust() {
           {limits.map((p) => (
             <p key={p}>{p}</p>
           ))}
-          <a href={copy.FOOTER.links[1][1]} target="_blank" rel="noreferrer">
+          <a href={copy.SECURITY_MODEL} target="_blank" rel="noreferrer">
             Read the security model
           </a>
         </div>

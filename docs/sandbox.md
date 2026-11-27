@@ -49,7 +49,8 @@ cross position at `liqPx` whose mark is a price it sets (`keeper/src/sandbox.ts`
 ```
 
 `side` is `long` or `short`, `liqPx` and `startPrice` are > 0 with `startPrice` on the safe side, `size` (default 1)
-is optional. Two guards keep it off mainnet:
+is optional. A sandbox config holds that one position only (the /sandbox page shows one). Two guards keep it off
+mainnet:
 
 - **Config gate:** `loadConfig` refuses any sandbox position unless `cluster` is `"devnet"` (the default is
   `"mainnet"`) and `testnetHl` is `true`.

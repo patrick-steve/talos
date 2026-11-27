@@ -622,3 +622,15 @@ main > section > .body {
   color: var(--text-2);
   font-size: var(--step--1);
 }
+
+/* The test-mode label, on the landing's Try band and all over /sandbox. */
+.test-tag {
+  font: 700 var(--step--1) / 1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--text);
+  border-radius: var(--radius);
+  margin: 0;
+  white-space: nowrap;
+}

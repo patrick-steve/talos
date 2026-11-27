@@ -1,16 +1,5 @@
-/* The /sandbox page and its rescue moment. Base rules (cta, caveat, gauge, sr-status) come from app.css and the quiet
-   button from check.css; every value comes from tokens.css. Motion is transform and opacity only. */
-.test-tag {
-  font: 700 var(--step--1) / 1 var(--font-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--text);
-  border-radius: var(--radius);
-  margin: 0;
-  white-space: nowrap;
-}
-
+/* The /sandbox page and its rescue moment. Base rules (cta, caveat, gauge, sr-status, test-tag) come from app.css and
+   the quiet button from check.css; every value comes from tokens.css. Motion is transform and opacity only. */
 .sandbox-mode {
   margin-left: auto;
 }
@@ -267,7 +256,7 @@
   background: var(--act);
   transform: scaleY(0);
   transform-origin: top;
-  transition: transform 700ms var(--ease-out);
+  transition: transform var(--dur-rewind) var(--ease-out);
 }
 
 .moment-rail[data-burned] .stop:nth-child(2)::before,
@@ -294,7 +283,7 @@
 .price-mark {
   position: absolute;
   inset: 0;
-  transition: transform 900ms var(--ease-out);
+  transition: transform var(--dur-scene) var(--ease-out);
 }
 
 .liq-mark::before,
@@ -341,7 +330,7 @@
   inset: 0;
   background: var(--text);
   transform-origin: left;
-  transition: transform 900ms var(--ease-out);
+  transition: transform var(--dur-scene) var(--ease-out);
 }
 
 .cuts {

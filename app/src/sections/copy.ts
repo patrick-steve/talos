@@ -157,6 +157,8 @@ export const ANSWERS = (parked: number, n: number, talos: number): [string, stri
   ],
 ];
 
+export const SECURITY_MODEL = "https://github.com/patrick-steve/talos/blob/main/docs/security-model.md";
+
 export const FOOTER = {
   tagline: "Smaller, not zero.",
   myth: "Talos, the bronze guardian of Crete.",
@@ -164,7 +166,7 @@ export const FOOTER = {
     "Unaudited, experimental hackathon code. Not financial advice. Not affiliated with Hyperliquid, Circle or Pyth.",
   links: [
     ["GitHub", "https://github.com/patrick-steve/talos"],
-    ["Security model", "https://github.com/patrick-steve/talos/blob/main/docs/security-model.md"],
+    ["Security model", SECURITY_MODEL],
     ["Oct 10 replay", "https://github.com/patrick-steve/talos/blob/main/docs/oct10-replay.md"],
   ],
 };

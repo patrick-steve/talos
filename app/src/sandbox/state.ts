@@ -61,6 +61,8 @@ export type Action =
 export const REPLAY_WINDOW_MS = 300_000;
 /** keeper/src/rescue.ts: the error the executor emits when no HyperCore credit arrives (CREDIT_TIMEOUT_MS). */
 const CREDIT_TIMEOUT = /^no HyperCore credit within/;
+/** keeper/src/rescue.ts: the errors that end a rescue before any send (a paused reserve, a side mismatch). */
+const NO_SEND = /^reserve (is paused|protects)/;
 
 export const initial = (at = 0): State => ({
   connection: "connecting",
@@ -85,8 +87,7 @@ const OPENERS = new Set(["rescue_sent", "refused_cap", "reserve_empty", "shrunk"
  *  that already ended, as when the hourly cap allows a second one). */
 function momentFor(s: State, e: KeeperEvent): Moment | null {
   const m = s.moment;
-  const done = m && (m.credited !== undefined || m.creditPending || m.failed);
-  if (m && !(e.type === "rescue_sent" && done)) return m;
+  if (m && !(e.type === "rescue_sent" && end(m))) return m;
   if (!OPENERS.has(e.type)) return null; // a confirm, credit or error with no send in view is history
   const ago = e.type === "rescue_sent" ? (num(e.secondsSinceAlarm) ?? 0) * 1000 : 0;
   return open(s, e.t - ago, s.liqPx ?? 0);
@@ -131,11 +132,12 @@ function step(s: State, e: KeeperEvent): State {
     case "rescue_sent":
       return { ...s, moment: { ...n, sent: at, amount: Number(e.amount) / 1e6 } };
     case "solana_confirmed":
-      return { ...s, moment: { ...n, confirmed: at, sig: String(e.sig) } };
+      return { ...s, moment: { ...n, confirmed: at, sig: typeof e.sig === "string" ? e.sig : m.sig } };
     case "hl_credited":
       return { ...s, moment: { ...n, credited: at, usdc: num(e.usdc) } };
     case "refused_cap":
     case "reserve_empty":
+      if (m.refused) return s; // it repeats on every tick between cuts: the first one is the step
       return { ...s, moment: { ...n, refused: e.type === "refused_cap" ? "cap" : "empty" } };
     case "rescue_failed":
     case "rescue_skipped":
@@ -145,7 +147,9 @@ function step(s: State, e: KeeperEvent): State {
       return { ...s, moment: { ...n, cuts: [...m.cuts, cut] } };
     }
     case "error":
-      // Only the credit timeout ends a step; other errors are retried sends or a bad read, and the next event says more.
+      // The credit timeout and the no-send refusals end a step; other errors are retried sends or a bad read, and the
+      // next event says more.
+      if (m.sent === undefined && NO_SEND.test(String(e.error))) return { ...s, moment: { ...n, failed: why(e) } };
       if (!CREDIT_TIMEOUT.test(String(e.error)) || m.confirmed === undefined) return s;
       return { ...s, moment: { ...n, creditPending: true } };
   }
@@ -207,7 +211,9 @@ export type End =
   | { kind: "cut"; size: number; liqPx: number }
   | { kind: "credited"; usdc?: number }
   | { kind: "pending" }
-  | { kind: "failed"; why: string };
+  | { kind: "failed"; why: string }
+  | { kind: "refused"; why: "cap" | "empty" } // nothing sent and no cut followed (cut off, or within its minute)
+  | { kind: "dry" }; // DRY_RUN: the alarm is all there is
 
 /** The honest end state, or null while the moment is still running. A cut is the last word once it happens. */
 export function end(m: Moment): End | null {
@@ -216,6 +222,8 @@ export function end(m: Moment): End | null {
   if (m.credited !== undefined) return { kind: "credited", usdc: m.usdc };
   if (m.creditPending) return { kind: "pending" };
   if (m.failed) return { kind: "failed", why: m.failed };
+  if (m.sent === undefined && m.refused) return { kind: "refused", why: m.refused };
+  if (m.sent === undefined && m.dryRun) return { kind: "dry" };
   return null;
 }
 

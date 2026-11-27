@@ -46,6 +46,9 @@ function headline(e: End | null): string {
   if (e.kind === "cut") return `Still open at ${pct(e.size)} of the size.`;
   if (e.kind === "credited") return "Backup credited to the Hyperliquid testnet balance.";
   if (e.kind === "pending") return "Sent on Solana, burned through Circle. The testnet credit is pending.";
+  if (e.kind === "refused")
+    return `Not sent: ${e.why === "empty" ? "the vault is empty" : "the hour's cap is spent"}. The position is unchanged.`;
+  if (e.kind === "dry") return "Dry run: the keeper alarmed and sends nothing.";
   return `The rescue didn't go out: ${e.why}.`;
 }
 
@@ -102,15 +105,18 @@ export function Moment({ m, hlUser, price, onClose, controls }: Props) {
     return () => removeEventListener("keydown", key);
   }, [onClose]);
 
+  const unsent = e !== null && m.sent === undefined; // ended with nothing sent: no burn or credit will come
   const words = {
     solana: solanaWord(m, st.solana),
-    circle: st.circle === "burned" ? "Burned for a fast transfer" : "Waiting for the burn",
+    circle: st.circle === "burned" ? "Burned for a fast transfer" : unsent ? "Nothing to burn" : "Waiting for the burn",
     hl:
       st.hl === "credited"
         ? `Credited${m.usdc ? `, ${m.usdc.toFixed(2)} USDC` : ""}`
         : st.hl === "pending"
           ? "Pending (testnet issue)"
-          : "Waiting for the credit",
+          : unsent
+            ? "Nothing to credit"
+            : "Waiting for the credit",
   };
   // One line for screen readers: the furthest step reached.
   const latest = cut
@@ -163,8 +169,8 @@ export function Moment({ m, hlUser, price, onClose, controls }: Props) {
           >
             {st.hl === "pending" && (
               <p className="stop-note">
-                No credit within 120 s. Circle completes these transfers, but the Hyperliquid testnet has not credited
-                them yet (open, see the rescue log).
+                The keeper stopped waiting for the credit. Circle completes these transfers, but the Hyperliquid testnet
+                has not credited them yet (open, see the rescue log).
               </p>
             )}
           </Stop>
@@ -208,7 +214,10 @@ export function Moment({ m, hlUser, price, onClose, controls }: Props) {
           </ol>
         )}
         {m.refused && m.cuts.length === 0 && (
-          <p>The backup can't pay this hour. With the cut on, the next alarm trims the position instead.</p>
+          <p>
+            The backup can't pay now. A reserve opted in to the cut trims the position 25% instead, at most once a
+            minute; no cut has come here.
+          </p>
         )}
         <p className="caveat">
           Test mode: the rescue and the transfer are real on devnet; the position and its cut are simulated.
