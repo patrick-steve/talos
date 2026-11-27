@@ -1,4 +1,4 @@
-// Keeper deploy files (scripts/deploy-keeper.sh, deploy/): syntax, no key leaves the dev machine, unit and proxy shape.
+// Keeper deploy files (scripts/deploy-keeper.sh, deploy/): syntax, no key leaves the dev machine, unit, proxy and app.
 // Reads files only, except `bash -n`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -38,12 +38,26 @@ test("the unit runs tsx keeper/src/main.ts as talos with both env keys and Resta
   assert.match(unit, /^Restart=always$/m);
 });
 
-test("the Caddyfile proxies the default eventsPort unbuffered, with the placeholder the script fills", () => {
+test("the Caddyfile proxies /api/* to the default eventsPort unbuffered, with the placeholder the script fills", () => {
   const port = /posInt\("eventsPort", c\.eventsPort, (\d+)\)/.exec(read("keeper/src/config.ts"))?.[1];
   assert.ok(port, "eventsPort default in keeper/src/config.ts");
-  assert.match(caddy, new RegExp(`reverse_proxy 127\\.0\\.0\\.1:${port} `));
-  assert.match(caddy, /flush_interval -1/);
+  // handle_path strips the prefix, so the keeper still serves /events and /crash.
+  assert.match(
+    caddy,
+    new RegExp(`handle_path /api/\\* \\{\\s+reverse_proxy 127\\.0\\.0\\.1:${port} \\{\\s+flush_interval -1`),
+  );
   const placeholder = /sed "s\/([^/]+)\//.exec(script)?.[1];
   assert.equal(placeholder, "{{HOST}}");
   assert.match(caddy, /^\{\{HOST\}\} \{$/m);
+});
+
+test("everything else is the built app with an index.html fallback, built by the script before the swap-in", () => {
+  assert.match(
+    caddy,
+    /handle \{\s+root \* \/opt\/talos\/app\/app\/dist\s+try_files \{path\} \/index\.html\s+file_server/,
+  );
+  const ci = script.indexOf("npm ci --prefix app");
+  const build = script.indexOf("npm run build --prefix app");
+  assert.ok(ci > 0 && build > ci, "npm ci, then the build, for app/");
+  assert.ok(build < script.indexOf("mv /opt/talos/app.new /opt/talos/app"), "built before the swap-in");
 });

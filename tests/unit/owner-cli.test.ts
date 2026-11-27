@@ -294,7 +294,12 @@ test("only init checks the recipient, and only init takes --force-recipient", as
 });
 
 test("set-shrink rewrites the reserve's own params with only shrinkOptIn changed; dry run unless --send", async () => {
-  assert.deepEqual(parseArgs(["set-shrink", "on", "--hl", HL]), { cmd: "set-shrink", hl: HL, send: false, shrink: true });
+  assert.deepEqual(parseArgs(["set-shrink", "on", "--hl", HL]), {
+    cmd: "set-shrink",
+    hl: HL,
+    send: false,
+    shrink: true,
+  });
   assert.equal(parseArgs(["set-shrink", "off", "--hl", HL, "--send"]).shrink, false);
 
   const params = parseArgs(INIT).params!; // shrink off on chain

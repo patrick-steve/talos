@@ -12,9 +12,12 @@ plus 2 GiB swap) at `52.175.126.142`, served as `https://52-175-126-142.sslip.io
 | VM          | `talos-keeper` (systemd, user `talos`, code in `/opt/talos/app`), Caddy on 80/443, the keeper key in `/opt/talos/keys`.   |
 | VM files    | `/opt/talos/keeper-config.json` (the sandbox config), `/opt/talos/rescue-log.jsonl`, `/opt/talos/keys/keeper.json` (600). |
 
-The keeper binds `127.0.0.1:8787` (`eventsPort`), so only Caddy is reachable from outside. Caddy proxies to it with
-`flush_interval -1`, so the SSE event stream is not buffered ([deploy/Caddyfile.template](../deploy/Caddyfile.template)),
-and gets a Let's Encrypt certificate on its own ([Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https)).
+The keeper binds `127.0.0.1:8787` (`eventsPort`), so only Caddy is reachable from outside. Caddy serves one name for
+both ([deploy/Caddyfile.template](../deploy/Caddyfile.template)): `/api/*` goes to the keeper with the prefix stripped
+(`/api/events` is the keeper's `/events`, `/api/crash` its `/crash`), with `flush_interval -1` so the SSE event stream
+is not buffered; every other path is the web app built into `/opt/talos/app/app/dist`, and a path that is not a file
+(`/sandbox`) falls back to `index.html`. The app's sandbox page reads `VITE_KEEPER_URL` (default
+`https://52-175-126-142.sslip.io/api`). Caddy also gets a Let's Encrypt certificate on its own ([Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https)).
 A bare IPv4 HOST becomes `<ip-with-dashes>.sslip.io` ([sslip.io](https://sslip.io)), a name that resolves to that IP;
 pass a domain as HOST to use your own.
 
@@ -26,7 +29,7 @@ pass a domain as HOST to use your own.
    on Windows): `bash scripts/deploy-keeper.sh <ip> ~/.ssh/<vm key>` (`SSH_USER`
    overrides `azureuser`). It adds swap, Node 24 ([NodeSource](https://github.com/nodesource/distributions)), Caddy
    ([apt repo](https://caddyserver.com/docs/install#debian-ubuntu-raspbian)) and the `talos` user, ships the code,
-   runs `npm ci`, then writes the config and the keeper key if they are missing.
+   runs `npm ci`, builds the app (`npm ci --prefix app`, `npm run build --prefix app`), then writes the config and the keeper key if they are missing.
 3. On a fresh box the config is `keeper/config.sandbox.example.json` and the script stops, naming the file: fill in
    the `<...>` placeholders there ([sandbox.md](sandbox.md)) and re-run.
 4. The script prints the keeper pubkey. Send it a little devnet SOL for fees, and pass it as `--keeper` when the
@@ -41,7 +44,7 @@ pass a domain as HOST to use your own.
   fixed address and within the per-rescue and hourly caps and the cooldown. It can't withdraw.
 - **The deployer key never leaves the dev machine.** The script ships `git archive HEAD`, never the working tree, so
   `.env`, `keys/`, `*-keypair.json` and local configs can't be sent, and it never reads or copies a key.
-- **Public sandbox buttons, on purpose.** `POST /crash`, `/reset` and `/price` are for judges and need no login. They
+- **Public sandbox buttons, on purpose.** `POST /api/crash`, `/api/reset` and `/api/price` are for judges and need no login. They
   move only the devnet mock price; the rescue they trigger spends devnet test USDC within the reserve's per-rescue and
   hourly caps and its cooldown ([sandbox.md](sandbox.md)).
 - **Small surface.** The keeper runs as an unprivileged system user with no shell, behind Caddy's automatic HTTPS, and
@@ -49,8 +52,8 @@ pass a domain as HOST to use your own.
 
 ## Update, logs, cost
 
-- **Update:** commit, then re-run the script. It is idempotent: it ships the new HEAD, runs `npm ci` before swapping
-  the code in, keeps the config, key and rescue log, and restarts the service.
+- **Update:** commit, then re-run the script. It is idempotent: it ships the new HEAD, runs `npm ci` and builds the app
+  before swapping the code in, keeps the config, key and rescue log, and restarts the service.
 - **Logs:** `journalctl -u talos-keeper -f` on the VM; one line per rescue in `/opt/talos/rescue-log.jsonl`
   ([rescue-log.md](rescue-log.md)); `systemctl status talos-keeper caddy` for health.
 - **Cost:** Azure for Students covers the free B-series VM hours; the static public IP draws a little credit.

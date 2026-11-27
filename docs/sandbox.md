@@ -61,6 +61,9 @@ The buttons are POST routes on the events server (loopback only, JSON body, CORS
 `sandbox_set_price` (skipped in `DRY_RUN`), moves the simulated mark, emits `sandbox_price` and returns
 `{ reserve, price }`. A bad body returns 400 with `{ error }`.
 
+On the server they are public under `/api/` (`https://52-175-126-142.sslip.io/api/crash`, see
+[deploy.md](deploy.md)); locally they sit at the events port:
+
 ```bash
 curl -X POST localhost:8787/crash -H 'content-type: application/json' -d '{}'
 curl -X POST localhost:8787/price -H 'content-type: application/json' -d '{"price":70}'
@@ -91,8 +94,8 @@ price and its cut.
 The sandbox program runs on devnet at `G1mvfq7VmbYgbNZnceTptk5VJSpFJa3Pj9NQQx8r1JPY`, with a funded reserve and the
 keeper on a server; its first runs are in [rescue-log.md](rescue-log.md#live-runs). A judge:
 
-1. Open the app's sandbox view; it streams `/events`.
-2. Press crash (or `curl /crash`). Watch `sandbox_price`, `alarm`, `rescue_sent`, `solana_confirmed`, `hl_credited` and
+1. Open the app's `/sandbox` page; it streams `/api/events`.
+2. Press crash (or `curl -X POST <host>/api/crash`). Watch `sandbox_price`, `alarm`, `rescue_sent`, `solana_confirmed`, `hl_credited` and
    `margin_added` arrive with their `secondsSinceAlarm`.
 3. Check the devnet transaction and the testnet perps balance.
 4. Keep the price where it is (or press crash again) after the cooldown: with a `--shrink` reserve whose hourly cap the

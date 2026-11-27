@@ -1,7 +1,16 @@
-# Public HTTPS in front of the keeper; deploy-keeper.sh replaces the site placeholder with the host name.
-# flush_interval -1 turns off response buffering so the SSE event stream reaches the browser live.
+# Public HTTPS for the app and the keeper; deploy-keeper.sh replaces the site placeholder with the host name.
+# /api/* goes to the keeper with the prefix stripped (/api/events -> /events); flush_interval -1 turns off response
+# buffering so the SSE event stream reaches the browser live. Everything else is the built app, and any path that is
+# not a file (/sandbox) falls back to index.html, where the app routes it.
 {{HOST}} {
-	reverse_proxy 127.0.0.1:8787 {
-		flush_interval -1
+	handle_path /api/* {
+		reverse_proxy 127.0.0.1:8787 {
+			flush_interval -1
+		}
+	}
+	handle {
+		root * /opt/talos/app/app/dist
+		try_files {path} /index.html
+		file_server
 	}
 }

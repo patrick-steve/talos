@@ -45,7 +45,7 @@ mainnet (and devnet) state; it is a local simulation, not a live transfer.
 | The rescue protects as well as parking the same money on the venue               | `npx tsx sim/oct10-lanes.ts`                                                          | liquidated of 864: no backup 375, parked 84, rescue 84, rescue + shrink 0                  |
 | A program PDA can open a Jupiter Perps position request (roadmap)                | `npm run cpi-proof`                                                                   | 3/3 OK, no `CPINotAllowed`                                                                 |
 | Live on mainnet: a Solana to HyperCore fast transfer is credited                 | `npm run test-transfer -- --send`, `npm run watch-credit`                             | n = 1, hand-built (not a keeper rescue): 9.701477 of 10 USDC credited 8.5 s after the burn |
-| Live on devnet: the keeper's sandbox rescue, alarm to Solana confirm             | `curl -X POST <keeper>/crash` ([sandbox.md](docs/sandbox.md))                         | 2 runs: 3.601 s, 1.076 s; testnet credit not seen (open)                                   |
+| Live on devnet: the keeper's sandbox rescue, alarm to Solana confirm             | `curl -X POST <keeper>/api/crash` ([sandbox.md](docs/sandbox.md))                     | 2 runs: 3.601 s, 1.076 s; testnet credit not seen (open)                                   |
 
 The replays are simulations: in-sample (the alarm floors were tuned on this day), Binance spot 1 s klines as a stand-in
 for the mark price, no funding, fast-allowance limits or keeper downtime ([alarm.md](docs/alarm.md),
