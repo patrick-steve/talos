@@ -43,9 +43,9 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const CUSHION_FULL = 0.1; // the meter's full scale: 10% from liquidation, as on /sandbox
 const DOT: Record<Badge, string> = { online: "live", offline: "offline", dry: "connecting", waiting: "connecting" };
 
-function Alert({ text }: { text: string | null }) {
+function Alert({ text, className = "" }: { text: string | null; className?: string }) {
   return text ? (
-    <p className="ob-error" role="alert">
+    <p className={`ob-error ${className}`.trim()} role="alert">
       {text}
     </p>
   ) : null;
@@ -155,12 +155,23 @@ function ReserveCard(p: {
     }
   }
 
-  // The meter: the cushion left against a fixed 10% from liquidation, with the alarm marked on the same scale.
+  // The meter: the distance to liquidation, with the alarm's distance marked on the same scale (alarmCrossed in
+  // solana/params.ts, measured at the current mark). Full scale is 10%, or more when the alarm sits further out.
   const alarmGap =
     t?.alarmPrice !== undefined && t.liqPx !== undefined && t.mark
       ? Math.abs(t.alarmPrice - t.liqPx) / t.mark
       : undefined;
   const crossed = t?.distance !== undefined && alarmGap !== undefined && t.distance <= alarmGap;
+  const scale = Math.max(CUSHION_FULL, (alarmGap ?? 0) * 1.5);
+  const at = (x: number) => `${Math.max(0, Math.min(100, (x / scale) * 100))}%`;
+  // Only what the reading shows; whether the keeper sends is the badge's and the log's to say.
+  const state = !t
+    ? null
+    : crossed
+      ? r.account.paused
+        ? "Past the alarm, and rescues are paused."
+        : "Past the alarm."
+      : "Clear of the alarm.";
 
   return (
     <section className="tm-card db-card" aria-labelledby={h}>
@@ -195,27 +206,21 @@ function ReserveCard(p: {
             <span>to liquidation</span>
           </p>
           <div className="db-meter" data-low={crossed || undefined} aria-hidden="true">
-            <i style={{ width: `${Math.min(100, ((t?.distance ?? 0) / CUSHION_FULL) * 100)}%` }} />
+            <i style={{ width: at(t?.distance ?? 0) }} />
             {alarmGap !== undefined && (
-              <s style={{ left: `${Math.min(100, (alarmGap / CUSHION_FULL) * 100)}%` }}>
+              <s style={{ left: at(alarmGap) }}>
                 <small>alarm</small>
               </s>
             )}
           </div>
-          <p className={crossed ? "db-state ob-warn" : "db-state"}>
-            {t === undefined
-              ? "Waiting for a fresh price from the keeper."
-              : crossed
-                ? "Past the alarm: the keeper is acting."
-                : "Clear of the alarm. The keeper checks every second."}
-          </p>
+          {state && <p className={crossed ? "db-state ob-warn" : "db-state"}>{state}</p>}
           <dl className="db-stats">
             <div>
               <dt>Mark</dt>
               <dd>{px(t?.mark)}</dd>
             </div>
             <div>
-              <dt>Alarm</dt>
+              <dt>Keeper's alarm</dt>
               <dd>{px(t?.alarmPrice)}</dd>
             </div>
             <div>
@@ -232,7 +237,7 @@ function ReserveCard(p: {
               {r.vaultUsdc.toLocaleString("en-US", { maximumFractionDigits: 2 })}
               <small> USDC</small>
             </b>
-            <span>ready to send</span>
+            <span>in your reserve</span>
           </p>
           <dl className="db-rows">
             <div>
@@ -248,7 +253,7 @@ function ReserveCard(p: {
             </div>
             <div>
               <dt>Trims</dt>
-              <dd>{prm.shrinkOptIn ? "On: 25% when the backup can't cover it" : "Off"}</dd>
+              <dd>{prm.shrinkOptIn ? "on: 25% reduce-only when the backup can't cover it" : "off"}</dd>
             </div>
             <div>
               <dt>Alarm on Solana</dt>
@@ -259,7 +264,7 @@ function ReserveCard(p: {
             <div className="db-callout">
               <p>
                 {prm.maxPerRescue < r.vaultUnits
-                  ? `One rescue sends at most ${usdc(units(prm.maxPerRescue))} of your ${usdc(r.vaultUsdc)}.`
+                  ? `Caps: ${usdc(units(prm.maxPerRescue))} per rescue (backup ${usdc(r.vaultUsdc)}). One rescue sends at most the cap.`
                   : `The hourly cap (${usdc(units(prm.maxPerHour))}) leaves no room for the rescue fee, so one rescue sends less than the whole backup.`}
                 {!ourKeeper &&
                   ` This reserve names another keeper (${short(prm.keeper.toBase58())}); change it with npm run reserve first.`}
@@ -292,7 +297,6 @@ function ReserveCard(p: {
 
       <form
         className="db-actions"
-        aria-label="Manage your backup"
         onSubmit={(e) => {
           e.preventDefault();
           if (parsed.ok)
@@ -304,10 +308,11 @@ function ReserveCard(p: {
             );
         }}
       >
-        <label className="db-field">
-          <span>Withdraw to this wallet (USDC)</span>
+        <div className="db-field">
+          <label htmlFor={`${h}-amt`}>Withdraw (USDC)</label>
           <span className="db-input">
             <input
+              id={`${h}-amt`}
               inputMode="decimal"
               placeholder={allOf(r.vaultUsdc)}
               value={amount}
@@ -323,7 +328,7 @@ function ReserveCard(p: {
               Max
             </button>
           </span>
-        </label>
+        </div>
         <button type="submit" className="tm-btn ob-primary" disabled={busy !== null || !parsed.ok}>
           Withdraw
         </button>
@@ -346,7 +351,7 @@ function ReserveCard(p: {
           Add backup
         </a>
         <p id={`${h}-hint`} className="db-hint ob-muted">
-          Withdrawals work any time, even while paused.
+          Back to this wallet. Withdrawals work while the reserve is paused.
           {amount && !parsed.ok && ` ${parsed.why}`}
         </p>
         {busy && <p className="ob-busy db-hint">{busy}</p>}
@@ -358,11 +363,7 @@ function ReserveCard(p: {
             </a>
           </p>
         )}
-        {error && (
-          <p className="ob-error db-hint" role="alert">
-            {error}
-          </p>
-        )}
+        <Alert text={error} className="db-hint" />
       </form>
     </section>
   );

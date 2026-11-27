@@ -56,7 +56,9 @@ heights. Judges and traders land here at the end of the protect flow.
 - [x] Withdraw, Withdraw all (now Max), Pause/Resume, Add backup and Raise caps keep their handlers.
 - [x] No horizontal scroll at 1440, 1024, 768, 390 and 320 (checked in a browser against the live devnet keeper with a
       view-only wallet).
-- [x] `tests/unit/app-contrast.test.ts` and the dashboard model tests pass unchanged.
+- [x] The dashboard model tests pass unchanged. (`tests/unit/app-contrast.test.ts` checks only `tokens.css`, not the
+      terminal's `--tm-*` colours, so the new pairs were checked by hand: muted on black 7.6:1, the field edge 4.5:1,
+      the disabled button's label 5.2:1.)
 
 ## Checks that gate the PR
 
@@ -64,5 +66,30 @@ heights. Judges and traders land here at the end of the protect flow.
 
 ## Risks and open questions
 
-- The meter's 10% scale reads as "full" for any position further than 10% from liquidation; the number above it is
-  the exact value.
+- The meter's scale is 10%, or 1.5x the alarm's distance when that is larger, so a position far from liquidation
+  reads as full; the number above it is the exact value.
+
+## Review
+
+One adversarial pass. Fixed:
+
+- New status lines claimed more than the reading shows ("the keeper is acting" while paused, in dry run or with an
+  empty vault; "ready to send" while paused). The line now says only "Clear of the alarm." / "Past the alarm." (and
+  "rescues are paused" when they are); whether the keeper sends is the badge's and the log's to say. Nothing shows
+  without a fresh tick, so it never contradicts the keeper note above it.
+- Fact wording restored from F-37: "reduce-only" in Trims, "Keeper's alarm" next to "Alarm on Solana", the caps
+  notice and the withdraw hint.
+- The Max button sat inside the `<label>` (invalid; it joined the input's name): the label now points at the input
+  with `htmlFor`.
+- Links had no underline at rest (the success link sat at about 1:1 against its green line): underlines are back.
+- The field edge used an undefined token and fell back to 1.6:1: it is #767676 (4.5:1 on black).
+- Negative distance gave a negative width, and an alarm further than 10% pinned the tick to the end: clamped, and
+  the scale widens to fit the alarm.
+- A six-figure backup overflowed the panel at 320 px: the big number shrinks and wraps.
+- Duplicate form landmarks with one name: the form has no label, so it is not a landmark.
+- A double focus ring when Max had focus: the field's ring shows only when the input has focus.
+- The sweep form's stray top rule, the duplicated "round two" CSS and dead rules: removed; the error line reuses
+  `Alert`.
+
+Rejected: the "alarm" label overhangs the meter by a few pixels when the tick sits at either end. It stays inside the
+panel's padding.

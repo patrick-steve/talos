@@ -1,18 +1,25 @@
 /* /dashboard, on top of the terminal's look and the onboarding's form pieces (../sandbox/terminal.css,
    ../onboard/onboard.css). Per reserve: a header, two panels (the position, the backup), the rescue log and one
-   action bar. Numbers in the mono font with tabular figures; no colours of its own. */
+   action bar. Numbers in the mono font with tabular figures; no colours of its own. Grid tracks are minmax(0, 1fr)
+   so a long number never pushes a card wider than the screen. */
 .db-wrap {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   max-width: 1120px;
 }
-.db-wrap > h1 + .ob-lede {
-  margin-bottom: 8px;
+
+/* Links keep an underline at rest (WCAG 1.4.1: they sit in text of a similar lightness). */
+.db-ids a,
+.db-ok a {
+  color: var(--tm-blue-2);
+  text-underline-offset: 3px;
 }
 
 /* The reserve card. */
 .db-card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   padding: 24px;
 }
@@ -41,21 +48,6 @@
   font: 400 14px/20px var(--tm-mono);
   color: var(--tm-muted);
 }
-.db-ids a,
-.db-log a,
-.db-callout a,
-.db-ok a {
-  color: var(--tm-blue-2);
-  text-decoration: none;
-  background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
-  transition: background-size 0.3s var(--tm-curve);
-}
-.db-ids a:hover,
-.db-log a:hover,
-.db-callout a:hover,
-.db-ok a:hover {
-  background-size: 100% 1px;
-}
 .db-badge {
   padding: 4px 10px;
   border-radius: 999px;
@@ -71,16 +63,17 @@
   font-size: 14px;
 }
 
-/* The two panels: same height, same inner rhythm. */
+/* The two panels: one style, the same height; the position's stats sit at its foot. */
 .db-panels {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
 .db-panel {
-  display: grid;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
   gap: 16px;
+  min-width: 0;
   padding: 20px;
   border: 1px solid var(--tm-line);
   border-radius: 12px;
@@ -102,19 +95,28 @@
   margin: 0;
 }
 .db-big b {
-  font: 600 48px/52px var(--tm-mono);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: 600 clamp(32px, 9vw, 48px) / 1.1 var(--tm-mono);
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--tm-ink);
+}
+.db-big small {
+  margin-left: 4px;
+  font: 600 20px/28px var(--tm-mono);
+  letter-spacing: 0;
+  color: var(--tm-muted);
 }
 .db-big span {
   color: var(--tm-muted);
 }
 
-/* Distance meter: the bar is the cushion, the tick is the alarm. */
+/* The meter: the bar is the distance to liquidation, the amber tick the alarm's. */
 .db-meter {
   position: relative;
   height: 8px;
+  margin-bottom: 16px;
   border-radius: 999px;
   background: var(--tm-line);
 }
@@ -135,6 +137,16 @@
   width: 2px;
   margin-left: -1px;
   background: var(--tm-amber);
+  text-decoration: none;
+}
+.db-meter s small {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font: 500 12px/16px var(--tm-mono);
+  color: var(--tm-amber);
+  white-space: nowrap;
 }
 .db-state {
   margin: 0;
@@ -146,13 +158,13 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  margin: 0;
+  margin: auto 0 0;
   padding-top: 16px;
   border-top: 1px solid var(--tm-line);
 }
 .db-stats dt,
 .db-rows dt {
-  font: 500 12px/16px var(--tm-mono);
+  font: 500 12px/20px var(--tm-mono);
   color: var(--tm-muted);
 }
 .db-stats dd {
@@ -171,9 +183,6 @@
   gap: 16px;
   padding: 8px 0;
   border-top: 1px solid var(--tm-line);
-}
-.db-rows dt {
-  line-height: 20px;
 }
 .db-rows dd {
   margin: 0;
@@ -217,6 +226,7 @@
 }
 .db-field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   font: 500 14px/20px var(--tm-font);
 }
@@ -225,11 +235,11 @@
   align-items: center;
   width: 240px;
   height: 44px;
-  border: 1px solid var(--field-border, var(--tm-line-2));
+  border: 1px solid #767676; /* 4.5:1 on black: the field's edge passes WCAG 1.4.11 */
   border-radius: 8px;
   background: var(--tm-bg);
 }
-.db-input:focus-within {
+.db-input:has(input:focus-visible) {
   outline: 2px solid var(--tm-ink);
   outline-offset: 2px;
 }
@@ -271,7 +281,7 @@
   margin: 0;
   font-size: 14px;
 }
-.ob-primary:disabled {
+.db-wrap .ob-primary:disabled {
   background: var(--tm-line);
   color: var(--tm-muted);
   opacity: 1;
@@ -280,15 +290,17 @@
   color: var(--tm-green);
 }
 
-/* Bring USDC back: text left, the action right. */
+/* Bring USDC back: what it does on the left, the action on the right. */
 .db-sweep {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
   padding: 24px;
 }
-.db-sweep__text {
+.db-sweep__text,
+.db-sweep__act {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 12px;
 }
@@ -299,19 +311,15 @@
   margin: 0;
   color: var(--tm-muted);
 }
-.db-sweep__act {
-  display: grid;
-  align-content: start;
-  gap: 12px;
+.db-sweep__act .ob-form {
+  padding-top: 0;
+  border-top: 0;
 }
 .db-row {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 8px;
-}
-.db-row .tm-btn {
-  text-decoration: none;
 }
 
 @media (max-width: 899px) {
@@ -325,53 +333,6 @@
   .db-sweep {
     padding: 16px;
   }
-  .db-big b {
-    font-size: 36px;
-    line-height: 40px;
-  }
-  .db-field,
-  .db-input,
-  .db-actions .tm-btn {
-    width: 100%;
-  }
-  .db-gap {
-    display: none;
-  }
-}
-
-/* Round two: the position panel fills its height with the stats at the foot; the unit sits smaller than the number;
-   the alarm tick carries its word. */
-.db-panel:first-child .db-stats {
-  margin-top: auto;
-}
-.db-panel:first-child {
-  grid-template-rows: auto auto auto auto 1fr;
-}
-.db-big small {
-  margin-left: 4px;
-  font: 600 20px/28px var(--tm-mono);
-  letter-spacing: 0;
-  color: var(--tm-muted);
-}
-.db-meter {
-  margin-bottom: 16px;
-}
-.db-meter s {
-  text-decoration: none;
-}
-.db-meter s small {
-  position: absolute;
-  top: 18px;
-  left: 50%;
-  transform: translateX(-50%);
-  font: 500 12px/16px var(--tm-mono);
-  color: var(--tm-amber);
-  white-space: nowrap;
-}
-.db-panel:first-child .db-stats {
-  align-self: end;
-}
-@media (max-width: 639px) {
   .db-stats dd {
     font-size: 16px;
     line-height: 24px;
@@ -383,18 +344,19 @@
   .db-rows dd {
     text-align: left;
   }
-}
-/* Grid tracks never grow past the card: long numbers wrap or shrink, never push the card wider than the phone. */
-.db-wrap,
-.db-card,
-.db-panel {
-  grid-template-columns: minmax(0, 1fr);
+  .db-input,
+  .db-actions .tm-btn {
+    width: 100%;
+  }
+  .db-field {
+    flex-basis: 100%;
+  }
+  .db-gap {
+    display: none;
+  }
 }
 @media (max-width: 359px) {
   .db-stats {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-.db-field {
-  grid-template-columns: minmax(0, 1fr);
 }
