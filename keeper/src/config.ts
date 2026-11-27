@@ -9,6 +9,7 @@ export interface SandboxConfig {
   liqPx: number;
   startPrice: number;
   size?: number;
+  marginUsdc?: number; // the simulated position's margin, for a simulated credit (default 10)
 }
 
 export interface WatchConfig {

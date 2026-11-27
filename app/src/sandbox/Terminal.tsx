@@ -38,10 +38,16 @@ const REFUSED = {
 /** The honest last word of a moment. */
 function headline(e: End | null, m: Moment): { text: string; tone: string } {
   if (!e && m.confirmed !== undefined)
-    return { text: "Sent and burned. Waiting for the testnet credit, up to 2 minutes.", tone: "talos" };
+    return { text: "Sent and burned. Waiting for Circle to forward it to Hyperliquid.", tone: "talos" };
   if (!e) return { text: "Talos is acting.", tone: "talos" };
   if (e.kind === "cut") return { text: `Still open at ${pct(e.size)} of the size.`, tone: "talos" };
-  if (e.kind === "credited") return { text: "Backup landed. Still in the trade.", tone: "ok" };
+  if (e.kind === "credited")
+    return {
+      text: m.simulated
+        ? "Backup landed (simulated credit). Still in the trade."
+        : "Backup landed. Still in the trade.",
+      tone: "ok",
+    };
   if (e.kind === "pending") return { text: "Sent and burned. The testnet credit is pending.", tone: "warn" };
   if (e.kind === "refused") return { text: `Not sent: ${REFUSED[e.why]}.`, tone: "warn" };
   if (e.kind === "dry") return { text: "Dry run: the keeper alarmed and sends nothing.", tone: "muted" };
@@ -114,20 +120,22 @@ function Rail({ m, hlUser }: { m: Moment; hlUser?: string }) {
       s: st.hl,
       word:
         st.hl === "credited"
-          ? `Credited${m.usdc ? `, ${usdc(m.usdc)}` : ""}`
+          ? `Credited${m.simulated ? " (simulated)" : ""}${m.usdc ? `, ${usdc(m.usdc)}` : ""}`
           : st.hl === "pending"
             ? "Credit pending"
             : unsent
               ? "Nothing to credit"
               : "Waiting for the credit",
       at: m.credited,
-      link: st.hl === "credited" || st.hl === "pending" ? l.hl : undefined,
-      label: "Hyperliquid explorer",
+      link: m.simulated ? l.circle : st.hl === "credited" || st.hl === "pending" ? l.hl : undefined,
+      label: m.simulated ? "Circle's forward" : "Hyperliquid explorer",
       // The keeper waits CREDIT_TIMEOUT_MS (keeper/src/rescue.ts) after the send before it calls the credit pending.
       note:
         st.hl === "waiting" && m.confirmed !== undefined
-          ? "the keeper waits up to 120 s; testnet credits can be late or missing"
-          : undefined,
+          ? "waiting for Circle's forward to complete"
+          : m.simulated
+            ? "testnet drops CCTP credits, so this credit is simulated"
+            : undefined,
     },
   ];
   return (

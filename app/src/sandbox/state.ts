@@ -26,6 +26,8 @@ export interface Moment {
   credited?: number;
   amount?: number; // USDC sent
   usdc?: number; // USDC credited
+  simulated?: boolean; // the sandbox credit: Circle's forward is real, the HyperCore credit is simulated (F-29)
+  forwardTx?: string; // Circle's HyperEVM forward tx
   sig?: string;
   creditPending: boolean; // the keeper gave up waiting for the testnet credit
   refused?: "cap" | "empty" | "lifetime"; // the backup could not pay: hourly cap spent, vault empty, or the testnet
@@ -104,6 +106,8 @@ export const REPLAY_WINDOW_MS = 300_000;
 const CREDIT_TIMEOUT = /^no HyperCore credit within/;
 /** keeper/src/rescue.ts: the errors that end a rescue before any send (a paused reserve, a side mismatch). */
 const NO_SEND = /^reserve (is paused|protects)/;
+/** keeper/src/rescue.ts simulateCredit (F-29): Circle's forward failed, so nothing will be credited. */
+const FORWARD_FAILED = /^Circle's forward to HyperCore FAILED/;
 
 export const initial = (at = 0): State => ({
   connection: "connecting",
@@ -147,6 +151,9 @@ function gauge(s: State, e: KeeperEvent): State {
       return { ...s, reserve: 0 };
     case "shrunk":
       return { ...s, size: Number(e.sizeAfter), liqPx: Number(e.liqPx) };
+    case "hl_credited":
+      // A simulated credit moves the test position's line; the next tick then agrees, so it is not read as a reset.
+      return e.liqPx === undefined ? s : { ...s, liqPx: Number(e.liqPx) };
   }
   return s;
 }
@@ -183,7 +190,16 @@ function step(s: State, e: KeeperEvent): State {
     case "solana_confirmed":
       return { ...s, moment: { ...n, confirmed: at, sig: typeof e.sig === "string" ? e.sig : m.sig } };
     case "hl_credited":
-      return { ...s, moment: { ...n, credited: at, usdc: num(e.usdc) } };
+      return {
+        ...s,
+        moment: {
+          ...n,
+          credited: at,
+          usdc: num(e.usdc),
+          simulated: e.simulated === true,
+          forwardTx: typeof e.forwardTxHash === "string" ? e.forwardTxHash : undefined,
+        },
+      };
     case "refused_cap":
     case "reserve_empty":
       if (m.refused) return s; // it repeats on every tick between cuts: the first one is the step
@@ -199,6 +215,7 @@ function step(s: State, e: KeeperEvent): State {
       // The credit timeout and the no-send refusals end a step; other errors are retried sends or a bad read, and the
       // next event says more.
       if (m.sent === undefined && NO_SEND.test(String(e.error))) return { ...s, moment: { ...n, failed: why(e) } };
+      if (FORWARD_FAILED.test(String(e.error))) return { ...s, moment: { ...n, failed: why(e) } };
       if (!CREDIT_TIMEOUT.test(String(e.error)) || m.confirmed === undefined) return s;
       return { ...s, moment: { ...n, creditPending: true } };
   }
@@ -273,12 +290,14 @@ export function describe(e: KeeperEvent): Omit<LogItem, "t" | "sinceAlarm"> | nu
     case "solana_confirmed":
       return { tone: "talos", k: "Solana confirmed", text: "burned through Circle's CCTP V2", link: "solana" };
     case "hl_credited":
-      return {
-        tone: "ok",
-        k: "credited",
-        text: `${money(Number(e.usdc ?? 0))} on your Hyperliquid balance`,
-        link: "hl",
-      };
+      return e.simulated === true
+        ? {
+            tone: "ok",
+            k: "credited (simulated)",
+            text: `${money(Number(e.usdc ?? 0))} added to the test position; Circle's forward is real`,
+            link: "circle",
+          }
+        : { tone: "ok", k: "credited", text: `${money(Number(e.usdc ?? 0))} on your Hyperliquid balance`, link: "hl" };
     case "refused_cap":
       return {
         tone: "warn",

@@ -19,6 +19,7 @@ import {
   SIM_CUT_NOTE,
   type RescueLogLine,
 } from "../../keeper/src/rescue.js";
+import type { ForwardStatus } from "../../sdk/src/cctp.js";
 import { DEVNET_GENESIS, Sandbox, assertDevnet, mockPriceSource, sandboxRoutes } from "../../keeper/src/sandbox.js";
 import { Watcher } from "../../keeper/src/watch.js";
 
@@ -237,6 +238,8 @@ interface RescueOpts {
   dryRun?: boolean;
   withSimCut?: boolean;
   forwardFeeHigh?: bigint;
+  /** Iris's forward state per poll (the last repeats): turns on the simulated credit (F-29). */
+  forward?: (ForwardStatus | null)[];
 }
 
 /** A sandbox Rescuer over fakes, with an agent it must never call. The fake chain keeps the cooldown and hourly window
@@ -302,6 +305,12 @@ function sandboxRescue(o: RescueOpts = {}) {
     dryRun: o.dryRun ?? false,
     sandbox: true,
     ...((o.withSimCut ?? true) && { simCut: sb.cut }),
+    ...(o.forward && {
+      simCredit: {
+        forward: async () => (o.forward!.length > 1 ? o.forward!.shift()! : o.forward![0]),
+        topUp: sb.topUp,
+      },
+    }),
   });
   /** One alarm on the simulated position as it stands, `afterMs` after the last. */
   const alarm = async (afterMs = 0) => {
@@ -487,4 +496,47 @@ test("a sandbox MockPrice older than maxPriceAgeSecs is skipped without a send",
   assert.ok(skipped, JSON.stringify(types(h.events)));
   assert.equal(skipped.stale, true);
   assert.deepEqual([h.sends.length, h.logs.length], [0, 0]);
+});
+
+test("F-29: once Circle's forward is COMPLETE the sandbox credits the simulated position (no ledger wait)", async () => {
+  const done: ForwardStatus = { state: "COMPLETE", txHash: "0xFWD", feeExecuted: 300_000n };
+  const h = sandboxRescue({ forward: [null, { state: "PENDING" }, done] });
+  await h.sb.crash();
+  await h.alarm();
+  const credited = h.events.find((e) => e.type === "hl_credited")!;
+  assert.equal(credited.simulated, true);
+  assert.equal(credited.forwardTxHash, "0xFWD");
+  assert.equal(credited.usdc, 49.7); // 50 sent, less Circle's 0.3 fee
+  assert.equal(credited.liqPx, 0, "49.7 USDC on a 10 USDC margin takes a long's line to 0, never below");
+  assert.equal(h.sb.liqPx, credited.liqPx);
+  assert.deepEqual(
+    types(h.events).filter((t) => MOVE_1.includes(String(t))),
+    MOVE_1,
+  );
+  assert.equal(h.logs[0].credited, 49.7);
+  assert.equal(h.logs[0].simulated, true, "the log says the credit time is not a measurement");
+});
+
+test("F-29: a FAILED forward is an error, with no simulated credit", async () => {
+  const h = sandboxRescue({ forward: [{ state: "FAILED" }] });
+  await h.sb.crash();
+  await h.alarm();
+  assert.equal(h.events.filter((e) => e.type === "hl_credited").length, 0);
+  assert.match(String(h.events.find((e) => e.type === "error")!.error), /forward to HyperCore FAILED/);
+  assert.equal(h.sb.liqPx, 60);
+});
+
+test("F-29: a simulated top-up moves liqPx by usdc / coin held, away from the price on either side", () => {
+  const long = sandbox(LONG).sb; // 10 USDC margin between 75 and 60: 2/3 SOL
+  assert.deepEqual(long.topUp(10), { liqPx: 45 });
+  const short = sandbox(SHORT).sb;
+  assert.deepEqual(short.topUp(10), { liqPx: 105 });
+});
+
+test("F-29: no forward within 120 s is the credit-timeout error the app reads as pending", async () => {
+  const h = sandboxRescue({ forward: [{ state: "PENDING" }] });
+  await h.sb.crash();
+  await h.alarm();
+  assert.equal(h.events.filter((e) => e.type === "hl_credited").length, 0);
+  assert.match(String(h.events.find((e) => e.type === "error")!.error), /^no HyperCore credit within 120 s/);
 });

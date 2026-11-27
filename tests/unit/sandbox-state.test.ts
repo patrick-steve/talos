@@ -278,3 +278,26 @@ test("terminal: a keeper reset in the stream closes the moment, so a reload's re
   const crash = reduce(s, ev({ type: "sandbox_price", t: last + 9000, price: 60.42 }));
   assert.equal(crash.log.at(-1)!.k, "test price", "a crash is not a reset");
 });
+
+test("F-29: a simulated credit ends the moment credited, says so, moves the line, and the next tick is no reset", () => {
+  const s0 = upTo("solana_confirmed");
+  const t = s0.seen + 5000;
+  const s = reduce(s0, ev({ type: "hl_credited", t, usdc: 9.2, simulated: true, forwardTxHash: "0xF", liqPx: 46.2 }));
+  assert.deepEqual([s.moment!.simulated, s.moment!.forwardTx, s.liqPx], [true, "0xF", 46.2]);
+  assert.deepEqual(end(s.moment!), { kind: "credited", usdc: 9.2 });
+  assert.equal(s.log.at(-1)!.k, "credited (simulated)");
+  const next = reduce({ ...s, size: 0.75 }, ev({ type: "tick", t: t + 1000, mark: 70, liqPx: 46.2, distance: 0.3 }));
+  assert.equal(next.size, 0.75, "the credit's own line is not read as a reset");
+});
+
+test("F-29: the simulated path's timeout ends pending and its FAILED forward ends failed", () => {
+  const s0 = upTo("solana_confirmed");
+  const t = s0.seen + 1000;
+  const late = reduce(
+    s0,
+    ev({ type: "error", t, error: "no HyperCore credit within 120 s: Circle's forward did not complete" }),
+  );
+  assert.equal(end(late.moment!)!.kind, "pending");
+  const failed = reduce(s0, ev({ type: "error", t, error: "Circle's forward to HyperCore FAILED" }));
+  assert.equal(end(failed.moment!)!.kind, "failed");
+});
