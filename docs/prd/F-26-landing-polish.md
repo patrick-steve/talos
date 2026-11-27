@@ -1,7 +1,7 @@
 # F-26: Landing polish, a design-quality pass with motion on the story and the check
 
 **Task:** F-26 in `tasks/01-implementation.md` (B-40 story, B-31 check) · **Depends on:** F-22 (#24), F-23 (#25) ·
-**PR:** <#, filled at ship>
+**PR:** [#27](https://github.com/patrick-steve/talos/pull/27)
 
 ## What it is
 
