@@ -77,3 +77,12 @@
   border: 1px solid var(--field-border);
   border-radius: var(--radius);
 }
+
+.solana-connect:has(.solana-error) {
+  flex-wrap: wrap;
+}
+
+.solana-error {
+  font: var(--step--1) / 1.4 var(--font-body);
+  color: var(--text);
+}

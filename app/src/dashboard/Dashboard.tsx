@@ -9,6 +9,7 @@ import { Log } from "../sandbox/Log.js";
 import { Nav } from "../onboard/Nav.js";
 import {
   ConnectSolana,
+  capsFor,
   mintFor,
   useOwnerActions,
   useReserves,
@@ -125,12 +126,15 @@ function ReserveCard(p: {
   const side = prm.side === 1 ? "short" : "long";
   const coin = r.coin ?? "Unknown market";
   const t = p.tick; // only while fresh: a stale tick shows "–", never an old price
-  const { withdraw, setPaused } = useOwnerActions();
+  const { withdraw, setPaused, raiseCaps } = useOwnerActions();
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ text: string; sig: string } | null>(null);
   const parsed = parseUpTo(amount, r.vaultUsdc);
+  const caps = capsFor(prm, r.vaultUnits);
+  // raiseCaps refuses a reserve naming another keeper (it can't be changed from here), so say why instead.
+  const ourKeeper = prm.keeper.toBase58() === config.keeper;
   const h = `db-${a}`;
 
   async function act(label: string, fn: () => Promise<string>, ok: string, clearAmount = false) {
@@ -206,6 +210,34 @@ function ReserveCard(p: {
           </a>
         </dd>
       </dl>
+
+      {caps && (
+        <div className="db-row">
+          <p className="ob-warn">
+            {prm.maxPerRescue < r.vaultUnits
+              ? `Caps: ${usdc(units(prm.maxPerRescue))} per rescue (backup ${usdc(r.vaultUsdc)}). One rescue sends at most the cap.`
+              : `The hourly cap (${usdc(units(prm.maxPerHour))}) leaves no room for the rescue fee, so one rescue sends less than the whole backup.`}
+            {!ourKeeper &&
+              ` This reserve names another keeper (${short(prm.keeper.toBase58())}); change it with npm run reserve first.`}
+          </p>
+          {ourKeeper && (
+            <button
+              type="button"
+              className="tm-btn tm-btn--ghost ob-small"
+              disabled={busy !== null}
+              onClick={() =>
+                void act(
+                  "Approve the new caps in your Solana wallet…",
+                  () => raiseCaps(r.address),
+                  `Caps raised to ${usdc(units(caps.maxPerRescue))} per rescue.`,
+                )
+              }
+            >
+              Raise caps to backup
+            </button>
+          )}
+        </div>
+      )}
 
       <h3 className="db-sub">Rescue log</h3>
       <Log log={live?.log ?? []} empty="No rescue yet. Each step the keeper takes appears here as it happens." />

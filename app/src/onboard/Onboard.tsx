@@ -420,7 +420,8 @@ export function Onboard() {
                 ? `Your ${done.row.coin} ${done.row.side} has a ${done.amount} USDC backup${done.shrink ? ", with trims on" : ""}.`
                 : `Added ${done.amount} USDC to your ${done.row.coin} ${done.row.side} backup (its trim setting is unchanged).`}
               {done.unpaused && " The reserve was paused; this resumed it."}
-              {done.alarmMoved && " Its alarm moved closer to the price."}{" "}
+              {done.alarmMoved && " Its alarm moved closer to the price."}
+              {done.capsRaised && ` Caps raised to ${done.capsRaised.to} USDC per rescue.`}{" "}
               {done.alarmCrossed
                 ? "The position is already inside the alarm zone, so the keeper may send the backup now."
                 : "The keeper picks it up within a minute."}

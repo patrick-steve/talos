@@ -10,15 +10,18 @@ import {
   type Transport,
   type WalletClient,
 } from "viem";
+import { withConnectTimeout } from "../connect-timeout.js";
 import type { Eip1193 } from "./discover.js";
 import { positionRows, type PositionRow } from "./rows.js";
 import { listsAgent, type AgentOffer } from "./signup.js";
 
 export type EvmWallet = WalletClient<Transport, Chain | undefined, Account>;
 
-/** Asks the wallet for its account (the wallet's own prompt) and wraps the provider in a viem WalletClient. */
+/** Asks the wallet for its account (the wallet's own prompt) and wraps the provider in a viem WalletClient. A wallet
+ *  that never answers fails after CONNECT_TIMEOUT_MS, so the page can offer a retry instead of waiting forever. */
 export async function connectEvm(provider: Eip1193): Promise<{ wallet: EvmWallet; address: `0x${string}` }> {
-  const accounts = (await provider.request({ method: "eth_requestAccounts" })) as string[] | undefined;
+  const accounts = (await withConnectTimeout(provider.request({ method: "eth_requestAccounts" }))) as
+    string[] | undefined;
   if (!accounts?.length) throw new Error("The wallet shared no account. Unlock it and try again.");
   const address = getAddress(accounts[0]);
   // A JSON-RPC account: viem sends eth_signTypedData_v4 to the wallet, which signs with the trader's key.
