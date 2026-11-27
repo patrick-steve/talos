@@ -49,7 +49,8 @@ cross position at `liqPx` whose mark is a price it sets (`keeper/src/sandbox.ts`
 ```
 
 `side` is `long` or `short`, `liqPx` and `startPrice` are > 0 with `startPrice` on the safe side, `size` (default 1)
-is optional. Two guards keep it off mainnet:
+is optional. A sandbox config holds that one position only (the /sandbox page shows one). Two guards keep it off
+mainnet:
 
 - **Config gate:** `loadConfig` refuses any sandbox position unless `cluster` is `"devnet"` (the default is
   `"mainnet"`) and `testnetHl` is `true`.
@@ -60,6 +61,9 @@ The buttons are POST routes on the events server (loopback only, JSON body, CORS
 `reserve` (base58) in the body picks the position; without one the first sandbox position is used. Each sends
 `sandbox_set_price` (skipped in `DRY_RUN`), moves the simulated mark, emits `sandbox_price` and returns
 `{ reserve, price }`. A bad body returns 400 with `{ error }`.
+
+On the server they are public under `/api/` (`https://52-175-126-142.sslip.io/api/crash`, see
+[deploy.md](deploy.md)); locally they sit at the events port:
 
 ```bash
 curl -X POST localhost:8787/crash -H 'content-type: application/json' -d '{}'
@@ -91,8 +95,8 @@ price and its cut.
 The sandbox program runs on devnet at `G1mvfq7VmbYgbNZnceTptk5VJSpFJa3Pj9NQQx8r1JPY`, with a funded reserve and the
 keeper on a server; its first runs are in [rescue-log.md](rescue-log.md#live-runs). A judge:
 
-1. Open the app's sandbox view; it streams `/events`.
-2. Press crash (or `curl /crash`). Watch `sandbox_price`, `alarm`, `rescue_sent`, `solana_confirmed`, `hl_credited` and
+1. Open the app's `/sandbox` page; it streams `/api/events`.
+2. Press crash (or `curl -X POST <host>/api/crash`). Watch `sandbox_price`, `alarm`, `rescue_sent`, `solana_confirmed`, `hl_credited` and
    `margin_added` arrive with their `secondsSinceAlarm`.
 3. Check the devnet transaction and the testnet perps balance.
 4. Keep the price where it is (or press crash again) after the cooldown: with a `--shrink` reserve whose hourly cap the
@@ -108,9 +112,11 @@ Move 2 is the 25% cut on the simulated position once the reserve can no longer p
 
 Setup: the reserve must be created with `--shrink` (`status` shows `shrink on`) and an hourly cap that one rescue uses
 up, e.g. `--per-rescue 10 --per-hour 10.5 --fee-cap 0.5` (the window counts amount plus fee, and the keeper leaves room
-for the largest fee). The cooldown (`--cooldown`, 30 s by default) is the program's. The deployed devnet reserve has
-not been re-initialised with these settings yet (the CLI default hourly cap is twice the per-rescue cap), so until it
-is, only Move 1 shows live: holding the price gives a second real rescue, not a cut.
+for the largest fee). The cooldown (`--cooldown`, 30 s by default) is the program's. An existing reserve opts in
+with `npm run reserve -- set-shrink on --hl 0x..` ([owner-cli.md](owner-cli.md)). The deployed devnet reserve has
+not been re-initialised with these caps (the CLI default hourly cap is twice the per-rescue cap), so even with the
+cut on, the first crash in a window is a real rescue, a second one in the same hour is another real rescue, and only
+the alarm after that gives the cut.
 
 The judge's buttons:
 

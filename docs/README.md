@@ -57,3 +57,4 @@ it exists and how it was checked.
 - [F-22](prd/F-22-landing-story.md): landing scroll story, scenes 1-6 on real Oct 10 data.
 - [F-25](prd/F-25-design-system-v2.md): design system v2: chart layer, gauge outcomes and size, form tokens, bounded motion, small logo.
 - [F-23](prd/F-23-address-check.md): "Would Talos have saved you?" check, replaying an address's real liquidations.
+- [F-24](prd/F-24-landing-rest-sandbox.md): landing scenes 7-12, the /sandbox rescue moment, and the app served from the server.

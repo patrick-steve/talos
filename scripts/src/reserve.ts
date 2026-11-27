@@ -26,6 +26,7 @@ import {
   reservePda,
   setPaused,
   updateAlarmIx,
+  updateParamsIx,
   withdraw,
   type ReserveParams,
 } from "../../sdk/src/index.js";
@@ -36,6 +37,7 @@ export const USAGE = `usage: npm run reserve -- <command> --hl 0x<HyperCore addr
         --keeper-move-bps 1000 --shrink --force-recipient]
   deposit <usdc>       withdraw <usdc>       set-alarm <price>
   pause                unpause               status (read only)
+  set-shrink on|off    (rewrites the reserve's params with only the 25% cut opt-in changed)
 State-changing commands print the plan and send nothing unless --send is given.`;
 
 /** Same priority fee as the other scripts; enough to land during mainnet congestion. */
@@ -54,6 +56,7 @@ const COMMANDS: Record<string, { value?: string; flags: string[] }> = {
   deposit: { value: "usdc", flags: ["send"] },
   withdraw: { value: "usdc", flags: ["send"] },
   "set-alarm": { value: "price", flags: ["send"] },
+  "set-shrink": { value: "on|off", flags: ["send"] },
   pause: { flags: ["send"] },
   unpause: { flags: ["send"] },
   status: { flags: [] },
@@ -68,6 +71,8 @@ export interface Command {
   forceRecipient?: boolean;
   /** USDC for deposit/withdraw, price for set-alarm. */
   value?: number;
+  /** set-shrink only: the new opt-in. */
+  shrink?: boolean;
   params?: ReserveParams;
 }
 
@@ -108,7 +113,10 @@ export function parseArgs(argv: string[]): Command {
     throw new UsageError(`${cmd} takes ${spec.value ? `<${spec.value}>` : "no value"}`);
   if (!/^0x[0-9a-fA-F]{40}$/.test(f.hl ?? "")) throw new UsageError("--hl must be a 0x + 40 hex HyperCore address");
   const c: Command = { cmd, hl: f.hl, send: !!f.send };
-  if (spec.value) c.value = (cmd === "set-alarm" ? price : positive)(pos[0], `<${spec.value}>`);
+  if (cmd === "set-shrink") {
+    if (pos[0] !== "on" && pos[0] !== "off") throw new UsageError("set-shrink takes on or off");
+    c.shrink = pos[0] === "on";
+  } else if (spec.value) c.value = (cmd === "set-alarm" ? price : positive)(pos[0], `<${spec.value}>`);
   if (cmd === "init") {
     c.params = initParams(f);
     c.forceRecipient = !!f["force-recipient"];
@@ -163,7 +171,9 @@ export function plan(c: Command, owner: PublicKey, mint: PublicKey) {
           ? [`withdraw ${v} USDC from ${at}`, withdraw({ owner, hlUser: c.hl, amountUsdc: v, mint })]
           : c.cmd === "set-alarm"
             ? [`set alarm to ${v} on ${at}`, updateAlarmIx({ signer: owner, reserve, alarmPriceE8: e8(v) })]
-            : [`${c.cmd} ${at}`, setPaused({ owner, hlUser: c.hl, paused: c.cmd === "pause" })];
+            : c.cmd === "set-shrink"
+              ? [`update ${at}: ${rules(c.params!)}`, updateParamsIx({ owner, reserve, params: c.params! })]
+              : [`${c.cmd} ${at}`, setPaused({ owner, hlUser: c.hl, paused: c.cmd === "pause" })];
   return { summary, ixs: [ix] };
 }
 
@@ -247,9 +257,17 @@ async function preflight(c: Command, d: Deps) {
   d.log(`warning: ${why} (--force-recipient)`);
 }
 
+/** update_params writes every param, so set-shrink starts from the reserve's own and changes only the opt-in. */
+async function withShrink(c: Command, d: Deps): Promise<ReserveParams> {
+  const v = await getReserve(d.conn, d.owner, c.hl);
+  if (!v) throw new UsageError(`no reserve at ${reservePda(d.owner, c.hl).toBase58()}: run init first`);
+  return { ...v.account.params, shrinkOptIn: c.shrink! };
+}
+
 export async function run(argv: string[], d: Deps): Promise<void> {
   const c = parseArgs(argv);
   if (c.cmd === "init") await preflight(c, d);
+  if (c.cmd === "set-shrink") c.params = await withShrink(c, d);
   if (c.cmd !== "status") {
     const { summary, ixs } = plan(c, d.owner, d.mint);
     d.log(`${c.send ? "sending" : "dry run (add --send to sign and send)"}: ${summary}`);

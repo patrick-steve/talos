@@ -204,6 +204,7 @@ test("config: sandbox needs cluster devnet and testnetHl; bad fields fail; genes
     [sb({ side: "short" }), /sandbox\.startPrice .*safe side/],
     [sb({ size: -1 }), /sandbox\.size /],
     [{ ...good, positions: [{ ...good.positions[0], sandbox: 1 }] }, /sandbox must be an object/],
+    [{ ...good, positions: [good.positions[0], good.positions[0]] }, /with sandbox must hold one position/],
   ];
   for (const [c, msg] of bad) assert.throws(() => loadConfig(write(c)), msg);
 

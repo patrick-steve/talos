@@ -106,5 +106,8 @@ export function loadConfig(path: string | URL = process.env.KEEPER_CONFIG ?? DEF
   // The sandbox moves a price the program trusts: it must never run against mainnet.
   if (cfg.positions.some((p) => p.sandbox) && (cluster !== "devnet" || !cfg.testnetHl))
     fail("positions", 'with sandbox need cluster "devnet" and testnetHl true');
+  // The /sandbox page shows one position and its buttons drive the first sandbox one: a sandbox keeper watches one.
+  if (cfg.positions.some((p) => p.sandbox) && cfg.positions.length > 1)
+    fail("positions", "with sandbox must hold one position");
   return cfg;
 }

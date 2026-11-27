@@ -52,7 +52,7 @@ install -d -o talos -g talos /opt/talos
 install -d -o talos -g talos -m 700 /opt/talos/keys
 REMOTE
 
-echo "== ship: git archive $rev, npm ci"
+echo "== ship: git archive $rev, npm ci, build the app"
 remote <<'REMOTE'
 rm -rf /opt/talos/app.new && install -d -o talos -g talos /opt/talos/app.new
 REMOTE
@@ -61,6 +61,9 @@ remote <<'REMOTE'
 set -euo pipefail
 cd /opt/talos/app.new
 sudo -u talos -H npm ci --no-audit --no-fund
+# The web app Caddy serves from app/dist; built here so the box serves the commit it runs.
+sudo -u talos -H npm ci --prefix app --no-audit --no-fund
+sudo -u talos -H npm run build --prefix app
 rm -rf /opt/talos/app && mv /opt/talos/app.new /opt/talos/app
 REMOTE
 
@@ -112,4 +115,4 @@ systemctl restart talos-keeper caddy
 sleep 3
 systemctl --no-pager status talos-keeper
 REMOTE
-echo "keeper: https://$SITE"
+echo "app: https://$SITE  keeper: https://$SITE/api/events"
