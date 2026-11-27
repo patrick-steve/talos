@@ -1,0 +1,153 @@
+// The /sandbox page's reducer over a recorded keeper stream (tests/fixtures/sandbox-events.json, shaped from run 3 in
+// docs/rescue-log.md and "Both moves" in docs/sandbox.md): gauge, rescue moment, pending credit, cuts, reconnects.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { end, initial, links, reduce, stops, type Action, type KeeperEvent } from "../../app/src/sandbox/state.js";
+
+const EVENTS: KeeperEvent[] = JSON.parse(
+  readFileSync(new URL("../fixtures/sandbox-events.json", import.meta.url), "utf8"),
+);
+const T = EVENTS.find((e) => e.type === "alarm")!.t;
+const SIG = String(EVENTS.find((e) => e.type === "solana_confirmed")!.sig);
+const HL = String(EVENTS[0].hlUser);
+const ev = (e: KeeperEvent): Action => ({ kind: "event", e });
+const live = (at = T) => reduce(initial(at), { kind: "open", at });
+/** The stream up to and including the first event of `type` (or all of it). */
+const upTo = (type?: string) => {
+  const i = type ? EVENTS.findIndex((e) => e.type === type) : EVENTS.length - 1;
+  return EVENTS.slice(0, i + 1)
+    .map(ev)
+    .reduce(reduce, live());
+};
+
+test("a tick moves the gauge: price, liq, distance and the cushion it is read against", () => {
+  const s = upTo("tick");
+  assert.equal(s.price, 75);
+  assert.equal(s.liqPx, 60);
+  assert.equal(s.distance, 0.2);
+  assert.equal(s.full, 0.2);
+  assert.equal(s.hlUser, HL);
+  assert.equal(s.moment, null, "no alarm, no moment");
+  const crashed = reduce(s, ev(EVENTS.filter((e) => e.type === "tick")[1]));
+  assert.equal(crashed.price, 60.42);
+  assert.equal(crashed.full, 0.2, "the cushion keeps its largest reading");
+});
+
+test("the alarm opens the moment with every stop waiting", () => {
+  const m = upTo("alarm").moment!;
+  assert.equal(m.t0, T);
+  assert.equal(m.liqFrom, 60);
+  assert.deepEqual(stops(m), { solana: "waiting", circle: "waiting", hl: "waiting" });
+  assert.equal(end(m), null);
+});
+
+test("sent and confirmed carry their seconds since the alarm, the sig and its links", () => {
+  const sent = upTo("rescue_sent").moment!;
+  assert.equal(sent.sent, 504);
+  assert.equal(sent.amount, 10);
+  assert.equal(stops(sent).solana, "sent");
+  const m = upTo("solana_confirmed").moment!;
+  assert.equal(m.confirmed, 1076);
+  assert.equal(m.sig, SIG);
+  assert.deepEqual(stops(m), { solana: "confirmed", circle: "burned", hl: "waiting" });
+  assert.equal(end(m), null, "no credit and no error: still waiting, never credited");
+  const l = links(m.sig, HL);
+  assert.equal(l.solana, `https://explorer.solana.com/tx/${SIG}?cluster=devnet`);
+  assert.equal(l.circle, `https://iris-api-sandbox.circle.com/v2/messages/5?transactionHash=${SIG}`);
+  assert.match(l.hl!, new RegExp(`hyperliquid-testnet\\.xyz/explorer/address/${HL}$`));
+  assert.deepEqual(links(), { solana: undefined, circle: undefined, hl: undefined });
+});
+
+test("the credit timeout gives pending (testnet issue); a retried send's error changes nothing", () => {
+  const retry = reduce(upTo("solana_confirmed"), ev({ type: "error", t: T + 2000, error: "send failed", attempt: 1 }));
+  assert.equal(stops(retry.moment!).hl, "waiting");
+  const m = upTo("error").moment!;
+  assert.equal(m.creditPending, true);
+  assert.equal(m.credited, undefined);
+  assert.equal(stops(m).hl, "pending");
+  assert.deepEqual(end(m), { kind: "pending" });
+  // The same error before any confirm is not a credit timeout.
+  const early = reduce(upTo("alarm"), ev({ type: "error", t: T + 9, error: "no HyperCore credit within 120 s" }));
+  assert.equal(early.moment!.creditPending, false);
+});
+
+test("a real credit ends the moment credited, with its timing and amount", () => {
+  const s = reduce(upTo("solana_confirmed"), ev({ type: "hl_credited", t: T + 9500, usdc: 9.701729 }));
+  assert.equal(s.moment!.credited, 9500);
+  assert.equal(stops(s.moment!).hl, "credited");
+  assert.deepEqual(end(s.moment!), { kind: "credited", usdc: 9.701729 });
+});
+
+test("refused_cap spends the reserve, then cuts take the size 1 -> 0.75 -> 0.5625 and move liq away", () => {
+  const capped = upTo("refused_cap");
+  assert.equal(capped.reserve, 0);
+  assert.equal(capped.moment!.refused, "cap");
+  const s = upTo();
+  const m = s.moment!;
+  assert.deepEqual(
+    m.cuts.map((c) => [c.at, c.sizeBefore, c.sizeAfter, c.liqPx]),
+    [
+      [122_000, 1, 0.75, 59.86],
+      [182_000, 0.75, 0.5625, 59.6733],
+    ],
+  );
+  assert.equal(s.size, 0.5625);
+  assert.equal(s.liqPx, 59.6733);
+  assert.equal(m.liqFrom, 60);
+  assert.deepEqual(end(m), { kind: "cut", size: 0.5625, liqPx: 59.6733 });
+  assert.equal(stops(m).hl, "pending", "the cut never turns the missing credit into a credit");
+  assert.equal(m.last, 183_000 - 1000, "the stopwatch stops at the last step");
+});
+
+test("the cap before any send shows the Solana stop refused, not waiting", () => {
+  const s = reduce(live(), ev({ type: "refused_cap", t: T + 5, hourlyLeft: "0" }));
+  assert.equal(stops(s.moment!).solana, "refused");
+});
+
+test("offline, then a reconnect rebuilds the same state from the server's replay instead of counting twice", () => {
+  const before = upTo();
+  const off = reduce(before, { kind: "offline" });
+  assert.equal(off.connection, "offline");
+  assert.deepEqual(off.moment, before.moment, "what was seen stays on screen");
+  const back = EVENTS.filter((e) => e.type !== "tick") // the server replays all but ticks
+    .map(ev)
+    .reduce(reduce, reduce(off, { kind: "open", at: T + 1000 }));
+  assert.equal(back.connection, "live");
+  assert.deepEqual(back.moment, before.moment);
+  assert.equal(back.size, before.size);
+});
+
+test("reset closes the moment for good; a replayed alarm from before it opens nothing", () => {
+  const s = reduce(upTo(), { kind: "reset", at: T + 200_000 });
+  assert.equal(s.moment, null);
+  assert.equal(s.size, 1);
+  const replayed = EVENTS.map(ev).reduce(reduce, reduce(s, { kind: "open", at: T + 201_000 }));
+  assert.equal(replayed.moment, null);
+  assert.equal(replayed.size, 0.5625, "the replay still says what happened to the position");
+});
+
+test("old history and stray events open no moment; a tick back at the config liq means the position was reset", () => {
+  const late = live(T + 10 * 60_000); // the alarm is 10 min old: history, not a moment
+  const s = EVENTS.map(ev).reduce(reduce, late);
+  assert.equal(s.moment, null);
+  assert.equal(s.reserve, 0);
+  for (const e of [
+    { type: "sandbox_price", t: T, price: 75 },
+    { type: "error", t: T, error: "fetch failed" },
+    { type: "hl_credited", t: T, usdc: 1 },
+  ])
+    assert.equal(reduce(live(), ev(e)).moment, null, e.type);
+  const reset = reduce(s, ev({ type: "tick", t: T + 700_000, mark: 75, liqPx: 60, distance: 0.2 }));
+  assert.equal(reset.size, 1);
+});
+
+test("a second rescue after the first ended starts its own moment, timed from its alarm tick", () => {
+  const s = reduce(
+    upTo("error"),
+    ev({ type: "rescue_sent", t: T + 125_000, secondsSinceAlarm: 0.5, amount: "9239741" }),
+  );
+  assert.equal(s.moment!.t0, T + 124_500);
+  assert.equal(s.moment!.sent, 500);
+  assert.equal(s.moment!.amount, 9.239741);
+});

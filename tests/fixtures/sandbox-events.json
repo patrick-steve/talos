@@ -1,0 +1,154 @@
+[
+  {
+    "type": "watching",
+    "reserve": "bhLySLt78VFCYqcn2hvCrGBhxNVkPCyUJLCgFj1ohaK",
+    "t": 1795717951000,
+    "hlUser": "0x5d5555C38708D83d873283Dd329b6B1587C021CA",
+    "coin": "SOL",
+    "dryRun": false
+  },
+  {
+    "type": "sandbox_price",
+    "reserve": "bhLySLt78VFCYqcn2hvCrGBhxNVkPCyUJLCgFj1ohaK",
+    "t": 1795717981000,
+    "price": 75,
+    "dryRun": false
+  },
+  {
+    "type": "tick",
+    "reserve": "bhLySLt78VFCYqcn2hvCrGBhxNVkPCyUJLCgFj1ohaK",
+    "t": 1795717982000,
+    "mark": 75,
+    "liqPx": 60,
+    "distance": 0.2,
+    "alarm": 0.014,
+    "alarmPrice": 60.8516,
+    "sigma": 0,
+    "warm": false
+  },
+  {
+    "type": "sandbox_price",
+    "reserve": "bhLySLt78VFCYqcn2hvCrGBhxNVkPCyUJLCgFj1ohaK",
+    "t": 1795718039800,
+    "price": 60.42,
+    "dryRun": false
+  },
+  {
+    "type": "tick",
+    "reserve": "bhLySLt78VFCYqcn2hvCrGBhxNVkPCyUJLCgFj1ohaK",
+    "t": 1795718041000,
+    "mark": 60.42,
+    "liqPx": 60,
+    "distance": 0.006951,
+    "alarm": 0.014,
+    "alarmPrice": 60.8516,
+    "sigma": 0,
+    "warm": false
+  },
+  {
+    "type": "alarm",
+    "reserve": "bhLySLt78VFCYqcn2hvCrGBhxNVkPCyUJLCgFj1ohaK",
+    "t": 1795718041000,
+    "mark": 60.42,
+    "liqPx": 60,
+    "distance": 0.006951,
+    "alarm": 0.014,
+    "dryRun": false
+  },
+  {
+    "type": "rescue_sent",
+    "reserve": "bhLySLt78VFCYqcn2hvCrGBhxNVkPCyUJLCgFj1ohaK",
+    "t": 1795718041504,
+    "secondsSinceAlarm": 0.504,
+    "amount": "10000000",
+    "maxFee": "500000",
+    "fast": true,
+    "attempt": 1,
+    "priceE8": "6042000000",
+    "sandbox": true
+  },
+  {
+    "type": "solana_confirmed",
+    "reserve": "bhLySLt78VFCYqcn2hvCrGBhxNVkPCyUJLCgFj1ohaK",
+    "t": 1795718042076,
+    "secondsSinceAlarm": 1.076,
+    "sig": "3yRh6z5QncXHZBCbp5vb8JbtvxeFY7X96qNpTcPmbiDAXj6ZNC7QzMTnoKKstZWs7XGgND2unY7FyGW6Kye1BqaT",
+    "pythTxs": 0
+  },
+  {
+    "type": "error",
+    "reserve": "bhLySLt78VFCYqcn2hvCrGBhxNVkPCyUJLCgFj1ohaK",
+    "t": 1795718162600,
+    "error": "no HyperCore credit within 120 s; on testnet the address may lack Hyperliquid mainnet state, see docs/sandbox.md",
+    "sig": "3yRh6z5QncXHZBCbp5vb8JbtvxeFY7X96qNpTcPmbiDAXj6ZNC7QzMTnoKKstZWs7XGgND2unY7FyGW6Kye1BqaT"
+  },
+  {
+    "type": "refused_cap",
+    "reserve": "bhLySLt78VFCYqcn2hvCrGBhxNVkPCyUJLCgFj1ohaK",
+    "t": 1795718163000,
+    "hourlyLeft": "0",
+    "maxPerRescue": "10000000"
+  },
+  {
+    "type": "shrunk",
+    "reserve": "bhLySLt78VFCYqcn2hvCrGBhxNVkPCyUJLCgFj1ohaK",
+    "t": 1795718163000,
+    "fraction": 0.25,
+    "readdedUsdc": 0,
+    "sandbox": true,
+    "sizeBefore": 1,
+    "sizeAfter": 0.75,
+    "liqPx": 59.86,
+    "note": "simulated cut: no venue order; liqPx ignores maintenance margin and fees"
+  },
+  {
+    "type": "tick",
+    "reserve": "bhLySLt78VFCYqcn2hvCrGBhxNVkPCyUJLCgFj1ohaK",
+    "t": 1795718164000,
+    "mark": 60.42,
+    "liqPx": 59.86,
+    "distance": 0.009268,
+    "alarm": 0.014,
+    "alarmPrice": 60.8516,
+    "sigma": 0,
+    "warm": false
+  },
+  {
+    "type": "refused_cap",
+    "reserve": "bhLySLt78VFCYqcn2hvCrGBhxNVkPCyUJLCgFj1ohaK",
+    "t": 1795718191000,
+    "hourlyLeft": "0",
+    "maxPerRescue": "10000000"
+  },
+  {
+    "type": "refused_cap",
+    "reserve": "bhLySLt78VFCYqcn2hvCrGBhxNVkPCyUJLCgFj1ohaK",
+    "t": 1795718223000,
+    "hourlyLeft": "0",
+    "maxPerRescue": "10000000"
+  },
+  {
+    "type": "shrunk",
+    "reserve": "bhLySLt78VFCYqcn2hvCrGBhxNVkPCyUJLCgFj1ohaK",
+    "t": 1795718223000,
+    "fraction": 0.25,
+    "readdedUsdc": 0,
+    "sandbox": true,
+    "sizeBefore": 0.75,
+    "sizeAfter": 0.5625,
+    "liqPx": 59.6733,
+    "note": "simulated cut: no venue order; liqPx ignores maintenance margin and fees"
+  },
+  {
+    "type": "tick",
+    "reserve": "bhLySLt78VFCYqcn2hvCrGBhxNVkPCyUJLCgFj1ohaK",
+    "t": 1795718224000,
+    "mark": 60.42,
+    "liqPx": 59.6733,
+    "distance": 0.012358,
+    "alarm": 0.014,
+    "alarmPrice": 60.8516,
+    "sigma": 0,
+    "warm": false
+  }
+]

@@ -1,0 +1,226 @@
+// The /sandbox page as a pure reducer over the keeper's event stream (keeper/src/events.ts): the gauge from ticks, and
+// the rescue moment from alarm to the last cut. A stop is reached only by its own event, never by a timer.
+
+/** One event as the keeper sends it; bigints arrive as strings. */
+export interface KeeperEvent {
+  type: string;
+  t: number;
+  [k: string]: unknown;
+}
+
+export interface Cut {
+  at: number; // ms since the alarm
+  sizeBefore: number;
+  sizeAfter: number;
+  liqPx: number;
+}
+
+export interface Moment {
+  t0: number; // the alarm tick, keeper clock
+  liqFrom: number;
+  /** ms since the alarm for each step reached; absent until its event arrives. */
+  sent?: number;
+  confirmed?: number;
+  credited?: number;
+  amount?: number; // USDC sent
+  usdc?: number; // USDC credited
+  sig?: string;
+  creditPending: boolean; // the keeper gave up waiting for the testnet credit
+  refused?: "cap" | "empty"; // the backup could not pay: hourly cap spent or vault empty
+  failed?: string; // rescue_failed or rescue_skipped, in the keeper's words
+  cuts: Cut[];
+  last: number; // ms since the alarm of the latest step: the stopwatch stops here once the moment ends
+}
+
+export type Connection = "connecting" | "live" | "offline";
+
+export interface State {
+  connection: Connection;
+  /** Alarms before this time (keeper clock) are history from the replay: they update the gauge but open no moment. */
+  since: number;
+  hlUser?: string;
+  price?: number;
+  liqPx?: number;
+  distance?: number;
+  full: number; // the largest distance seen, so the ring reads as "how much of the cushion is left"
+  size: number;
+  reserve: number; // the rim: 1, or 0 once the backup could not pay
+  moment: Moment | null;
+}
+
+export type Action =
+  | { kind: "event"; e: KeeperEvent }
+  | { kind: "open"; at: number } // the stream (re)connected at local time `at`
+  | { kind: "offline" }
+  | { kind: "reset"; at: number }; // the Reset button: the moment closes for good
+
+/** How far back a replayed alarm still opens the moment: the keeper waits up to 120 s for the credit. */
+export const REPLAY_WINDOW_MS = 150_000;
+/** keeper/src/rescue.ts: the error the executor emits when no HyperCore credit arrives (CREDIT_TIMEOUT_MS). */
+const CREDIT_TIMEOUT = /^no HyperCore credit within/;
+
+export const initial = (at = 0): State => ({
+  connection: "connecting",
+  since: at - REPLAY_WINDOW_MS,
+  full: 0,
+  size: 1,
+  reserve: 1,
+  moment: null,
+});
+
+const num = (v: unknown): number | undefined => (v === undefined || v === null ? undefined : Number(v));
+
+function open(s: State, t0: number, liqFrom: number): Moment | null {
+  return t0 < s.since ? null : { t0, liqFrom, creditPending: false, cuts: [], last: 0 };
+}
+
+/** Events that start a moment of their own when none is open: a later rescue, or the cap and the cut it leads to. */
+const OPENERS = new Set(["rescue_sent", "refused_cap", "reserve_empty", "shrunk"]);
+
+/** The moment an event belongs to: the open one, or a new one when a step arrives with none open (or after a rescue
+ *  that already ended, as when the hourly cap allows a second one). */
+function momentFor(s: State, e: KeeperEvent): Moment | null {
+  const m = s.moment;
+  const done = m && (m.credited !== undefined || m.creditPending || m.failed);
+  if (m && !(e.type === "rescue_sent" && done)) return m;
+  if (!OPENERS.has(e.type)) return null; // a confirm, credit or error with no send in view is history
+  const ago = e.type === "rescue_sent" ? (num(e.secondsSinceAlarm) ?? 0) * 1000 : 0;
+  return open(s, e.t - ago, s.liqPx ?? 0);
+}
+
+/** What an event says about the position and the backup, whether or not a moment is open. */
+function gauge(s: State, e: KeeperEvent): State {
+  switch (e.type) {
+    case "rescue_sent":
+      return { ...s, reserve: 1 };
+    case "refused_cap":
+    case "reserve_empty":
+      return { ...s, reserve: 0 };
+    case "shrunk":
+      return { ...s, size: Number(e.sizeAfter), liqPx: Number(e.liqPx) };
+  }
+  return s;
+}
+
+/** Why a rescue did not go out, in the keeper's terms (keeper/src/rescue.ts). */
+const why = (e: KeeperEvent) =>
+  String(e.error ?? (e.stale ? "stale price, press crash again" : (e.reason ?? "alarm no longer crossed")));
+
+const STEPS = new Set([
+  "rescue_sent",
+  "solana_confirmed",
+  "hl_credited",
+  "refused_cap",
+  "reserve_empty",
+  "rescue_failed",
+  "rescue_skipped",
+  "shrunk",
+  "error",
+]);
+
+function step(s: State, e: KeeperEvent): State {
+  const m = STEPS.has(e.type) ? momentFor(s, e) : null;
+  if (!m) return s;
+  const at = e.t - m.t0;
+  const n: Moment = { ...m, last: Math.max(m.last, at) };
+  switch (e.type) {
+    case "rescue_sent":
+      return { ...s, moment: { ...n, sent: at, amount: Number(e.amount) / 1e6 } };
+    case "solana_confirmed":
+      return { ...s, moment: { ...n, confirmed: at, sig: String(e.sig) } };
+    case "hl_credited":
+      return { ...s, moment: { ...n, credited: at, usdc: num(e.usdc) } };
+    case "refused_cap":
+    case "reserve_empty":
+      return { ...s, moment: { ...n, refused: e.type === "refused_cap" ? "cap" : "empty" } };
+    case "rescue_failed":
+    case "rescue_skipped":
+      return { ...s, moment: { ...n, failed: why(e) } };
+    case "shrunk": {
+      const cut = { at, sizeBefore: Number(e.sizeBefore), sizeAfter: Number(e.sizeAfter), liqPx: Number(e.liqPx) };
+      return { ...s, moment: { ...n, cuts: [...m.cuts, cut] } };
+    }
+    case "error":
+      // Only the credit timeout ends a step; other errors are retried sends or a bad read, and the next event says more.
+      if (!CREDIT_TIMEOUT.test(String(e.error)) || m.confirmed === undefined) return s;
+      return { ...s, moment: { ...n, creditPending: true } };
+  }
+  return s;
+}
+
+function onEvent(s: State, e: KeeperEvent): State {
+  switch (e.type) {
+    case "watching":
+      return { ...s, hlUser: String(e.hlUser) };
+    case "tick": {
+      const liqPx = Number(e.liqPx);
+      const distance = Number(e.distance);
+      // In the sandbox only a cut or a reset moves liqPx; a cut arrives as `shrunk` first, so any other move is a reset.
+      const reset = s.liqPx !== undefined && liqPx !== s.liqPx;
+      return {
+        ...s,
+        price: Number(e.mark),
+        liqPx,
+        distance,
+        full: Math.max(s.full, distance),
+        size: reset ? 1 : s.size,
+      };
+    }
+    case "alarm":
+      return { ...s, liqPx: Number(e.liqPx), moment: open(s, e.t, Number(e.liqPx)) ?? s.moment };
+  }
+  return step(gauge(s, e), e);
+}
+
+export function reduce(s: State, a: Action): State {
+  switch (a.kind) {
+    case "event":
+      return onEvent(s, a.e);
+    case "open":
+      // The server replays its recent events to every new connection: rebuild from them rather than count twice.
+      return { ...initial(a.at), since: Math.max(s.since, a.at - REPLAY_WINDOW_MS), connection: "live" };
+    case "offline":
+      return { ...s, connection: "offline" };
+    case "reset":
+      return { ...s, since: a.at, moment: null, size: 1 };
+  }
+}
+
+export type StopState = "waiting" | "sent" | "confirmed" | "burned" | "credited" | "pending" | "refused" | "failed";
+
+/** Each stop of the rail, Solana -> Circle -> Hyperliquid, from what has arrived. */
+export function stops(m: Moment): { solana: StopState; circle: StopState; hl: StopState } {
+  const solana =
+    m.confirmed !== undefined ? "confirmed" : m.sent !== undefined ? "sent" : m.failed ? "failed" : "waiting";
+  return {
+    solana: m.sent === undefined && m.refused ? "refused" : solana,
+    circle: m.confirmed !== undefined ? "burned" : "waiting",
+    hl: m.credited !== undefined ? "credited" : m.creditPending ? "pending" : "waiting",
+  };
+}
+
+export type End =
+  | { kind: "cut"; size: number; liqPx: number }
+  | { kind: "credited"; usdc?: number }
+  | { kind: "pending" }
+  | { kind: "failed"; why: string };
+
+/** The honest end state, or null while the moment is still running. A cut is the last word once it happens. */
+export function end(m: Moment): End | null {
+  const cut = m.cuts.at(-1);
+  if (cut) return { kind: "cut", size: cut.sizeAfter, liqPx: cut.liqPx };
+  if (m.credited !== undefined) return { kind: "credited", usdc: m.usdc };
+  if (m.creditPending) return { kind: "pending" };
+  if (m.failed) return { kind: "failed", why: m.failed };
+  return null;
+}
+
+/** Explorer links for each stop: Solana devnet, Circle's Iris sandbox (source domain 5 is Solana, per
+ *  https://developers.circle.com/cctp/supported-domains), and the Hyperliquid testnet explorer for the recipient. */
+export function links(sig?: string, hlUser?: string) {
+  return {
+    solana: sig && `https://explorer.solana.com/tx/${sig}?cluster=devnet`,
+    circle: sig && `https://iris-api-sandbox.circle.com/v2/messages/5?transactionHash=${sig}`,
+    hl: hlUser && `https://app.hyperliquid-testnet.xyz/explorer/address/${hlUser}`,
+  };
+}
