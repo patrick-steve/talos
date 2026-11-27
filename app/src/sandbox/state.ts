@@ -27,7 +27,8 @@ export interface Moment {
   usdc?: number; // USDC credited
   sig?: string;
   creditPending: boolean; // the keeper gave up waiting for the testnet credit
-  refused?: "cap" | "empty"; // the backup could not pay: hourly cap spent or vault empty
+  refused?: "cap" | "empty" | "lifetime"; // the backup could not pay: hourly cap spent, vault empty, or the testnet
+  // address reached its lifetime credit limit (keeper/src/rescue.ts TESTNET_LIFETIME_LIMIT)
   failed?: string; // rescue_failed or rescue_skipped, in the keeper's words
   cuts: Cut[];
   last: number; // ms since the alarm of the latest step: the stopwatch stops here once the moment ends
@@ -107,6 +108,11 @@ function gauge(s: State, e: KeeperEvent): State {
   return s;
 }
 
+/** Which limit stopped the backup: the vault, the testnet lifetime limit (refused_cap carries testnetLifetimeLeft only
+ *  then), or the hour's cap. */
+const refusal = (e: KeeperEvent): "cap" | "empty" | "lifetime" =>
+  e.type === "reserve_empty" ? "empty" : e.testnetLifetimeLeft !== undefined ? "lifetime" : "cap";
+
 /** Why a rescue did not go out, in the keeper's terms (keeper/src/rescue.ts). */
 const why = (e: KeeperEvent) =>
   String(e.error ?? (e.stale ? "stale price, press crash again" : (e.reason ?? "alarm no longer crossed")));
@@ -138,7 +144,7 @@ function step(s: State, e: KeeperEvent): State {
     case "refused_cap":
     case "reserve_empty":
       if (m.refused) return s; // it repeats on every tick between cuts: the first one is the step
-      return { ...s, moment: { ...n, refused: e.type === "refused_cap" ? "cap" : "empty" } };
+      return { ...s, moment: { ...n, refused: refusal(e) } };
     case "rescue_failed":
     case "rescue_skipped":
       return { ...s, moment: { ...n, failed: why(e) } };
@@ -212,7 +218,7 @@ export type End =
   | { kind: "credited"; usdc?: number }
   | { kind: "pending" }
   | { kind: "failed"; why: string }
-  | { kind: "refused"; why: "cap" | "empty" } // nothing sent and no cut followed (cut off, or within its minute)
+  | { kind: "refused"; why: "cap" | "empty" | "lifetime" } // nothing sent and no cut followed (cut off, or within its minute)
   | { kind: "dry" }; // DRY_RUN: the alarm is all there is
 
 /** The honest end state, or null while the moment is still running. A cut is the last word once it happens. */

@@ -133,7 +133,7 @@ export class Rescuer {
       r.params.maxFeeCap,
       ceilDiv(hourlyLeft * MAX_FEE_BPS_OF_AMOUNT, 10_000n + MAX_FEE_BPS_OF_AMOUNT),
     );
-    const testnetLeft = this.d.testnetHl ? TESTNET_LIFETIME_LIMIT - r.totalRescued : vault;
+    const testnetLeft = this.d.testnetHl ? max(0n, TESTNET_LIFETIME_LIMIT - r.totalRescued) : vault;
     const amount = min(vault, r.params.maxPerRescue, hourlyLeft - feeRoom, testnetLeft);
     if (vault < MIN_RESCUE) {
       emit({ type: "reserve_empty", reserve, vault });

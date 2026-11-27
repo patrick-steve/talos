@@ -56,6 +56,7 @@ it exists and how it was checked.
 - [F-21](prd/F-21-app-shell.md): frontend shell: `app/`, design tokens, type, the shield logo and gauge.
 - [F-22](prd/F-22-landing-story.md): landing scroll story, scenes 1-6 on real Oct 10 data.
 - [F-26](prd/F-26-landing-polish.md): landing polish: the story chart as an instrument with choreographed motion, the check's payoff.
+- [F-27](prd/F-27-landing-v3.md): landing v3: the static story page at /, the Caddy and Vercel web deploy, the testnet lifetime credit-cap guard.
 - [F-25](prd/F-25-design-system-v2.md): design system v2: chart layer, gauge outcomes and size, form tokens, bounded motion, small logo.
 - [F-23](prd/F-23-address-check.md): "Would Talos have saved you?" check, replaying an address's real liquidations.
 - [F-24](prd/F-24-landing-rest-sandbox.md): landing scenes 7-12, the /sandbox rescue moment, and the app served from the server.

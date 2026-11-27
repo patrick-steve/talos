@@ -537,6 +537,11 @@ test("testnet: stops short of Hyperliquid's $1,000 lifetime credit cap per addre
   assert.equal(spent.sends.length, 0);
   assert.equal(spent.of("refused_cap")[0].testnetLifetimeLeft, 0n);
 
+  const over = rig({ reserve: reserveAccount({}, { totalRescued: 1_000n * USDC }), testnetHl: true });
+  await over.alarm();
+  assert.equal(over.sends.length, 0);
+  assert.equal(over.of("refused_cap")[0].testnetLifetimeLeft, 0n); // clamped, never negative
+
   const main = rig({ reserve: reserveAccount({}, { totalRescued: 5_000n * USDC }) });
   await main.alarm();
   assert.equal(main.sends[0].amount, 50n * USDC);

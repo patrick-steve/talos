@@ -538,7 +538,7 @@
         <dl class="hero__facts hero__facts--col span-6 start-7">
           <div><dt>Solana to Hyperliquid</dt><dd>8.5 s, real USDC</dd></div>
           <div><dt>Backup waits in</dt><dd>Your own wallet</dd></div>
-          <div><dt>Keeper can pay</dt><dd>Only your account</dd></div>
+          <div><dt>Keeper sends backup to</dt><dd>Only your account</dd></div>
           <div><dt>Two moves</dt><dd>Backup, then trims</dd></div>
         </dl>
       </div>
@@ -550,7 +550,7 @@
       <div class="st-col">
       <div class="st-side">
         <div class="st-screen ui" role="img" aria-label="SOL perp on Oct 10, 2025, real prices: a 10x long from $196.55. Without Talos it is liquidated at $181.25 at 05:14. With Talos the backup lands at 05:12:41, the liquidation line drops to $160.40, and on Monday SOL is $208.69 with the trade still open, up $618.">
-          <div class="st-top" aria-hidden="true"><span>SOL perp · Oct 10, 2025 · real prices<span class="px" id="stPx">$196.55</span></span><span class="st-clock">Clock<b id="stClock">Fri night</b></span></div>
+          <div class="st-top" aria-hidden="true"><span>SOL perp · Oct 10, 2025 · real prices, simulated position · UTC+8<span class="px" id="stPx">$196.55</span></span><span class="st-clock">Clock<b id="stClock">Fri night</b></span></div>
           <div class="st-pos" id="stPos" data-s="open" aria-hidden="true">
             <span class="st-chip" id="stChip">Open</span>
             <div><span>Margin</span><b id="stMg">$1,000</b></div>
@@ -681,7 +681,7 @@
       </div>
       <div class="grid term">
         <div class="span-7 lw-card tc">
-          <div class="tc__h"><span>Talos terminal · SOL 10x long · Oct 10, 2025</span><span class="chip">Simulation</span></div>
+          <div class="tc__h"><span>Talos terminal · SOL 10x long · Oct 10, 2025 · UTC+8</span><span class="chip">Simulation</span></div>
           <div class="tstats">
             <div class="tstat">Price<b id="tPx">$196.55</b></div>
             <div class="tstat">Margin<b id="tMg">$1,000</b></div>
@@ -693,7 +693,7 @@
             <button class="btn btn--crash" id="tGo" type="button"><svg class="ph" aria-hidden="true"><use href="#i-bolt"/></svg><span>Crash the price</span></button>
             <a class="link" href="/sandbox">Open the live devnet sandbox</a>
           </div>
-          <p class="tfine">Real SOL prices, sped up. Alarm to confirmed rescue uses the 1.1 s from our devnet sandbox; the 12 s to credit is from the replay.</p>
+          <p class="tfine">Real SOL prices, sped up; amounts are our arithmetic, before fees and funding. Alarm to confirmed rescue uses the 1.1 s from our devnet sandbox; the 12 s to credit is from the replay.</p>
         </div>
         <div class="span-5 start-8 tside">
           <div class="lw-card tc">
@@ -723,7 +723,7 @@
       <div class="grid pcs" data-moment="counter-rolls">
         <article class="span-4 lw-card pc"><p class="pc-n"><span class="t-stat">8.5</span><small> s</small></p><h3>Mainnet transfer of 10 USDC</h3><p>From a Solana wallet into a Hyperliquid account, end to end.</p><span class="chip"><i></i>Mainnet</span></article>
         <article class="span-4 lw-card pc"><p class="pc-n"><span class="t-stat">1.1</span><small> s</small></p><h3>Alarm to confirmed rescue</h3><p>Crash the price on the devnet sandbox and the rescue confirms on Solana. <a class="link" href="/sandbox">Try it</a></p><span class="chip">Devnet</span></article>
-        <article class="span-4 lw-card pc"><p class="pc-n"><span>1</span><small> destination</small></p><h3>Keeper pays only your account</h3><p>The program writes your own Hyperliquid address into every transfer, and caps each rescue and each hour.</p><span class="chip">On Solana</span></article>
+        <article class="span-4 lw-card pc"><p class="pc-n"><span>1</span><small> destination</small></p><h3>Backup goes only to your account</h3><p>The program writes your own Hyperliquid address into every transfer, caps each rescue and each hour, and caps fees at 5% of what moves.</p><span class="chip">Program rule, tested</span></article>
       </div>
     </div>
   </section>
@@ -735,9 +735,9 @@
         <p class="t-lead">What traders ask before they put a backup in place.</p>
       </div>
       <div class="qa">
-        <details><summary>Who holds my backup USDC?</summary><p>You do. It waits on Solana under your own wallet, not on a venue, and you can withdraw it any time.</p></details>
-        <details><summary>Can the keeper send my money somewhere else?</summary><p>No. The keeper never names a destination. The program writes your own Hyperliquid address, fixed at setup, into every transfer, and caps each rescue and each hour.</p></details>
-        <details><summary>When does a rescue fire?</summary><p>Only when a fresh, verified Pyth price for that market has crossed your alarm, which sits above your liquidation line.</p></details>
+        <details><summary>Who holds my backup USDC?</summary><p>A Talos vault on Solana holds it, not us and not a venue. Only you can withdraw from it, any time, even while it is paused.</p></details>
+        <details><summary>Can the keeper send my money somewhere else?</summary><p>No. The keeper never names a destination. The program writes your own Hyperliquid address, fixed at setup, into every transfer, and caps each rescue and each hour. A stolen keeper key could still spend Circle fees, capped on chain at 5% of what each rescue moves.</p></details>
+        <details><summary>When does a rescue fire?</summary><p>Only when a fresh, verified Pyth price for that market has crossed your alarm, which sits above your liquidation line. The keeper can nudge the alarm, but only by a small, capped step at a time.</p></details>
         <details><summary>What if the keeper is down?</summary><p>Then nothing fires, and you are exactly where you would be without Talos. Your backup stays in place and you can withdraw it.</p></details>
         <details><summary>What happens when the backup runs out?</summary><p>If you opted in, Talos closes a quarter of the position at a time and keeps the rest open. If you did not, the trade behaves as it would without Talos.</p></details>
         <details><summary>What does a rescue cost?</summary><p>About $0.25 plus 0.01% in Circle fees, and you set the cap. A brand new Hyperliquid account also pays a one time 1 USDC activation.</p></details>
@@ -1060,10 +1060,10 @@ else {
     [ALARM + .5, () => add(ALARM, '<b class="bl">Rescue sent</b> 1,000 USDC from your Solana wallet')],
     [ALARM + 1.1, () => add(ALARM + 1.1, '<b>Confirmed on Solana</b> 1.1 s after the alarm')],
     [ALARM + 4, () => add(ALARM + 4, '<b>Circle</b> moving native USDC to Hyperliquid')],
-    [LAND, () => { add(LAND, '<b class="ok">Credited</b> margin $2,000, line now $160.40'); st.textContent = 'Protected'; mg.textContent = '$2,000'; setLiq(LIQ1); }],
+    [LAND, () => { add(LAND, '<b class="ok">Credited</b> margin about $2,000, line now $160.40'); st.textContent = 'Backup landed'; mg.textContent = '$2,000'; setLiq(LIQ1); }],
     [D.liq, () => add(D.liq, '<b>Wick passes</b> your old line, the trade stays open')],
   ];
-  const finish = () => { let liq = LIQ0; events.forEach(([t, f]) => { f(); if (t >= LAND) liq = LIQ1; }); draw(T1E, LIQ1); };
+  const finish = () => { events.forEach(([, f]) => f()); draw(T1E, LIQ1); };
   reset();
   go.addEventListener('click', () => {
     reset();

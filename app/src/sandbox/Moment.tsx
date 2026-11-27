@@ -32,9 +32,15 @@ function useStopwatch(last: number, frozen: boolean) {
   return frozen ? last : Math.max(last, now - base);
 }
 
+/** Why the backup could not pay, per limit (state.ts refusal). */
+const REFUSED = {
+  empty: "the vault is empty",
+  cap: "the hour's cap is spent",
+  lifetime: "this testnet address reached Hyperliquid's lifetime deposit limit",
+} as const;
+
 function solanaWord(m: M, s: StopState): string {
-  if (s === "refused")
-    return m.refused === "empty" ? "Not sent: the vault is empty" : "Not sent: the hour's cap is spent";
+  if (s === "refused") return `Not sent: ${REFUSED[m.refused ?? "cap"]}`;
   if (s === "failed") return `Not sent: ${m.failed}`;
   const waiting = m.dryRun ? "Dry run: the keeper sends nothing" : "Waiting for the keeper";
   const word = s === "confirmed" ? "Confirmed" : s === "sent" ? "Sent" : waiting;
@@ -46,8 +52,7 @@ function headline(e: End | null): string {
   if (e.kind === "cut") return `Still open at ${pct(e.size)} of the size.`;
   if (e.kind === "credited") return "Backup credited to the Hyperliquid testnet balance.";
   if (e.kind === "pending") return "Sent on Solana, burned through Circle. The testnet credit is pending.";
-  if (e.kind === "refused")
-    return `Not sent: ${e.why === "empty" ? "the vault is empty" : "the hour's cap is spent"}. The position is unchanged.`;
+  if (e.kind === "refused") return `Not sent: ${REFUSED[e.why]}. The position is unchanged.`;
   if (e.kind === "dry") return "Dry run: the keeper alarmed and sends nothing.";
   return `The rescue didn't go out: ${e.why}.`;
 }

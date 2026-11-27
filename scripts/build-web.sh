@@ -8,7 +8,7 @@ npm run build --prefix app
 # Keep web-dist/.vercel (the Vercel project link); drop everything else, including the CLI's .env.local token.
 mkdir -p web-dist && find web-dist -mindepth 1 -maxdepth 1 ! -name .vercel -exec rm -rf {} +
 cp -r site/. web-dist/
-rm -rf web-dist/.taste-skill web-dist/shots
+rm -rf web-dist/.taste-skill web-dist/shots web-dist/tiles web-dist/.gitignore
 cp app/dist/index.html web-dist/app.html
 # Both have a favicon.svg: the landing's is kept. The app's other files go in beside the landing's; a name both have would be a bug, so refuse rather than overwrite.
 clash=$(cd app/dist && find . -type f ! -name index.html ! -name favicon.svg | while read -r f; do [[ -e "../../web-dist/$f" ]] && echo "$f"; done || true)

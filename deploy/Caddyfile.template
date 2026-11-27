@@ -15,7 +15,7 @@
 		file_server
 	}
 	@app {
-		not path / /index.html
+		not path / /index.html /favicon.svg
 		file {
 			root /opt/talos/app/app/dist
 		}
