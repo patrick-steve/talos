@@ -710,6 +710,22 @@
   footer.closing .closing__cta h2 { font-size: clamp(36px, 4vw + 12px, 72px); }
   @media (max-width: 639px) { .close-btns { flex-direction: column; align-items: stretch; } .close-btns .btn { justify-content: center; } footer.closing ul.close-risk { flex-direction: column; } }
 </style>
+<style>
+  /* ================================================================ section seams (F-35, the user's ask): one recurring hand-over.
+     A wire draws across the top of each section with the backup's pulse riding it and the chapter's name; the
+     heading rises as it arrives; the section you leave settles back. At rest (reduced motion, no script) the wire is
+     simply drawn. */
+  #home, #hub, #start, #rescue, #proof, #try, #faq, #build, #next, footer#contact { position: relative; }
+  .seam { position: absolute; z-index: 2; top: var(--s-5); left: var(--gut); right: var(--gut); display: flex; align-items: center; gap: var(--s-4); pointer-events: none; }
+  .seam__k { display: inline-flex; align-items: baseline; gap: var(--s-2); flex: none; font: 500 12px/16px var(--font-mono); color: var(--muted); letter-spacing: .02em; }
+  .seam__k b { font-weight: 500; color: var(--blue-2); }
+  .seam__track { position: relative; flex: 1; height: 1px; }
+  .seam__line { position: absolute; inset: 0; background: linear-gradient(90deg, rgb(76 125 255 / .7), rgb(76 125 255 / .15)); transform-origin: left; }
+  .seam__dot { position: absolute; left: 0; top: -3px; width: 7px; height: 7px; margin-left: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 12px 2px rgb(76 125 255 / .9); opacity: 0; }
+  #next .seam__line { background: repeating-linear-gradient(90deg, #4a4a4a 0 6px, transparent 6px 12px); }
+  #next .seam__k b { color: var(--muted); }
+  @media (max-width: 1023px) { .seam { top: var(--s-4); } }
+</style>
 </head>
 <body>
 <!-- type: software (site-kind software): liquidation backup for perps traders (Hyperliquid perps, backup USDC on Solana)
@@ -818,6 +834,7 @@
 
   <!-- word-highlight (the dealt statement moment, landing-page-design B11): the page's spine in one statement -->
   <section class="section statement" id="home" data-moment="word-highlight" aria-label="Why Solana">
+    <div class="seam" aria-hidden="true"><span class="seam__k"><b>01</b>Why Solana</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
     <div class="wrap">
       <p class="t-label home__k"><img src="assets/icons/solana.svg" alt="" width="16" height="16">Why Solana</p>
       <p class="mo-wh__text">Trade anywhere. <strong>Keep your money on Solana.</strong> Your backup waits in a Solana vault, off every exchange. It goes to the venue that needs it in the seconds it's needed, then it comes home.</p>
@@ -825,6 +842,7 @@
   </section>
 
   <section class="section" id="hub" aria-labelledby="hub-h">
+    <div class="seam" aria-hidden="true"><span class="seam__k"><b>02</b>The reserve</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
     <div class="wrap grid hub">
       <div class="span-6 hub__text">
         <h2 id="hub-h">One reserve on Solana, sent where the crash is</h2>
@@ -864,6 +882,7 @@
 
   <!-- pinned-chapters (the dealt section moment): the four setup steps, each with its drawn screen; two screens live -->
   <section class="section" id="start" style="--h: 2" data-moment="pinned-chapters" aria-labelledby="start-h">
+    <div class="seam" aria-hidden="true"><span class="seam__k"><b>03</b>Start</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
     <div class="wrap mo-pc__grid">
       <div class="mo-pc__text">
         <h2 id="start-h">Two signatures to protect a position</h2>
@@ -920,6 +939,7 @@
   </section>
 
   <section class="section" id="rescue" aria-labelledby="rescue-h">
+    <div class="seam" aria-hidden="true"><span class="seam__k"><b>04</b>The rescue</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
     <div class="wrap grid rsc">
       <div class="span-6 rsc__text">
         <h2 id="rescue-h">How a Talos rescue runs</h2>
@@ -953,6 +973,7 @@
   </section>
 
   <section class="section" id="proof" aria-labelledby="proof-h">
+    <div class="seam" aria-hidden="true"><span class="seam__k"><b>05</b>Proof</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
     <div class="wrap">
       <div class="section-head">
         <h2 id="proof-h">Talos, measured on the running system</h2>
@@ -980,6 +1001,7 @@
   </section>
 
   <section class="section" id="try" aria-labelledby="try-h">
+    <div class="seam" aria-hidden="true"><span class="seam__k"><b>06</b>Try it</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
     <div class="wrap">
       <div class="section-head">
         <h2 id="try-h">Watch Talos protect you</h2>
@@ -1012,6 +1034,7 @@
   </section>
 
   <section class="section" id="faq" aria-labelledby="faq-h">
+    <div class="seam" aria-hidden="true"><span class="seam__k"><b>07</b>Questions</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
     <div class="wrap">
       <div class="section-head">
         <h2 id="faq-h">Questions traders ask</h2>
@@ -1031,6 +1054,7 @@
   </section>
 
   <section class="section" id="build" aria-labelledby="build-h">
+    <div class="seam" aria-hidden="true"><span class="seam__k"><b>08</b>Builders</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
     <div class="wrap grid bld">
       <div class="span-6 bld__text">
         <h2 id="build-h">Build Talos protection into your app</h2>
@@ -1062,6 +1086,7 @@
   </section>
 
   <section class="section" id="next" aria-labelledby="next-h">
+    <div class="seam" aria-hidden="true"><span class="seam__k"><b>09</b>Roadmap</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
     <div class="wrap">
       <div class="section-head">
         <p class="t-label"><span class="chip chip--road">Roadmap</span></p>
@@ -1084,6 +1109,7 @@
 </main>
 
 <footer class="footer closing footer--statement g2m" id="contact" aria-labelledby="close-h">
+    <div class="seam" aria-hidden="true"><span class="seam__k"><b>10</b>Stay in</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
   <div class="wrap">
     <div class="closing__cta close--type">
       <div class="section-head">
@@ -1372,6 +1398,47 @@ else {
   addEventListener('resize', () => tl.invalidate());
   const viz = svg.parentNode; let t0 = 0;
   viz.addEventListener('pointerenter', () => { if (st.isActive && performance.now() - t0 > 800) { t0 = performance.now(); tl.restart(); } });
+})();
+
+// ---------- section seams: the wire draws in with the backup's pulse, the heading rises as it arrives, the section
+// left behind settles back; each section's own visual assembles as it enters. Scrubbed, so scrolling up runs it back.
+(() => {
+  if (reduce || !hasGsap) return;
+  gsap.registerPlugin(ScrollTrigger);
+  const phone = innerWidth < 640;
+  document.querySelectorAll('.seam').forEach(seam => {
+    const sec = seam.parentElement, line = seam.querySelector('.seam__line'), dot = seam.querySelector('.seam__dot'), track = seam.querySelector('.seam__track');
+    const h = (sec.id === 'home' || sec.id === 'contact') ? null : sec.querySelector('h2');
+    const tl = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: sec, start: 'top 92%', end: 'top 30%', scrub: .6, invalidateOnRefresh: true } });
+    tl.fromTo(line, { scaleX: 0 }, { scaleX: 1, duration: 1 }, 0)
+      .fromTo(dot, { x: 0, opacity: 0 }, { x: () => track.offsetWidth, opacity: 1, duration: 1 }, 0)
+      .to(dot, { opacity: 0, duration: .12 }, .9)
+      .fromTo(seam.querySelector('.seam__k'), { opacity: 0, x: -12 }, { opacity: 1, x: 0, duration: .3, ease: 'power2.out' }, 0);
+    if (h) tl.fromTo(h, { y: 48, opacity: 0, filter: 'blur(6px)' }, { y: 0, opacity: 1, filter: 'blur(0px)', duration: .55, ease: 'power3.out' }, .3);
+  });
+  // the section you leave settles back into the dark (not the pinned film or the pinned steps)
+  if (!phone) ['home', 'hub', 'rescue', 'proof', 'try', 'faq', 'build', 'next'].forEach(id => {
+    const w = document.querySelector('#' + id + ' > .wrap'); if (!w) return;
+    gsap.fromTo(w, { scale: 1, opacity: 1 }, { scale: .95, opacity: .25, ease: 'none', transformOrigin: '50% 100%',
+      scrollTrigger: { trigger: '#' + id, start: 'bottom 50%', end: 'bottom 0%', scrub: true } });
+  });
+  // the reserve assembles: the vault first, the wires draw out of it, then the venues in order (live first)
+  const hub = document.getElementById('hub');
+  if (hub) {
+    const t = gsap.timeline({ scrollTrigger: { trigger: hub, start: 'top 75%', end: 'top 15%', scrub: .6 } });
+    t.fromTo('#hub .vault', { scale: .86, opacity: 0 }, { scale: 1, opacity: 1, duration: .4, ease: 'power2.out' }, 0)
+     .fromTo('#hub .wires', { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)', duration: .35, ease: 'none' }, .3)
+     .fromTo('#hub .venue', { x: 40, opacity: 0 }, { x: 0, opacity: 1, duration: .3, stagger: .12, ease: 'power2.out' }, .5)
+     .fromTo('#hub .why li', { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: .3, stagger: .12, ease: 'power2.out' }, .2);
+  }
+  // the proof's timing bars run their distance as the proof arrives
+  gsap.utils.toArray('#proof .lat__bar').forEach((b, i) => gsap.fromTo(b, { scaleX: 0 }, { scaleX: 1, ease: 'none',
+    scrollTrigger: { trigger: '#proof', start: 'top ' + (70 - i * 10) + '%', end: 'top ' + (25 - i * 10) + '%', scrub: .6 } }));
+  // the close: the last line comes forward
+  const close = document.getElementById('close-h');
+  if (close) gsap.fromTo(close, { scale: .9, opacity: .2, transformOrigin: '0% 100%' }, { scale: 1, opacity: 1, ease: 'none',
+    scrollTrigger: { trigger: '#contact', start: 'top 85%', end: 'top 25%', scrub: .6 } });
+  addEventListener('load', () => ScrollTrigger.refresh());
 })();
 })();
 </script>

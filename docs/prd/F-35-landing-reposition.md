@@ -91,3 +91,12 @@ mock says "example" at every width, column renamed Margin; "verbatim" dropped fr
 on a quiet frame; the loop's pause button sits outside the `role="img"` picture; the rescue loop runs two rounds then
 rests, holds on phones, restarts only while on screen; builders heading drops "for wallets".
 Answered: "Connect and protect" keeps its label as briefed and goes to /sandbox until /app lands (TODO above).
+
+## Section transitions (added at the user's request)
+
+Each section after the story opens with a seam: a wire draws across its top carrying the backup's pulse and the
+chapter's name (01 Why Solana … 10 Stay in), the heading rises as the pulse arrives, and the section being left
+settles back and dims. The hub assembles (vault, wires, venues in order), the proof's timing bars run their distance
+and the close's line comes forward. All scrubbed to the scroll (runs back on scroll up), off under reduced motion and
+without script (the wire stands drawn). The taste skill counts these as scroll reveals outside the two dealt moments;
+the user asked for them, so that trade-off is accepted here.
