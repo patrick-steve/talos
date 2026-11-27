@@ -1,23 +1,23 @@
 <!doctype html>
-<html lang="en" data-type="software" data-radius="sharp" data-ground="sand" data-buttons="solid" data-motion>
+<html lang="en" data-type="software" data-radius="sharp" data-ground="sand" data-buttons="arrow" data-motion>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Talos: liquidation backup for Hyperliquid perps traders</title>
-<meta name="description" content="Backup USDC waits in your own Solana wallet. When a Hyperliquid position nears liquidation, Talos sends it to your perps margin, then trims the trade 25% at a time if you opt in.">
+<title>Talos: liquidation backup for perps traders</title>
+<meta name="description" content="On Oct 10, 2025, $19 billion of crypto positions were liquidated in one day. Talos keeps backup USDC in your Solana wallet and sends it to your Hyperliquid margin before a crash reaches your line.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Talos: liquidation backup for Hyperliquid perps traders">
-<meta property="og:description" content="Your backup USDC waits in your Solana wallet and lands in your Hyperliquid margin before a liquidation.">
+<meta property="og:title" content="Talos: don't lose a right trade">
+<meta property="og:description" content="Backup USDC waits in your Solana wallet and lands in your Hyperliquid margin before a crash reaches your liquidation line.">
 <meta property="og:image" content="share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#f7f9f8">
+<meta name="theme-color" content="#070b17">
 <!-- <link rel="canonical" href="https://[the client's domain]/"> : the domain is not known yet -->
 <meta name="site-kind" content="software">
 <meta name="page-type" content="software">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,400..700&family=Geist+Mono:wght@400..500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/system.css">
 <link rel="stylesheet" href="assets/ui/cards.css">
 <link rel="stylesheet" href="assets/motion/motion.css">
@@ -26,16 +26,18 @@
 <link rel="stylesheet" href="assets/icons/icon.css">
 <style>
 :root {
-  --p-bg: #f7f9f8; --p-surface: #ebf0ee; --p-ink: #06525c; --p-muted: #2f737d;
-  --p-accent: #06525c; --p-accent-ink: #f7f9f8; --p-action: #06525c; --p-action-ink: #f7f9f8;
-  --p-inv-bg: #06525c; --p-inv-surface: #205d66; --p-inv-ink: #f7f9f8; --p-inv-muted: #c1d0d2;
-  --p-inv-accent: #f7f9f8; --p-inv-accent-ink: #06525c; --p-inv-action: #f7f9f8; --p-inv-action-ink: #06525c;
-  --font-display: "Geist", system-ui, sans-serif;
-  --font-text: "Geist", system-ui, sans-serif;
+  --p-bg: #070b17; --p-surface: #0d1429; --p-ink: #eef2fa; --p-muted: #9aa6bd;
+  --p-accent: #2f6bff; --p-accent-ink: #ffffff; --p-action: #2f6bff; --p-action-ink: #ffffff;
+  --p-inv-bg: #eef2fa; --p-inv-surface: #dbdfe8; --p-inv-ink: #070b17; --p-inv-muted: #535864;
+  --p-inv-accent: #2f6bff; --p-inv-accent-ink: #ffffff; --p-inv-action: #2f6bff; --p-inv-action-ink: #ffffff;
+  --font-display: "Mona Sans", system-ui, sans-serif;
+  --font-text: "Mona Sans", system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --display-weight: 500;
-  --display-tracking: -0.035em;
-  --display-tracking-xl: -0.045em;
+  --display-tracking: -0.03em;
+  --display-tracking-xl: -0.04em;
+  --display-stretch: 104%;
+  --ly-scale: 0.96;
 }
 </style>
 <link rel="stylesheet" href="assets/ui/base.css">
@@ -44,144 +46,251 @@
 <script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
 <link rel="modulepreload" href="assets/moments/moments.js">
 <link rel="modulepreload" href="assets/moments/lib.js">
-<link rel="modulepreload" href="assets/moments/pinned-chapters/moment.js">
-<!-- page CSS: only what sits inside a visual (the Talos window, the phone, the replay chart, the proof panels) -->
+<link rel="modulepreload" href="assets/moments/counter-rolls/moment.js">
+<!-- page CSS: the brief's display face and role colours, the story's stage, and what sits inside the visuals.
+     Sizes snap to the 12/14/16/18/20/24/30/36/48/60/72/96/128 steps and spacing to 2/4/8/12/16/24/32/40/48/64/80/96
+     (landing-page-design B1, B2), except the brief's oversized hero and story lines. -->
 <style>
-  /* the two outcome colours, used only for outcomes and always beside an icon and a word */
-  :root { --st-ok: #76be86; --st-liq: #c87866; --st-ok-ink: #2e6b3d; --st-liq-ink: #8a3f2e; }
-  .t-mark { display: inline-block; width: .78em; height: .78em; vertical-align: -.04em; margin-right: .08em; }
-  .nav__logo svg { width: 22px; height: 22px; }
-  .hero--centred .hero__lead { color: var(--ink); }
-  #proof .card { --c-text: var(--ink); }
-  @media (max-width: 639px) { .hero--centred .pill { width: 100%; justify-content: center; } }
-  @media (max-width: 359px) { .closing .btn--xl { font-size: 16px; padding-inline: 16px; } }
-  /* under 360px the bar holds the logo and the menu; the main action waits in the sheet and in the hero */
-  @media (max-width: 359px) { .nav:not(.is-open) .nav__actions { display: none; } .nav:not(.is-open) .nav__actions + .nav__toggle { margin-left: auto; } }
-  @media (max-height: 820px) { .tw__plan small { display: none; } }
-  @media (min-width: 640px) and (max-width: 1023px) { .hero--centred .hero__window > .ly-piece.tw { width: min(560px, 76%); } }
+  :root {
+    /* roles: blue is Talos, red is a liquidation, green is a trade that survived, amber is Monday's light */
+    --blue: #2f6bff; --blue-2: #8fb0ff; --red: #ff5468; --green: #3ddc9f; --amber: #ffb056;
+    --navy-1: #0a1230; --navy-2: #101c45;
+    --heavy: 700;   /* the brief's heavy, wide display; landing-page-design caps weight at bold */
+    --wide: 125%;
+    --curve: cubic-bezier(.22, 1, .36, 1);
+  }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .nav__logo svg { width: 22px; height: 22px; color: var(--blue); }
+  .ph { width: 1em; height: 1em; flex: none; fill: currentColor; vertical-align: -0.125em; }
+  h2, .st-line, .closing__cta h2 { font-weight: var(--heavy); font-stretch: 112%; letter-spacing: -0.035em; text-wrap: balance; }
+  p { text-wrap: pretty; }
 
-  /* hero: the Talos reserve window on the silk ground */
-  .tw { background: #fff; color: #10262a; border-radius: 12px; box-shadow: 0 0 0 1px rgb(6 82 92 / .12), 0 30px 60px -30px rgb(6 40 46 / .45); font: 400 13px/1.4 var(--font-text); overflow: hidden; text-align: left; }
-  .tw__bar { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 16px; border-bottom: 1px solid rgb(6 82 92 / .1); color: #4c6468; }
-  .tw__bar b { color: #10262a; font-weight: 500; }
-  .tw__bar .sp { flex: 1; }
-  .tw__bar img { width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
-  .tw__dots { display: flex; gap: 6px; } .tw__dots i { width: 10px; height: 10px; border-radius: 50%; background: rgb(6 82 92 / .16); }
-  .tw__body { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 360px; }
-  .tw__side { border-right: 1px solid rgb(6 82 92 / .1); padding: 16px; display: grid; align-content: start; gap: 12px; }
-  .tw__lab { font-size: 12px; color: #4c6468; }
-  .tw__big { font: 500 28px/1.1 var(--font-display); letter-spacing: -0.02em; color: #10262a; font-variant-numeric: tabular-nums; }
-  .tw__btn { display: inline-flex; height: 30px; align-items: center; padding: 0 12px; border-radius: 6px; background: #eef3f2; font-weight: 500; color: #10262a; width: max-content; }
-  .tw__rules { display: grid; gap: 0; margin: 4px 0 0; padding: 0; list-style: none; }
-  .tw__rules li { display: grid; gap: 1px; padding: 8px 0; border-top: 1px solid rgb(6 82 92 / .08); }
-  .tw__rules b { font-weight: 500; }
-  .tw__main { padding: 16px; display: grid; align-content: start; gap: 14px; min-width: 0; }
-  .tw__head { display: flex; align-items: center; gap: 10px; }
-  .tw__head b { font: 500 16px/1.2 var(--font-text); }
-  .tw__chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 99px; background: #e6f0ee; color: #06525c; font-size: 12px; font-weight: 500; }
-  .tw__chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-  .tw__facts { margin: 0; color: #4c6468; display: flex; flex-wrap: wrap; gap: 2px 18px; } .tw__facts span { white-space: nowrap; } .tw__facts b { font-weight: 500; color: #10262a; font-size: 15px; font-variant-numeric: tabular-nums; margin-left: 4px; }
-  .tw__plan { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
-  .tw__plan li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; }
-  .tw__plan span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: #06525c; color: #fff; font-size: 12px; font-weight: 500; }
-  .tw__plan li + li span { background: #e6f0ee; color: #06525c; }
-  .tw__plan b { font-weight: 500; display: block; }
-  .tw__plan small { color: #4c6468; font-size: 12px; }
-  @media (max-width: 1023px) { .tw__body { grid-template-columns: 220px minmax(0, 1fr); } }
-  @media (max-width: 767px) { .tw__body { grid-template-columns: minmax(0, 1fr); } .tw__side { display: none; } .tw__bar .sp ~ span { display: none; } .tw__facts span:nth-child(3) { display: none; } }
+  /* ---------------------------------------------------------------- hero: the brief's line, huge, over the night's real chart in film light */
+  .hero--word { background: radial-gradient(120% 80% at 15% 110%, var(--navy-2) 0%, transparent 55%), var(--bg); }
+  main > .hero--word > canvas.layer { top: var(--nav); height: calc(100% - var(--nav)); }
+  .hero--word h1 {
+    font-weight: var(--heavy); font-stretch: var(--wide); letter-spacing: -0.05em; line-height: 1.12;
+    font-size: clamp(44px, 9.3vw + 8px, 144px); color: #e9ecf2;
+  }
+  .hero--word h1 .hl { color: var(--blue-2); }
+  .hero__notice { margin: 0 0 var(--s-5); font: 500 14px/20px var(--font-mono); color: var(--ink); }
+  .hero__notice b { color: #ff8796; font-weight: 500; }
+  .hero--word .hero__lead { max-width: 680px; }
+  .hero__facts--col dd { font-family: var(--font-mono); font-weight: 500; }
 
-  /* the story: a drawn lock screen per chapter on the lit ground; its size follows the frame's height */
-  .tl-stage { container-type: size; background: var(--ground-bg); display: grid; place-items: center; overflow: hidden; }
-  [data-moment="pinned-chapters"]:not(.is-live) .tl-stage { height: 400px; }
-  /* at rest (a tablet, a phone, reduced motion) the story keeps its two screens */
-  main > #story[data-moment]:not(.is-live) { height: auto; min-height: calc(2 * 100svh); }
-  @media (max-width: 639px) { main > #story[data-moment]:not(.is-live) { height: auto; min-height: calc(2 * 100lvh); } }
-  /* a phone shows the lower half of the lock screen: the newest notification over the live activity */
-  @media (max-width: 639px) { [data-moment="pinned-chapters"]:not(.is-live) .tl-stage { height: 184px; display: flex; align-items: flex-end; justify-content: center; } [data-moment="pinned-chapters"]:not(.is-live) .tl-stage .ph { flex: none; --u: 1px; margin-bottom: -2px; } [data-moment="pinned-chapters"]:not(.is-live) .ph__chart { display: none; } }
-  .ph { --u: min(1px, calc((100cqh - 20px) / 456)); width: calc(240 * var(--u)); height: calc(456 * var(--u)); border: calc(7 * var(--u)) solid #0e1414; border-radius: calc(40 * var(--u)); background: #142022; color: #eef3f1; font: 400 calc(12 * var(--u))/1.3 var(--font-text);
-    padding: calc(12 * var(--u)) calc(10 * var(--u)); display: flex; flex-direction: column; gap: calc(8 * var(--u)); overflow: hidden; box-shadow: 0 30px 60px -30px rgb(0 0 0 / .6); }
-  .ph__island { width: 34%; height: calc(18 * var(--u)); border-radius: 99px; background: #050808; margin: 0 auto; flex: none; }
-  #story .ph p { margin: 0; align-self: stretch; grid-column: auto; text-align: center; color: #eef3f1; max-width: none; }
-  #story .ph .ph__day { font-size: calc(12 * var(--u)); color: #b9c7c4; }
-  .ph__clock { font: 500 calc(38 * var(--u))/1 var(--font-display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; margin-top: calc(-4 * var(--u)) !important; }
-  .ph__widget { margin-top: auto; background: rgb(255 255 255 / .08); border-radius: calc(16 * var(--u)); padding: calc(10 * var(--u)); flex: none; }
-  .ph__w-head { display: flex; justify-content: space-between; font-weight: 500; font-size: calc(13 * var(--u)); font-variant-numeric: tabular-nums; }
-  .ph__w-sub { color: #b9c7c4; margin-top: calc(2 * var(--u)); }
-  .ph__chart { display: block; width: 100%; height: calc(70 * var(--u)); margin-top: calc(6 * var(--u)); overflow: visible; }
-  .ph-line { fill: none; stroke: #eef3f1; stroke-width: 1.8; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-  .ph-entry { stroke: #7f9592; stroke-width: 1; stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
-  .ph-liq { stroke: var(--st-liq); stroke-width: 1.4; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
-  .ph-liq-l { fill: var(--st-liq); font: 500 11px var(--font-text); }
-  .ph-gap { fill: none; stroke: #eef3f1; stroke-width: 1.4; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
-  .ph-mon { fill: #eef3f1; }
-  .ph-x line { stroke: var(--st-liq); stroke-width: 2.6; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-  .ph-alarm { fill: #6fa8ff; }
-  .ph__notes { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(6 * var(--u)); }
-  .ph-note { display: grid; grid-template-columns: calc(24 * var(--u)) minmax(0, 1fr); column-gap: calc(8 * var(--u)); background: rgb(40 52 52 / .92); border-radius: calc(14 * var(--u)); padding: calc(8 * var(--u)) calc(10 * var(--u)); }
-  .ph-note__ic { grid-row: 1 / span 2; width: calc(24 * var(--u)); height: calc(24 * var(--u)); border-radius: calc(7 * var(--u)); display: grid; place-items: center; background: #3a4a4a; color: #eef3f1; }
-  .ph-note__ic svg { width: 70%; height: 70%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .ph-note__ic svg circle[fill="currentColor"] { fill: currentColor; stroke: none; }
-  .ph-note__t { display: flex; justify-content: space-between; gap: 6px; font-size: calc(12 * var(--u)); }
-  .ph-note__t b { font-weight: 500; } .ph-note__t time { color: #b9c7c4; white-space: nowrap; }
-  .ph-note__b { font-size: calc(12 * var(--u)); color: #dfe8e6; }
-  .ph-note.is-liq .ph-note__ic { background: var(--st-liq); color: #1b1110; }
-  .ph-note.is-talos .ph-note__ic { background: #2f6bff; color: #fff; }
-  .ph-note.is-ok { box-shadow: inset 0 0 0 1.5px var(--st-ok); background: rgb(36 64 46 / .92); }
-  .ph-note.is-ok .ph-note__ic { background: var(--st-ok); color: #0f2116; }
-  /* each chapter's screen settles as its step opens: the newest notification drops in, the line draws on */
-  [data-moment="pinned-chapters"].is-live .tl-stage .ph__notes > :last-child { transition: transform 520ms cubic-bezier(.22, 1, .36, 1) 160ms, opacity 360ms ease 160ms; }
-  [data-moment="pinned-chapters"].is-live .tl-stage:not(.is-on) .ph__notes > :last-child { transform: translateY(12px); opacity: 0; }
-  @media (prefers-reduced-motion: reduce) { [data-moment="pinned-chapters"] .tl-stage .ph__notes > :last-child { transform: none !important; opacity: 1 !important; transition: none !important; } }
+  /* ---------------------------------------------------------------- the story: one night, played twice. The beats scroll in the
+     left column, one screen each; the monitor holds on the right and its chart follows the scroll (the page's own moment) */
+  #story { height: auto; padding: 0; --st-glow-r: 0; --st-glow-b: .55; --st-glow-a: 0; --st-glow-g: 0;
+    background:
+      radial-gradient(45% 60% at 78% 58%, rgb(47 107 255 / calc(var(--st-glow-b) * .5)), transparent 70%),
+      radial-gradient(40% 55% at 75% 66%, rgb(255 84 104 / calc(var(--st-glow-r) * .55)), transparent 70%),
+      radial-gradient(55% 50% at 96% 8%, rgb(255 176 86 / calc(var(--st-glow-a) * .42)), transparent 70%),
+      radial-gradient(45% 50% at 72% 60%, rgb(61 220 159 / calc(var(--st-glow-g) * .3)), transparent 70%),
+      linear-gradient(180deg, #070b17, #0a1230 55%, #070b17); background-attachment: fixed; }
+  #story > .wrap { display: block; height: auto; }
+  .st-col { position: relative; }
+  .st-side { position: sticky; top: 0; z-index: 3; height: 100svh; margin: 0 0 0 calc(50% + var(--gutter) / 2); width: calc(50% - var(--gutter) / 2);
+    display: flex; align-items: center; padding-top: var(--nav); pointer-events: none; }
+  .st-beat { width: 50%; position: relative; z-index: 1; }
+  .st-beat { height: 100svh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: var(--nav) var(--s-6) 0 0; }
+  .st-beat--first { margin-top: -100svh; justify-content: flex-start; padding-top: calc(var(--nav) + var(--s-6)); }
+  .st-beat--first .st-in { margin-block: auto; }
+  .st-beat:last-child { justify-content: flex-end; padding-bottom: var(--s-10); }
+  #story h2 { margin: 0; font-size: var(--t-h2); line-height: 1; }
+  .st-act { display: inline-flex; align-items: center; gap: var(--s-2); margin-top: var(--s-4); padding: var(--s-1) var(--s-3); border-radius: 999px; border: 1px solid var(--line-strong); font: 500 14px/20px var(--font-mono); color: var(--ink); }
+  .st-act i { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+  #story.is-act2 .st-act i { background: var(--blue); }
+  .st-when { display: flex; align-items: center; gap: var(--s-3); font: 500 14px/20px var(--font-mono); color: var(--muted); margin: 0 0 var(--s-4); }
+  .st-line { margin: 0; font: var(--heavy) clamp(36px, 3.2vw + 14px, 60px)/1 var(--font-display); font-stretch: var(--wide); letter-spacing: -0.04em; color: var(--ink); text-wrap: balance; }
+  .st-beat .st-txt { margin: var(--s-5) 0 0; font-size: 18px; line-height: 28px; color: var(--ink); max-width: 34ch; }
+  .red { color: #ff8796; } .green { color: var(--green); } .blue { color: var(--blue-2); } .amber { color: var(--amber); }
+  .st-line .red { color: var(--red); }
+  #story.is-live .st-beat--rewind .st-in { visibility: hidden; }
 
-  /* two moves: the replay as four bars, in one white pane on the lit ground */
-  #moves .frame { align-self: start; padding: clamp(16px, 3vw, 40px); background: var(--ground-bg); border: 0; }
-  .rp { width: 100%; max-width: 560px; background: #fff; color: #10262a; border-radius: 12px; padding: 20px 22px; box-shadow: 0 0 0 1px rgb(6 82 92 / .12), 0 24px 48px -28px rgb(6 40 46 / .45); font: 400 13px/1.4 var(--font-text); }
-  .rp__h { display: flex; justify-content: space-between; gap: 12px; font-weight: 500; font-size: 14px; margin-bottom: 14px; }
-  .rp__h span { color: #4c6468; font-weight: 400; font-size: 13px; }
-  .rp__rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
-  .rp__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: baseline; }
-  .rp__row b { font-weight: 500; font-size: 22px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
-  .rp__bar { grid-column: 1 / -1; height: 10px; border-radius: 3px; background: #edf2f1; overflow: hidden; }
-  .rp__bar i { display: block; height: 100%; width: var(--w); background: var(--st-liq); border-radius: 3px; }
-  .rp__row.is-talos .rp__name { font-weight: 500; }
-  .rp__zero { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; height: 10px; color: var(--st-ok-ink); font-weight: 500; }
-  .rp__zero svg { width: 16px; height: 16px; flex: none; color: #fff; background: var(--st-ok); border-radius: 50%; padding: 2px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-  .rp__name { display: inline-flex; align-items: center; gap: 6px; }
-  .rp__name svg { width: 14px; height: 14px; flex: none; fill: none; stroke: var(--st-liq-ink); stroke-width: 2.2; stroke-linecap: round; }
+  /* the monitor: the night's real SOL prices */
+  .st-screen { position: relative; width: 100%; overflow: hidden; border-radius: 12px; border: 1px solid rgb(143 176 255 / .16);
+    background: linear-gradient(180deg, rgb(16 28 69 / .78), rgb(7 11 23 / .92)); padding: var(--s-5) var(--s-5) var(--s-4);
+    box-shadow: 0 40px 120px -40px #000, 0 0 120px -30px rgb(47 107 255 / var(--st-glow-b)); }
+  .st-top { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s-4); font: 500 12px/16px var(--font-mono); color: var(--muted); }
+  .st-top .px { display: block; margin-top: var(--s-1); font: 500 30px/36px var(--font-mono); color: var(--ink); letter-spacing: -0.02em; }
+  .st-clock { text-align: right; } .st-clock b { display: block; margin-top: var(--s-1); font: 500 20px/28px var(--font-mono); color: var(--ink); }
+  .st-pos { display: grid; grid-template-columns: auto minmax(0, auto) minmax(0, auto) minmax(0, 1fr); gap: var(--s-5); align-items: center; margin: var(--s-4) 0 var(--s-2);
+    padding: var(--s-3) var(--s-4); border-radius: 8px; background: rgb(7 11 23 / .7); border: 1px solid var(--line); font: 400 12px/16px var(--font-mono); color: var(--muted);
+    transition: border-color .4s var(--curve), box-shadow .4s var(--curve); }
+  .st-pos div { display: grid; gap: var(--s-1); } .st-pos b { font: 500 14px/20px var(--font-mono); color: var(--ink); }
+  .st-chip { font: 500 12px/16px var(--font-mono); color: var(--green); white-space: nowrap; }
+  .st-pnl { font: 500 24px/32px var(--font-mono); color: var(--ink); text-align: right; }
+  .st-pos[data-s="dead"] { border-color: rgb(255 84 104 / .6); box-shadow: 0 0 48px -8px rgb(255 84 104 / .5); }
+  .st-pos[data-s="dead"] .st-chip, .st-pos[data-s="dead"] .st-pnl { color: #ff8796; }
+  .st-pos[data-s="safe"] { border-color: rgb(61 220 159 / .6); box-shadow: 0 0 48px -8px rgb(61 220 159 / .45); }
+  .st-pos[data-s="safe"] .st-pnl { color: var(--green); }
+  .st-svg { display: block; width: 100%; height: auto; }
+  .st-rails { display: flex; align-items: center; gap: var(--s-3); margin-top: var(--s-2); font: 500 12px/16px var(--font-mono); color: var(--muted); opacity: .3; }
+  .st-rails .rc { display: inline-flex; align-items: center; gap: var(--s-2); white-space: nowrap; }
+  .st-rails .rc .ph { color: var(--blue-2); }
+  .st-wire { position: relative; flex: 1; height: 2px; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .st-wire b { position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--blue-2), var(--blue), transparent); transform: translateX(-100%); }
+  .st-flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(70% 70% at 55% 70%, rgb(255 84 104 / .45), transparent 72%); }
+  .st-stamp { position: absolute; left: 50%; top: 56%; pointer-events: none; opacity: 0; transform: translate(-50%, -50%);
+    font: 700 clamp(36px, 3.4vw, 60px)/1 var(--font-display); font-stretch: var(--wide); letter-spacing: -0.03em; color: var(--red); text-shadow: 0 0 32px rgb(255 84 104 / .75), 0 0 2px #000; white-space: nowrap; }
+  .st-stamp.is-ok { color: var(--green); text-shadow: 0 0 32px rgb(61 220 159 / .7), 0 0 2px #000; }
 
-  /* proof: three panels on the lit ground; two screens on the upright tablet, where the cards stack */
-  @media (min-width: 640px) and (max-width: 1279px) { #proof { --h: 2; } }
-  @media (min-width: 640px) and (max-width: 1023px) { #proof .panel { --p-h: 290px; } #moves .frame { --ratio: 70%; } }
-  @media (max-width: 639px) { #moves .frame { --ratio: 0px; } }
-  #proof .panel { --p-h: 236px; }
-  .pf { position: absolute; left: 24px; right: 24px; top: 28px; background: #fff; color: #10262a; border-radius: 12px; padding: 14px 16px; box-shadow: 0 0 0 1px rgb(6 82 92 / .12), 0 20px 40px -24px rgb(6 40 46 / .45); font: 400 13px/1.4 var(--font-text); display: grid; gap: 8px; }
-  .pf__route { display: flex; align-items: center; gap: 8px; font-weight: 500; }
-  .pf__route img { width: 18px; height: 18px; }
-  .pf__route .arw { color: #4c6468; }
-  .pf__rows { list-style: none; margin: 0; padding: 0; }
-  .pf__rows li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid rgb(6 82 92 / .08); font-variant-numeric: tabular-nums; }
-  .pf__rows li span:first-child { color: #4c6468; }
-  .pf__rows li b { font-weight: 500; }
-  .pf__can { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
-  .pf__can li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: start; }
-  .pf__can svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .pf__can .yes svg { color: #06525c; } .pf__can .no svg { color: #4c6468; }
-  .pf__can .t-label { color: #4c6468; margin-top: 4px; }
-  .pf__repo { display: flex; align-items: center; gap: 10px; font-weight: 500; }
-  .pf__repo img { width: 24px; height: 24px; }
-  .pf__repo small { display: block; font-weight: 400; color: #4c6468; font-size: 12px; }
-  .pf__tag { display: inline-flex; height: 22px; align-items: center; padding: 0 8px; border-radius: 99px; background: #f6ece5; color: #6e3b2c; font-size: 12px; font-weight: 500; width: max-content; }
+  /* the rewind: the one full-frame shot, its words lighting one at a time (landing-page-design B11) */
+  .st-rewind { position: absolute; z-index: 5; top: 0; bottom: 0; right: calc((min(100vw - 2 * var(--gut), 1280px) - 100vw) / 2); width: 100vw; display: grid; place-items: center; opacity: 0; visibility: hidden;
+    background: radial-gradient(60% 60% at 50% 50%, #101c45, #04060e); }
+  .st-rewind::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgb(255 255 255 / .035) 0 1px, transparent 1px 4px); }
+  .st-bar { position: absolute; left: 0; right: 0; height: 12svh; background: #000; }
+  .st-bar--t { top: 0; transform: translateY(-100%); } .st-bar--b { bottom: 0; transform: translateY(100%); }
+  .st-rw { position: relative; width: min(100% - 2 * var(--gut), 1280px); }
+  .st-rw p { margin: 0; font: 700 clamp(48px, 7.4vw + 8px, 128px)/1 var(--font-display); font-stretch: var(--wide); letter-spacing: -0.045em; color: var(--ink); }
+  .st-rw p + p { margin-top: var(--s-5); font-size: clamp(30px, 3.2vw + 8px, 60px); }
+  .st-rw .w { opacity: .28; transition: opacity .3s var(--curve); }
+  .st-rw .w.on { opacity: 1; }
+  .st-rw .w.blue.on { color: var(--blue-2); text-shadow: 0 0 40px rgb(47 107 255 / .6); }
+  .st-rw .rwc { display: inline-flex; align-items: center; gap: var(--s-3); margin-top: var(--s-6); font: 500 20px/28px var(--font-mono); color: var(--blue-2); }
+
+  @media (max-width: 1023px) {
+    .st-side { width: 100%; margin-left: 0; align-items: flex-start; padding-top: var(--padt); }
+    .st-beat { width: 100%; justify-content: flex-end; padding: 0 0 var(--s-8); }
+    .st-beat--first { padding-top: 0; }
+    .st-beat--first .st-in { margin-block: var(--s-6) 0; }
+    .st-screen { padding: var(--s-3); }
+    .st-pnl { font-size: 18px; line-height: 28px; }
+    .st-top .px { font-size: 20px; line-height: 28px; } .st-clock b { font-size: 16px; line-height: 24px; }
+    .st-beat .st-txt { font-size: 16px; line-height: 24px; margin-top: var(--s-3); }
+    .st-when { margin-bottom: var(--s-2); }
+  }
+  @media (max-width: 639px) {
+    .st-rails .rc .lng { display: none; } .st-line { font-size: 30px; } #story h2 { font-size: 30px; }
+    .st-pos { grid-template-columns: auto minmax(0, auto) minmax(0, 1fr); gap: var(--s-2) var(--s-3); padding: var(--s-2) var(--s-3); margin-top: var(--s-3); }
+    .st-pos > div:nth-of-type(1) { display: none; }
+    .st-top > span:first-child { font-size: 12px; }
+  }
+
+  /* ---------------------------------------------------------------- the demo account */
+  #demo .grid { align-items: start; }
+  .steps { list-style: none; margin: 0 0 var(--s-6); padding: 0; counter-reset: s; }
+  .steps li { counter-increment: s; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--s-4); align-items: center; padding: var(--s-3) 0; border-bottom: 1px solid var(--line); }
+  .steps li::before { content: counter(s); width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgb(47 107 255 / .5); color: var(--blue-2); font: 500 14px/20px var(--font-mono); }
+  .own { margin-top: var(--s-6); }
+  .own .field label { font: 500 14px/20px var(--font-text); }
+  .own .field { width: 100%; }
+  .own .row { display: flex; width: 100%; gap: var(--s-3); align-items: flex-start; }
+  .own input { flex: 1; min-width: 0; height: 48px; padding: 0 var(--s-4); border-radius: 8px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink); font: 400 16px/24px var(--font-mono); }
+  .own .row .btn { height: 48px; }
+  @media (max-width: 639px) { .replay-row .btn { width: 100%; white-space: normal; } }
+  .own .fine { margin: var(--s-3) 0 0; font-size: 14px; line-height: 20px; color: var(--muted); }
+  .acct { border-radius: 12px; border: 1px solid rgb(143 176 255 / .16); background: linear-gradient(180deg, rgb(16 28 69 / .55), rgb(7 11 23 / .85)); overflow: hidden; font-family: var(--font-mono); }
+  .acct__h { display: flex; justify-content: space-between; align-items: center; gap: var(--s-4); padding: var(--s-4) var(--s-5); border-bottom: 1px solid var(--line); }
+  .who { display: flex; align-items: center; gap: var(--s-3); font-size: 12px; line-height: 16px; color: var(--muted); }
+  .who b { display: block; font: 500 16px/24px var(--font-text); color: var(--ink); }
+  .av { width: 40px; height: 40px; border-radius: 50%; background: conic-gradient(from 200deg, var(--amber), var(--red), var(--blue), var(--green), var(--amber)); flex: none; }
+  .tag { font: 500 12px/16px var(--font-mono); padding: var(--s-1) var(--s-3); border-radius: 999px; background: rgb(255 176 86 / .14); color: var(--amber); }
+  .acct table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
+  .acct th { text-align: left; font: 500 12px/16px var(--font-mono); color: var(--muted); padding: var(--s-3) var(--s-5); border-bottom: 1px solid var(--line); }
+  .acct td { padding: var(--s-3) var(--s-5); border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .acct tr { transition: background-color .3s var(--curve); }
+  .acct tr.is-play { background: rgb(47 107 255 / .09); }
+  .acct td b { display: block; font: 500 16px/24px var(--font-text); color: var(--ink); }
+  .acct td small { color: var(--muted); font-size: 12px; line-height: 16px; }
+  .spark { width: 120px; height: 32px; overflow: visible; }
+  .spark path { fill: none; stroke: #6b7790; stroke-width: 2; stroke-linejoin: round; }
+  .res { height: 32px; }
+  .res > span { height: 32px; display: inline-flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-3); border-radius: 999px; font: 500 12px/16px var(--font-mono); white-space: nowrap; transition: opacity .3s var(--curve), transform .5s var(--curve); }
+  .res .was { background: rgb(255 84 104 / .14); color: var(--red); }
+  .res .now { display: none; }
+  .res .saved { background: rgb(61 220 159 / .14); color: var(--green); }
+  .res .cut { background: rgb(47 107 255 / .18); color: var(--blue-2); }
+  .res .fast { background: rgb(255 255 255 / .07); color: var(--muted); }
+  tr.is-done .res .was { display: none; }
+  tr.is-done .res .now { display: inline-flex; animation: resIn .5s var(--curve) both; }
+  @keyframes resIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .replay-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); margin-top: var(--s-4); }
+  .acct__f { display: flex; justify-content: space-between; align-items: center; gap: var(--s-4); padding: var(--s-4) var(--s-5); background: rgb(7 11 23 / .6); }
+  .tot b { display: block; font: 500 20px/28px var(--font-mono); color: var(--red); }
+  .tot small { color: var(--muted); font: 400 12px/16px var(--font-text); }
+  .tot .after { display: none; } .tot .after b { color: var(--green); }
+  .acct.is-done .tot .before { display: none; } .acct.is-done .tot .after { display: block; }
+  @media (max-width: 1023px) { .acct .c-crash { display: none; } }
+  @media (max-width: 639px) { .acct td, .acct th { padding-inline: var(--s-3); } .res { min-width: 0; } .res > span { font-size: 12px; } .own .row { flex-direction: column; align-items: stretch; } .own input { flex: none; } #demo, #moves { --hm: 2; } #demo > .wrap > .grid { flex: 1 0 auto; align-content: space-between; } }
+  @media (min-width: 640px) and (max-width: 1023px) { #demo { --h: 2; } }
+
+  /* ---------------------------------------------------------------- two moves */
+  #moves .panel { --p-h: 240px; background: radial-gradient(80% 90% at 30% 100%, rgb(47 107 255 / .22), transparent 70%), var(--navy-1); }
+  .mv { position: absolute; inset: var(--s-6) var(--s-6) var(--s-9); display: grid; align-content: center; gap: var(--s-3); font: 500 14px/20px var(--font-mono); color: var(--muted); }
+  .mv__row { display: flex; justify-content: space-between; gap: var(--s-4); }
+  .mv__row b { color: var(--ink); font-weight: 500; position: relative; display: inline-grid; }
+  .mv__row b > * { grid-area: 1 / 1; text-align: right; }
+  .mv__bar { height: 12px; border-radius: 999px; background: rgb(255 255 255 / .08); overflow: hidden; }
+  .mv__bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--blue), var(--blue-2)); transform-origin: left; }
+  .mv__cuts { display: flex; gap: var(--s-2); align-items: flex-end; height: 96px; }
+  .mv__cuts i { flex: 1; height: 100%; border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, var(--blue-2), var(--blue)); transform-origin: bottom; }
+  /* one loop, in the first card: the backup lands, the margin doubles, the line drops (3.2 s, then it holds) */
+  [data-m-loop] .mv__bar i { animation: mvFill var(--m-cycle) var(--curve) infinite; }
+  [data-m-loop] .mv-a { animation: mvA var(--m-cycle) steps(1) infinite; } [data-m-loop] .mv-b { animation: mvB var(--m-cycle) steps(1) infinite; }
+  @keyframes mvFill { 0%, 20% { transform: scaleX(.5); } 45%, 100% { transform: scaleX(1); } }
+  @keyframes mvA { 0% { opacity: 1; } 35% { opacity: 0; } 100% { opacity: 0; } }
+  @keyframes mvB { 0% { opacity: 0; } 35% { opacity: 1; } 100% { opacity: 1; } }
+  .mv-cut-last { opacity: .25; transform: scaleY(.12); }
+  @media (prefers-reduced-motion: reduce) { .mv-a { opacity: 0; } .mv-b { opacity: 1; } }
+  @media (max-width: 639px) { #moves .panel { --p-h: 200px; } }
+
+  /* ---------------------------------------------------------------- proof */
+  #proof { background: radial-gradient(70% 60% at 85% 0%, rgb(47 107 255 / .14), transparent 70%), var(--bg); }
+  #proof .panel { --p-h: 200px; background: var(--navy-1); }
+  .pf { position: absolute; left: var(--s-5); right: var(--s-5); top: var(--s-5); display: grid; gap: var(--s-2); padding: var(--s-4); border-radius: 8px;
+    background: #0d1429; border: 1px solid rgb(143 176 255 / .16); font: 400 12px/16px var(--font-mono); color: var(--muted); }
+  .pf__route { display: flex; align-items: center; gap: var(--s-2); color: var(--ink); font: 500 14px/20px var(--font-mono); }
+  .pf__route img { width: 16px; height: 16px; }
+  .pf ul { list-style: none; margin: 0; padding: 0; }
+  .pf li { display: flex; justify-content: space-between; gap: var(--s-3); padding: var(--s-2) 0; border-top: 1px solid var(--line); }
+  .pf li b { color: var(--ink); font-weight: 500; }
+  .pf .yes .ph { color: var(--green); } .pf .no .ph { color: var(--red); }
+  .pf li.yes, .pf li.no { justify-content: flex-start; align-items: center; }
+  .proof-head { margin-bottom: var(--s-7); align-items: start; }
+  .proof-head h2 { margin: 0 0 var(--s-4); }
+  .figs { row-gap: var(--s-4); }
+  .figs .t-stat { font-family: var(--font-mono); font-weight: 500; color: var(--ink); margin: 0; font-size: clamp(30px, 1.72vw + 23.3px, 48px); line-height: 1; text-shadow: 0 0 32px rgb(47 107 255 / .5); }
+  .figs .t-stat small { font-size: .4em; color: var(--muted); text-shadow: none; }
+  .figs p:not(.t-stat) { margin: var(--s-2) 0 0; }
+  @media (max-width: 1023px) { .figs { margin-top: var(--s-6); } }
+  @media (min-width: 640px) and (max-width: 1023px) { #proof { --h: 2; } }
+  @media (max-width: 639px) { #proof { --hm: 2; } }
+
+  /* the close on Monday's light (the dealt lit ground) */
+  .closing__cta h2 { font-size: clamp(36px, 5.4vw + 12px, 96px); line-height: 1; font-stretch: var(--wide); max-width: 14ch; }
+  .footer--statement .btn--primary { --action: var(--p-action); --action-ink: var(--p-action-ink); }
+  @media (max-width: 359px) { .closing .btn--xl { font-size: 16px; padding-inline: 16px; }
+    .nav:not(.is-open) .nav__actions { display: none; } .nav:not(.is-open) .nav__actions + .nav__toggle { margin-left: auto; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .res > span, .acct tr { transition: none; }
+  }
 </style>
 </head>
 <body>
-<!-- type: software (site-kind software): liquidation backup for Hyperliquid perps traders, sold to traders who hold USDC on Solana
-     deal: hero centred, nav nav-mega, close close-type, footer footer-statement, rhythm space, buttons solid, mark the client's own
-     (initial dealt; Talos's round shield of two circles replaces it), palette teal-on-paper, type geist, radius sharp (fintech),
-     lit ground sand, effect silk-folds in the hero window, grounds dealt bg-dusk (story) and bg-halo (close), both not used: bg-dusk centres its section's grid and
-     breaks the pinned moment, and footer-statement brings its own lit ground
-     moments: pinned-chapters in #story (the brief names it; the dealt letters-assemble had no statement section on this
-     short page): four chapters of one night shown in the space of one; hero entrance: the claim first, then what to do;
-     hover: every link and button answers -->
+<!-- type: software (site-kind software): liquidation backup for perps traders (Hyperliquid perps, backup USDC on Solana)
+     deal: hero dealt triptych, collage, split: none can carry the founder's chosen headline at the size the brief asks for,
+       so the hero is the kit's word composition (oversized h1 on two lines, lead and buttons span-6, four facts span-5 start-8)
+       without a live word; nav nav-mega; footer footer-statement; close close-type; rhythm dark-band dealt again to
+       surface-pairs (an inverse light band contradicts the brief's dark page); buttons arrow; mark wordmark dealt, the
+       client's own round mark kept; palette dealt white-mint-tiles, replaced by the brief's colours through start.mjs brand
+       (deep navy ground, Talos blue accent; red, green and amber roles); type mona (Mona Sans, wide axis, + Geist Mono);
+       radius sharp (fintech); lit ground sand (Monday's light in the close)
+     effect: film-light-leak in the hero, amber
+     moments: counter-rolls on the proof figures (purpose: the real timings land as you read them); the story is the
+       brief's own pinned film (waived in .taste-skill/waivers.json); hero entrance: the line first, then what to do;
+       hover: every link and button answers -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 256 256"><path d="M176.49,95.51a12,12,0,0,1,0,17l-56,56a12,12,0,0,1-17,0l-24-24a12,12,0,1,1,17-17L112,143l47.51-47.52A12,12,0,0,1,176.49,95.51ZM236,128A108,108,0,1,1,128,20,108.12,108.12,0,0,1,236,128Zm-24,0a84,84,0,1,0-84,84A84.09,84.09,0,0,0,212,128Z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 256 256"><path d="M168.49,104.49,145,128l23.52,23.51a12,12,0,0,1-17,17L128,145l-23.51,23.52a12,12,0,0,1-17-17L111,128,87.51,104.49a12,12,0,0,1,17-17L128,111l23.51-23.52a12,12,0,0,1,17,17ZM236,128A108,108,0,1,1,128,20,108.12,108.12,0,0,1,236,128Zm-24,0a84,84,0,1,0-84,84A84.09,84.09,0,0,0,212,128Z"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 256 256"><path d="M219.71,117.38a12,12,0,0,0-7.25-8.52L161.28,88.39l10.59-70.610a12,12,0,0,0-20.64-10l-112,120a12,12,0,0,0,4.31,19.33l51.18,20.47L84.13,238.22a12,12,0,0,0,20.64,10l112-120A12,12,0,0,0,219.71,117.38ZM113.6,203.55l6.27-41.770a12,12,0,0,0-7.41-12.920L68.74,131.37,142.4,52.45l-6.27,41.770a12,12,0,0,0,7.41,12.920l43.72,17.49Z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 256 256"><path d="M234.49,111.07,90.41,22.94A20,20,0,0,0,60,39.87V216.13a20,20,0,0,0,30.41,16.93l144.08-88.13a19.820,19.820,0,0,0,0-33.86ZM84,208.85V47.15L216.16,128Z"/></symbol>
+  <symbol id="i-rewind" viewBox="0 0 256 256"><path d="M228,128a100,100,0,0,1-98.66,100H128a99.39,99.39,0,0,1-68.62-27.29,12,12,0,0,1,16.48-17.45,76,76,0,1,0-1.57-109c-.13.13-.25.25-.39.37L54.89,92H72a12,12,0,0,1,0,24H24a12,12,0,0,1-12-12V56a12,12,0,0,1,24,0V76.72L57.480,57.06A100,100,0,0,1,228,128Z"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 256 256"><path d="M238.78,183.79,98.28,87.65A40.18,40.18,0,0,0,100,76a40,40,0,1,0-15.29,31.450l30,20.56-30,20.56a40,40,0,1,0,3.57,59.74h0A39.73,39.73,0,0,0,100,180a40.18,40.18,0,0,0-1.72-11.66L136,142.54l89.22,61.06a12,12,0,0,0,13.56-19.81ZM71.31,191.33h0A16,16,0,1,1,76,180,16,16,0,0,1,71.31,191.33ZM48.69,87.3a16,16,0,1,1,22.62,0h0A16,16,0,0,1,48.69,87.3Zm112.82,23.24a12,12,0,0,1,3.13-16.68L225.22,52.4a12,12,0,0,1,13.56,19.81l-60.59,41.46a12,12,0,0,1-16.68-3.13Z"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 256 256"><path d="M196,136a16,16,0,1,1-16-16A16,16,0,0,1,196,136Zm40-36v80a32,32,0,0,1-32,32H60a32,32,0,0,1-32-32V60.92A32,32,0,0,1,60,28H192a12,12,0,0,1,0,24H60a8,8,0,0,0-8,8.26v.08A8.32,8.32,0,0,0,60.48,68H204A32,32,0,0,1,236,100Zm-24,0a8,8,0,0,0-8-8H60.48A33.72,33.72,0,0,1,52,90.92V180a8,8,0,0,0,8,8H204a8,8,0,0,0,8-8Z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 256 256"><path d="M225.81,74.65A11.86,11.86,0,0,1,220.3,76a12,12,0,0,1-10.67-6.47,90.1,90.1,0,0,0-32-35.38,12,12,0,1,1,12.8-20.29,115.25,115.25,0,0,1,40.54,44.62A12,12,0,0,1,225.81,74.65ZM46.37,69.53a90.1,90.1,0,0,1,32-35.38A12,12,0,1,0,65.6,13.86,115.25,115.25,0,0,0,25.06,58.48a12,12,0,0,0,5.13,16.17A11.86,11.86,0,0,0,35.7,76,12,12,0,0,0,46.37,69.53Zm173.51,98.35A20,20,0,0,1,204,200H171.81a44,44,0,0,1-87.62,0H52a20,20,0,0,1-15.91-32.12c7.17-9.33,15.73-26.62,15.88-55.94A76,76,0,0,1,204,112C204.15,141.26,212.71,158.55,219.88,167.88ZM147.6,200H108.4a20,20,0,0,0,39.2,0Zm48.74-24c-8.16-13-16.19-33.57-16.34-63.94A52,52,0,1,0,76,112c-.15,30.42-8.18,51-16.34,64Z"/></symbol>
+</svg>
 <header class="nav">
   <div class="wrap nav__bar">
     <a class="skip-link" href="#top">Skip to content</a>
@@ -191,192 +300,187 @@
         <a class="nav__link" href="#story">Story <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         <div class="nav__menu">
           <div class="wrap grid">
-            <div class="menu-col span-3"><p class="t-label">How it works</p><a href="#story">One night<span>A 10x long on Oct 10, 2025</span></a><a href="#moves">Two moves<span>Backup first, then trims</span></a></div>
-            <div class="menu-col span-3"><p class="t-label">What is real</p><a href="#proof">The transfer<span>10 USDC in 8.5 seconds</span></a><a href="#keeper">The keeper<span>What it can and can't do</span></a></div>
+            <div class="menu-col span-3"><p class="t-label">One night</p><a href="#story">The crash<span>A SOL 10x long on Oct 10, 2025</span></a><a href="#demo">The demo account<span>Three liquidations, replayed</span></a></div>
+            <div class="menu-col span-3"><p class="t-label">How it works</p><a href="#moves">Two moves<span>Backup first, then trims</span></a><a href="#proof">What runs today<span>10 USDC in 8.5 seconds</span></a></div>
           </div>
         </div>
       </div>
+      <div class="nav__item"><a class="nav__link" href="#demo">Demo</a></div>
       <div class="nav__item"><a class="nav__link" href="#moves">Moves</a></div>
       <div class="nav__item"><a class="nav__link" href="#proof">Proof</a></div>
     </nav>
     <div class="nav__actions">
-      <a class="nav__link" href="/sandbox">Crash the price</a>
-      <a class="btn btn--primary" href="/check.html">Check your liquidations</a>
+      <a class="btn btn--primary" href="#demo">Try the demo account</a>
     </div>
     <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
   </div>
 </header>
 
 <main id="top">
-  <section class="hero hero--centred" data-enter aria-labelledby="hero-h">
-    <div class="wrap"><div class="hero-text">
-      <div class="hero__c">
-        <a class="pill" href="#proof"><span>10 USDC moved in 8.5 seconds</span><span class="muted">See the transfer</span></a>
-        <h1 id="hero-h">Liquidation backup for perps traders</h1>
-        <p class="hero__lead">Backup USDC waits in your own Solana wallet and lands in your Hyperliquid margin before a liquidation.</p>
-        <div class="btn-row"><a class="btn btn--primary" href="/check.html">Check your liquidations</a><a class="btn btn--secondary" href="/sandbox">Crash the price</a></div>
-      </div>
-      <div class="hero__window" data-fx="silk-folds" data-fx-seed="11" role="img" aria-label="The Talos window: 200 USDC of backup in a Solana wallet, watching a SOL 10x long opened at $196.55 with its liquidation at $181.40">
-        <div class="ly-piece ui tw" aria-hidden="true">
-          <div class="tw__bar"><span class="tw__dots"><i></i><i></i><i></i></span><span><b>Talos</b> · Reserve</span><span class="sp"></span><span>Solana wallet · Hyperliquid perps</span></div>
-          <div class="tw__body">
-            <div class="tw__side">
-              <span class="tw__lab">Backup in your wallet</span>
-              <span class="tw__big">200 USDC</span>
-              <span class="tw__btn">Withdraw</span>
-            </div>
-            <div class="tw__main">
-              <div class="tw__head"><b>SOL 10x long</b><span class="tw__chip">Watching</span></div>
-              <p class="tw__facts"><span>Entry <b>$196.55</b></span><span>Liquidation <b>$181.40</b></span><span>With backup <b>$141</b></span></p>
-              <ol class="tw__plan">
-                <li><span>1</span><div><b>Send the backup over CCTP</b><small>When a fresh Pyth price proves your alarm on-chain</small></div></li>
-                <li><span>2</span><div><b>Then trim 25%, at most once a minute</b><small>Only if the crash outlasts the backup</small></div></li>
-              </ol>
-            </div>
-          </div>
+  <section class="hero hero--word" data-enter aria-labelledby="hero-h">
+    <canvas class="layer" id="heroArt" aria-hidden="true"></canvas>
+    <div class="wrap"><div class="hero-text hero__in">
+      <p class="hero__notice">Oct 10, 2025: <b>$19 billion</b> of crypto positions liquidated in one day</p>
+      <h1 id="hero-h">Don't lose a<br> <span class="hl">right</span> trade.</h1>
+      <div class="grid hero__foot">
+        <div class="span-6">
+          <p class="hero__lead">Talos is liquidation backup for perps traders. Your backup USDC waits in your Solana wallet and lands in your Hyperliquid margin before a crash reaches your line.</p>
+          <div class="btn-row"><a class="btn btn--primary" href="#demo">Try the demo account<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#story">Watch the crash</a></div>
         </div>
+        <dl class="hero__facts hero__facts--col span-6 start-7">
+          <div><dt>Solana to Hyperliquid</dt><dd>8.5 s, real USDC</dd></div>
+          <div><dt>Backup waits in</dt><dd>Your own wallet</dd></div>
+          <div><dt>Keeper can pay</dt><dd>Only your account</dd></div>
+          <div><dt>Two moves</dt><dd>Backup, then trims</dd></div>
+        </dl>
       </div>
     </div></div>
   </section>
 
-  <section class="section" id="story" style="--h: 2" data-moment="pinned-chapters" aria-labelledby="story-h">
-    <div class="wrap mo-pc__grid">
-      <div class="mo-pc__text">
-        <h2 id="story-h">One SOL long on October 10, 2025</h2>
-        <ol class="mo-pc__steps">
-          <li class="mo-pc__step">
-            <h3>You were right about a trade</h3>
-            <p>So you go long SOL at 10x, $196.55, and go to sleep. Simulated on that night’s real prices, Singapore time.</p>
-            <figure class="mo-pc__visual tl-stage"><div class="ui ph" role="img" aria-label="A phone lock screen at 5:11 on Saturday, October 11, Singapore time: a SOL 10x long opened at $196.55, price still near the entry">
-    <div class="ph__island"></div>
-    <p class="ph__day">Saturday, October 11</p>
-    <p class="ph__clock">5:11</p>
-    
-    <div class="ph__widget">
-      <div class="ph__w-head"><span>SOL 10x long</span><span>$195.45</span></div>
-      <div class="ph__w-sub">Opened at $196.55 · liq $181.40</div>
-      <svg class="ph__chart" viewBox="0 0 300 120" preserveAspectRatio="none" aria-hidden="true"><line class="ph-entry" x1="0" x2="300" y1="45.5" y2="45.5"/><line class="ph-liq" x1="0" x2="300" y1="85.0" y2="85.0"/><path class="ph-line" d="M0.0,45.5 L0.5,43.6 L2.3,48.1 L2.5,47.5 L2.6,48.4 L4.6,42.3 L4.9,42.9 L5.3,42.8 L6.9,46.7 L7.4,47.2 L7.7,46.3 L8.9,50.1 L9.9,47.2 L10.2,46.0 L11.0,48.3 L12.3,46.5 L14.0,43.2 L14.8,42.8 L15.1,42.3 L15.8,43.9 L17.3,42.3 L18.4,42.8 L19.2,41.3 L19.7,41.9 L20.5,44.2 L21.9,41.5 L22.2,41.5 L23.3,42.4 L24.0,41.1 L24.7,42.4 L25.6,44.2 L27.1,42.1 L27.6,41.3 L28.8,43.0 L29.6,43.0 L29.8,43.3 L31.9,40.8 L32.1,41.1 L33.9,39.9 L34.4,41.5 L34.5,41.5 L36.0,41.1 L36.7,42.5 L37.0,42.5 L37.5,41.0 L39.5,41.4 L40.1,42.5 L41.6,40.5 L41.9,41.0 L42.4,40.4 L44.2,43.0 L44.4,42.7 L46.7,41.5 L46.8,41.7 L47.7,40.9 L49.3,41.0 L51.5,42.3 L51.8,42.3 L53.3,44.5 L54.1,42.2 L54.2,42.4 L56.5,43.5 L56.7,43.3 L57.9,43.5 L58.7,42.4 L59.2,42.3 L59.3,42.1 L60.7,44.0 L61.6,41.9 L62.1,41.8 L63.9,43.2 L64.1,43.3 L64.4,44.1 L65.3,42.4 L66.6,43.6 L66.7,43.7 L68.5,42.4 L69.0,43.0 L69.2,43.1 L71.3,41.1 L71.5,41.5 L73.6,40.2 L74.0,40.6 L74.1,40.5 L75.8,41.9 L76.4,41.3 L76.9,41.0 L78.7,42.7 L78.9,43.3 L79.2,44.2 L81.0,42.4 L81.4,42.7 L81.5,42.5 L82.0,43.7 L83.8,44.1 L85.2,43.2 L86.1,45.1 L86.3,44.6 L86.5,44.5 L87.6,45.7 L88.8,44.7 L89.9,43.2 L91.2,44.4 L91.4,44.9 L93.5,43.5 L93.7,43.3 L94.7,43.6 L96.0,42.4 L96.2,42.4 L98.3,44.1 L98.6,43.8 L99.9,42.1 L101.1,43.5 L101.4,43.4 L103.4,44.6 L103.6,44.5 L105.7,46.0 L106.0,45.9 L107.0,45.2 L107.7,46.3 L108.5,46.0 L109.5,44.9 L110.8,46.7 L111.0,46.4 L111.8,47.3 L112.8,46.2 L113.4,47.9 L113.6,47.7 L115.7,49.0 L115.9,49.1"/></svg>
-    </div>
-</div></figure>
-          </li>
-          <li class="mo-pc__step">
-            <h3>The 5:14 wick liquidates the trade</h3>
-            <p>The market breaks for a few minutes. SOL drops about $20, then bounces. You are liquidated on the way down.</p>
-            <figure class="mo-pc__visual tl-stage"><div class="ui ph" role="img" aria-label="The lock screen at 5:14: SOL has fallen through the liquidation price and a notification says the position was liquidated for a $100 loss">
-    <div class="ph__island"></div>
-    <p class="ph__day">Saturday, October 11</p>
-    <p class="ph__clock">5:14</p>
-    <ul class="ph__notes"><li class="ph-note is-liq"><span class="ph-note__ic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></span><span class="ph-note__t"><b>Exchange · Liquidated</b><time>5:14</time></span><span class="ph-note__b">Your SOL 10x long was liquidated. −$100.</span></li></ul>
-    <div class="ph__widget">
-      <div class="ph__w-head"><span>SOL 10x long</span><span>$181.25</span></div>
-      <div class="ph__w-sub">Liquidated at $181.40</div>
-      <svg class="ph__chart" viewBox="0 0 300 120" preserveAspectRatio="none" aria-hidden="true"><line class="ph-entry" x1="0" x2="300" y1="45.5" y2="45.5"/><line class="ph-liq" x1="0" x2="300" y1="85.0" y2="85.0"/><path class="ph-line" d="M0.0,45.5 L0.5,43.6 L2.3,48.1 L2.5,47.5 L2.6,48.4 L4.6,42.3 L4.9,42.9 L5.3,42.8 L6.9,46.7 L7.4,47.2 L7.7,46.3 L8.9,50.1 L9.9,47.2 L10.2,46.0 L11.0,48.3 L12.3,46.5 L14.0,43.2 L14.8,42.8 L15.1,42.3 L15.8,43.9 L17.3,42.3 L18.4,42.8 L19.2,41.3 L19.7,41.9 L20.5,44.2 L21.9,41.5 L22.2,41.5 L23.3,42.4 L24.0,41.1 L24.7,42.4 L25.6,44.2 L27.1,42.1 L27.6,41.3 L28.8,43.0 L29.6,43.0 L29.8,43.3 L31.9,40.8 L32.1,41.1 L33.9,39.9 L34.4,41.5 L34.5,41.5 L36.0,41.1 L36.7,42.5 L37.0,42.5 L37.5,41.0 L39.5,41.4 L40.1,42.5 L41.6,40.5 L41.9,41.0 L42.4,40.4 L44.2,43.0 L44.4,42.7 L46.7,41.5 L46.8,41.7 L47.7,40.9 L49.3,41.0 L51.5,42.3 L51.8,42.3 L53.3,44.5 L54.1,42.2 L54.2,42.4 L56.5,43.5 L56.7,43.3 L57.9,43.5 L58.7,42.4 L59.2,42.3 L59.3,42.1 L60.7,44.0 L61.6,41.9 L62.1,41.8 L63.9,43.2 L64.1,43.3 L64.4,44.1 L65.3,42.4 L66.6,43.6 L66.7,43.7 L68.5,42.4 L69.0,43.0 L69.2,43.1 L71.3,41.1 L71.5,41.5 L73.6,40.2 L74.0,40.6 L74.1,40.5 L75.8,41.9 L76.4,41.3 L76.9,41.0 L78.7,42.7 L78.9,43.3 L79.2,44.2 L81.0,42.4 L81.4,42.7 L81.5,42.5 L82.0,43.7 L83.8,44.1 L85.2,43.2 L86.1,45.1 L86.3,44.6 L86.5,44.5 L87.6,45.7 L88.8,44.7 L89.9,43.2 L91.2,44.4 L91.4,44.9 L93.5,43.5 L93.7,43.3 L94.7,43.6 L96.0,42.4 L96.2,42.4 L98.3,44.1 L98.6,43.8 L99.9,42.1 L101.1,43.5 L101.4,43.4 L103.4,44.6 L103.6,44.5 L105.7,46.0 L106.0,45.9 L107.0,45.2 L107.7,46.3 L108.5,46.0 L109.5,44.9 L110.8,46.7 L111.0,46.4 L111.8,47.3 L112.8,46.2 L113.4,47.9 L113.6,47.7 L115.7,49.0 L115.9,49.1 L116.9,48.4 L118.2,50.8 L118.4,49.7 L118.5,49.0 L119.2,56.5 L120.8,51.5 L121.3,51.2 L123.1,57.4 L123.3,57.6 L123.5,57.3 L124.8,62.6 L125.1,62.6 L125.8,61.7 L127.1,58.6 L128.1,64.1 L128.2,65.7 L130.5,71.6 L130.7,72.5 L131.7,72.1 L133.0,78.3 L133.2,77.6 L133.8,80.9 L135.1,67.0 L135.6,68.9 L135.9,68.0 L137.4,75.7 L138.1,72.3 L138.7,68.1 L140.4,77.4 L140.5,79.3 L141.5,85.4"/><g class="ph-x"><line x1="136.5" y1="80.4" x2="146.5" y2="90.4"/><line x1="136.5" y1="90.4" x2="146.5" y2="80.4"/></g></svg>
-    </div>
-</div></figure>
-          </li>
-          <li class="mo-pc__step">
-            <h3>By Monday SOL is back at $208.69</h3>
-            <p>Above your entry. You were right. It didn’t matter.</p>
-            <figure class="mo-pc__visual tl-stage"><div class="ui ph" role="img" aria-label="The lock screen on Monday, October 13: SOL is $208.69, above the entry, but the position was liquidated on Saturday">
-    <div class="ph__island"></div>
-    <p class="ph__day">Monday, October 13</p>
-    <p class="ph__clock">8:00</p>
-    <ul class="ph__notes"><li class="ph-note is-liq"><span class="ph-note__ic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></span><span class="ph-note__t"><b>Exchange · Liquidated</b><time>Sat 5:14</time></span><span class="ph-note__b">Your SOL 10x long was liquidated. −$100.</span></li><li class="ph-note is-alert"><span class="ph-note__ic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 12.5V3.5M4 7.5l4-4 4 4"/></svg></span><span class="ph-note__t"><b>Price alert</b><time>Mon</time></span><span class="ph-note__b">SOL is $208.69. Above your entry.</span></li></ul>
-    <div class="ph__widget">
-      <div class="ph__w-head"><span>SOL 10x long</span><span>$208.69</span></div>
-      <div class="ph__w-sub">Closed Saturday, liquidated</div>
-      <svg class="ph__chart" viewBox="0 0 300 120" preserveAspectRatio="none" aria-hidden="true"><line class="ph-entry" x1="0" x2="300" y1="45.5" y2="45.5"/><line class="ph-liq" x1="0" x2="300" y1="85.0" y2="85.0"/><path class="ph-line" d="M0.0,45.5 L0.5,43.6 L2.3,48.1 L2.5,47.5 L2.6,48.4 L4.6,42.3 L4.9,42.9 L5.3,42.8 L6.9,46.7 L7.4,47.2 L7.7,46.3 L8.9,50.1 L9.9,47.2 L10.2,46.0 L11.0,48.3 L12.3,46.5 L14.0,43.2 L14.8,42.8 L15.1,42.3 L15.8,43.9 L17.3,42.3 L18.4,42.8 L19.2,41.3 L19.7,41.9 L20.5,44.2 L21.9,41.5 L22.2,41.5 L23.3,42.4 L24.0,41.1 L24.7,42.4 L25.6,44.2 L27.1,42.1 L27.6,41.3 L28.8,43.0 L29.6,43.0 L29.8,43.3 L31.9,40.8 L32.1,41.1 L33.9,39.9 L34.4,41.5 L34.5,41.5 L36.0,41.1 L36.7,42.5 L37.0,42.5 L37.5,41.0 L39.5,41.4 L40.1,42.5 L41.6,40.5 L41.9,41.0 L42.4,40.4 L44.2,43.0 L44.4,42.7 L46.7,41.5 L46.8,41.7 L47.7,40.9 L49.3,41.0 L51.5,42.3 L51.8,42.3 L53.3,44.5 L54.1,42.2 L54.2,42.4 L56.5,43.5 L56.7,43.3 L57.9,43.5 L58.7,42.4 L59.2,42.3 L59.3,42.1 L60.7,44.0 L61.6,41.9 L62.1,41.8 L63.9,43.2 L64.1,43.3 L64.4,44.1 L65.3,42.4 L66.6,43.6 L66.7,43.7 L68.5,42.4 L69.0,43.0 L69.2,43.1 L71.3,41.1 L71.5,41.5 L73.6,40.2 L74.0,40.6 L74.1,40.5 L75.8,41.9 L76.4,41.3 L76.9,41.0 L78.7,42.7 L78.9,43.3 L79.2,44.2 L81.0,42.4 L81.4,42.7 L81.5,42.5 L82.0,43.7 L83.8,44.1 L85.2,43.2 L86.1,45.1 L86.3,44.6 L86.5,44.5 L87.6,45.7 L88.8,44.7 L89.9,43.2 L91.2,44.4 L91.4,44.9 L93.5,43.5 L93.7,43.3 L94.7,43.6 L96.0,42.4 L96.2,42.4 L98.3,44.1 L98.6,43.8 L99.9,42.1 L101.1,43.5 L101.4,43.4 L103.4,44.6 L103.6,44.5 L105.7,46.0 L106.0,45.9 L107.0,45.2 L107.7,46.3 L108.5,46.0 L109.5,44.9 L110.8,46.7 L111.0,46.4 L111.8,47.3 L112.8,46.2 L113.4,47.9 L113.6,47.7 L115.7,49.0 L115.9,49.1 L116.9,48.4 L118.2,50.8 L118.4,49.7 L118.5,49.0 L119.2,56.5 L120.8,51.5 L121.3,51.2 L123.1,57.4 L123.3,57.6 L123.5,57.3 L124.8,62.6 L125.1,62.6 L125.8,61.7 L127.1,58.6 L128.1,64.1 L128.2,65.7 L130.5,71.6 L130.7,72.5 L131.7,72.1 L133.0,78.3 L133.2,77.6 L133.8,80.9 L135.1,67.0 L135.6,68.9 L135.9,68.0 L137.4,75.7 L138.1,72.3 L138.7,68.1 L140.4,77.4 L140.5,79.3 L141.5,85.4 L142.8,88.7 L143.0,88.7 L145.0,71.3 L145.5,75.2 L146.0,83.1 L147.8,69.4 L147.9,71.2 L148.9,76.9 L150.4,71.5 L150.9,75.7 L152.9,73.4 L154.5,88.6 L155.3,78.7 L157.5,84.4 L157.8,82.0 L159.3,87.5 L160.3,86.3 L160.4,87.4 L162.2,81.6 L162.7,84.3 L163.4,88.7 L165.2,86.6 L166.5,90.1 L166.8,85.7 L167.7,88.3 L168.0,88.7 L169.2,85.7 L170.1,85.6 L170.3,85.3 L171.5,88.7 L172.6,88.7 L173.9,85.3 L175.1,88.3 L175.2,88.7 L177.4,83.4 L177.5,83.5 L178.4,88.7 L180.0,85.6 L180.2,85.4 L180.7,88.7 L182.5,88.3 L182.6,88.7 L183.6,85.4 L184.9,88.7 L186.4,84.0 L187.4,87.6 L187.6,85.7 L188.1,88.7 L189.9,88.7 L190.8,84.9 L192.3,88.7 L192.5,87.2 L194.8,87.5 L195.6,88.7 L196.1,84.2 L197.3,88.7 L198.1,87.0 L199.7,88.7 L199.9,86.7 L202.2,88.7 L202.8,86.3 L204.7,88.7 L207.0,85.3 L207.1,88.6 L207.8,88.7 L208.3,87.1 L209.6,89.9 L210.9,91.6 L212.1,91.4 L212.9,89.9 L213.2,93.9 L214.5,93.9 L216.3,91.0 L217.0,90.0 L217.2,93.9 L219.5,90.4 L219.6,90.1 L221.6,94.2 L221.9,93.8 L222.1,91.8 L224.2,101.5 L224.4,99.0 L224.5,95.1 L225.9,101.7 L226.8,95.7 L228.0,101.7 L228.3,95.0 L229.3,98.7 L230.0,96.9 L231.0,101.7 L231.8,101.7 L231.9,98.3 L234.2,101.2 L234.7,99.9 L236.2,103.6 L236.7,103.5 L238.8,98.0 L239.2,98.8 L239.8,100.5 L240.0,100.3"/><g class="ph-x"><line x1="136.5" y1="80.4" x2="146.5" y2="90.4"/><line x1="136.5" y1="90.4" x2="146.5" y2="80.4"/></g><path class="ph-gap" d="M240.0,100.3 L300.0,13.9"/><circle class="ph-mon" cx="297.0" cy="13.9" r="3"/></svg>
-    </div>
-</div></figure>
-          </li>
-          <li class="mo-pc__step">
-            <h3>Now run it back with Talos</h3>
-            <p>The backup lands at 5:12:41, 12 seconds after the alarm. Liquidation moves to $141, and on Monday you’re still in.</p>
-            <figure class="mo-pc__visual tl-stage"><div class="ui ph" role="img" aria-label="The same night with Talos: the backup lands at 5:12:41, the liquidation price moves to $141, and on Monday the position is still open and up about $62">
-    <div class="ph__island"></div>
-    <p class="ph__day">Monday, October 13</p>
-    <p class="ph__clock">8:00</p>
-    <ul class="ph__notes"><li class="ph-note is-talos"><span class="ph-note__ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg></span><span class="ph-note__t"><b>Talos</b><time>Sat 5:12:29</time></span><span class="ph-note__b">Alarm crossed. Sending your backup.</span></li><li class="ph-note is-talos"><span class="ph-note__ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg></span><span class="ph-note__t"><b>Talos</b><time>Sat 5:12:41</time></span><span class="ph-note__b">Backup landed. Liquidation moved to $141.</span></li><li class="ph-note is-ok"><span class="ph-note__ic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg></span><span class="ph-note__t"><b>Talos · Still open</b><time>Mon</time></span><span class="ph-note__b">SOL is $208.69. You’re up about $62.</span></li></ul>
-    <div class="ph__widget">
-      <div class="ph__w-head"><span>SOL 10x long</span><span>$208.69</span></div>
-      <div class="ph__w-sub">Still open · liquidation now $141</div>
-      <svg class="ph__chart" viewBox="0 0 300 120" preserveAspectRatio="none" aria-hidden="true"><line class="ph-entry" x1="0" x2="300" y1="45.5" y2="45.5"/><path class="ph-line" d="M0.0,45.5 L0.5,43.6 L2.3,48.1 L2.5,47.5 L2.6,48.4 L4.6,42.3 L4.9,42.9 L5.3,42.8 L6.9,46.7 L7.4,47.2 L7.7,46.3 L8.9,50.1 L9.9,47.2 L10.2,46.0 L11.0,48.3 L12.3,46.5 L14.0,43.2 L14.8,42.8 L15.1,42.3 L15.8,43.9 L17.3,42.3 L18.4,42.8 L19.2,41.3 L19.7,41.9 L20.5,44.2 L21.9,41.5 L22.2,41.5 L23.3,42.4 L24.0,41.1 L24.7,42.4 L25.6,44.2 L27.1,42.1 L27.6,41.3 L28.8,43.0 L29.6,43.0 L29.8,43.3 L31.9,40.8 L32.1,41.1 L33.9,39.9 L34.4,41.5 L34.5,41.5 L36.0,41.1 L36.7,42.5 L37.0,42.5 L37.5,41.0 L39.5,41.4 L40.1,42.5 L41.6,40.5 L41.9,41.0 L42.4,40.4 L44.2,43.0 L44.4,42.7 L46.7,41.5 L46.8,41.7 L47.7,40.9 L49.3,41.0 L51.5,42.3 L51.8,42.3 L53.3,44.5 L54.1,42.2 L54.2,42.4 L56.5,43.5 L56.7,43.3 L57.9,43.5 L58.7,42.4 L59.2,42.3 L59.3,42.1 L60.7,44.0 L61.6,41.9 L62.1,41.8 L63.9,43.2 L64.1,43.3 L64.4,44.1 L65.3,42.4 L66.6,43.6 L66.7,43.7 L68.5,42.4 L69.0,43.0 L69.2,43.1 L71.3,41.1 L71.5,41.5 L73.6,40.2 L74.0,40.6 L74.1,40.5 L75.8,41.9 L76.4,41.3 L76.9,41.0 L78.7,42.7 L78.9,43.3 L79.2,44.2 L81.0,42.4 L81.4,42.7 L81.5,42.5 L82.0,43.7 L83.8,44.1 L85.2,43.2 L86.1,45.1 L86.3,44.6 L86.5,44.5 L87.6,45.7 L88.8,44.7 L89.9,43.2 L91.2,44.4 L91.4,44.9 L93.5,43.5 L93.7,43.3 L94.7,43.6 L96.0,42.4 L96.2,42.4 L98.3,44.1 L98.6,43.8 L99.9,42.1 L101.1,43.5 L101.4,43.4 L103.4,44.6 L103.6,44.5 L105.7,46.0 L106.0,45.9 L107.0,45.2 L107.7,46.3 L108.5,46.0 L109.5,44.9 L110.8,46.7 L111.0,46.4 L111.8,47.3 L112.8,46.2 L113.4,47.9 L113.6,47.7 L115.7,49.0 L115.9,49.1 L116.9,48.4 L118.2,50.8 L118.4,49.7 L118.5,49.0 L119.2,56.5 L120.8,51.5 L121.3,51.2 L123.1,57.4 L123.3,57.6 L123.5,57.3 L124.8,62.6 L125.1,62.6 L125.8,61.7 L127.1,58.6 L128.1,64.1 L128.2,65.7 L130.5,71.6 L130.7,72.5 L131.7,72.1 L133.0,78.3 L133.2,77.6 L133.8,80.9 L135.1,67.0 L135.6,68.9 L135.9,68.0 L137.4,75.7 L138.1,72.3 L138.7,68.1 L140.4,77.4 L140.5,79.3 L141.5,85.4 L142.8,88.7 L143.0,88.7 L145.0,71.3 L145.5,75.2 L146.0,83.1 L147.8,69.4 L147.9,71.2 L148.9,76.9 L150.4,71.5 L150.9,75.7 L152.9,73.4 L154.5,88.6 L155.3,78.7 L157.5,84.4 L157.8,82.0 L159.3,87.5 L160.3,86.3 L160.4,87.4 L162.2,81.6 L162.7,84.3 L163.4,88.7 L165.2,86.6 L166.5,90.1 L166.8,85.7 L167.7,88.3 L168.0,88.7 L169.2,85.7 L170.1,85.6 L170.3,85.3 L171.5,88.7 L172.6,88.7 L173.9,85.3 L175.1,88.3 L175.2,88.7 L177.4,83.4 L177.5,83.5 L178.4,88.7 L180.0,85.6 L180.2,85.4 L180.7,88.7 L182.5,88.3 L182.6,88.7 L183.6,85.4 L184.9,88.7 L186.4,84.0 L187.4,87.6 L187.6,85.7 L188.1,88.7 L189.9,88.7 L190.8,84.9 L192.3,88.7 L192.5,87.2 L194.8,87.5 L195.6,88.7 L196.1,84.2 L197.3,88.7 L198.1,87.0 L199.7,88.7 L199.9,86.7 L202.2,88.7 L202.8,86.3 L204.7,88.7 L207.0,85.3 L207.1,88.6 L207.8,88.7 L208.3,87.1 L209.6,89.9 L210.9,91.6 L212.1,91.4 L212.9,89.9 L213.2,93.9 L214.5,93.9 L216.3,91.0 L217.0,90.0 L217.2,93.9 L219.5,90.4 L219.6,90.1 L221.6,94.2 L221.9,93.8 L222.1,91.8 L224.2,101.5 L224.4,99.0 L224.5,95.1 L225.9,101.7 L226.8,95.7 L228.0,101.7 L228.3,95.0 L229.3,98.7 L230.0,96.9 L231.0,101.7 L231.8,101.7 L231.9,98.3 L234.2,101.2 L234.7,99.9 L236.2,103.6 L236.7,103.5 L238.8,98.0 L239.2,98.8 L239.8,100.5 L240.0,100.3"/><path class="ph-gap" d="M240.0,100.3 L300.0,13.9"/><circle class="ph-mon" cx="297.0" cy="13.9" r="3"/><circle class="ph-alarm" cx="123.1" cy="57.4" r="4"/></svg>
-    </div>
-</div></figure>
-          </li>
-        </ol>
-      </div>
-      <div class="mo-pc__visuals frame"></div>
-    </div>
-  </section>
-
-  <section class="section g2m" id="moves" aria-labelledby="moves-h">
-    <div class="wrap grid grid--top">
-        <div class="span-5 stack-6">
-          <h2 id="moves-h">Talos moves money first, then size</h2>
-          <p class="t-lead">Your backup goes in first, so the whole trade stays open. If the crash outlasts it and you opted in, Talos trims the position 25% at a time instead of letting it be liquidated.</p>
-          <p>The October 10, 2025 replay: 864 simulated positions, the same money in every lane. Survivors that needed cuts kept 27 to 75% of their size.</p>
+  <section class="section" id="story" aria-labelledby="story-h">
+    <div class="wrap">
+      <div class="st-col">
+      <div class="st-side">
+        <div class="st-screen ui" role="img" aria-label="SOL perp on Oct 10, 2025, real prices: a 10x long from $196.55. Without Talos it is liquidated at $181.25 at 05:14. With Talos the backup lands at 05:12:41, the liquidation line drops to $160.40, and on Monday SOL is $208.69 with the trade still open, up $618.">
+          <div class="st-top" aria-hidden="true"><span>SOL perp · Oct 10, 2025 · real prices<span class="px" id="stPx">$196.55</span></span><span class="st-clock">Clock<b id="stClock">Fri night</b></span></div>
+          <div class="st-pos" id="stPos" data-s="open" aria-hidden="true">
+            <span class="st-chip" id="stChip">Open</span>
+            <div><span>Margin</span><b id="stMg">$1,000</b></div>
+            <div><span>Liq. price</span><b id="stLq">$181.25</b></div>
+            <span class="st-pnl" id="stPnl">+$0</span>
+          </div>
+          <svg class="st-svg" id="storySvg" viewBox="0 0 1000 520" aria-hidden="true"></svg>
+          <div class="st-rails" id="stRails" aria-hidden="true"><span class="rc"><svg class="ph"><use href="#i-wallet"/></svg><span class="lng">Solana wallet · </span>$1,000 backup</span><span class="st-wire"><b id="stPulse"></b></span><span class="rc"><svg class="ph"><use href="#i-bolt"/></svg><span class="lng">Hyperliquid </span>margin</span></div>
+          <div class="st-flash" id="stFlash" aria-hidden="true"></div>
+          <div class="st-stamp" id="stStamp" aria-hidden="true">Liquidated</div>
         </div>
-        <div class="frame frame--split span-6 start-7" role="img" aria-label="Liquidated of 864 simulated positions on the October 10, 2025 replay: no backup 375, three times the margin parked on the exchange 84, Talos backup only 84, Talos backup and cuts 0">
-          <div class="ui rp" aria-hidden="true">
-            <div class="rp__h">Liquidated, of 864 positions<span>Oct 10, 2025 replay</span></div>
-            <ul class="rp__rows">
-              <li class="rp__row"><span class="rp__name"><svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>No backup</span><b>375</b><span class="rp__bar"><i style="--w: 100%"></i></span></li>
-              <li class="rp__row"><span class="rp__name"><svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>3x margin parked on the exchange</span><b>84</b><span class="rp__bar"><i style="--w: 22.4%"></i></span></li>
-              <li class="rp__row is-talos"><span class="rp__name"><svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>Talos backup only</span><b>84</b><span class="rp__bar"><i style="--w: 22.4%"></i></span></li>
-              <li class="rp__row is-talos"><span class="rp__name">Talos backup, then cuts</span><b>0</b><span class="rp__zero"><svg viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg>None liquidated</span></li>
-            </ul>
+        <div class="st-rewind" id="stRewind" aria-hidden="true">
+          <i class="st-bar st-bar--t"></i><i class="st-bar st-bar--b"></i>
+          <div class="st-rw">
+            <p><span class="w">Run</span> <span class="w">it</span> <span class="w">back.</span></p>
+            <p><span class="w">Same</span> <span class="w">night.</span> <span class="w">Same</span> <span class="w">prices.</span> <span class="w blue">With</span> <span class="w blue">Talos.</span></p>
+            <span class="rwc"><svg class="ph"><use href="#i-rewind"/></svg><span id="stRwClock">05:14:21</span></span>
           </div>
         </div>
+      </div>
+        <div class="st-beat st-beat--first" data-b="0">
+          <div><h2 id="story-h">A liquidation, played twice</h2><span class="st-act"><i></i><span id="stAct">Without Talos</span></span></div>
+          <div class="st-in"><p class="st-when">Friday night</p><p class="st-line">You're right about SOL.</p><p class="st-txt">You go long, 10x, at $196.55. $1,000 of your money controls $10,000 of SOL. Then you go to bed.</p></div>
+        </div>
+        <div class="st-beat" data-b="1"><div class="st-in"><p class="st-when">05:12, Saturday</p><p class="st-line">The market <span class="red">breaks.</span></p><p class="st-txt">A shock sends SOL down 10% in minutes. Prices everywhere fall faster than anyone can react. You're asleep.</p></div></div>
+        <div class="st-beat" data-b="2"><div class="st-in"><p class="st-when">05:14, Saturday</p><p class="st-line"><span class="red">Liquidated.</span></p><p class="st-txt">SOL touches $181.25. The exchange closes your position to cover the loan. Your $1,000 is gone in one tick.</p></div></div>
+        <div class="st-beat" data-b="3"><div class="st-in"><p class="st-when">Monday</p><p class="st-line">SOL is back at <span class="amber">$208.</span></p><p class="st-txt">Above where you bought. You'd be up $618. <span class="red">You were right. It didn't matter.</span></p></div></div>
+        <div class="st-beat st-beat--rewind" data-b="r"><div class="st-in"><p class="st-when">Run it back</p><p class="st-line">Same night. Same prices. <span class="blue">With Talos.</span></p></div></div>
+        <div class="st-beat" data-b="4"><div class="st-in"><p class="st-when">05:12:29, same night</p><p class="st-line">Talos sees it <span class="blue">coming.</span></p><p class="st-txt">The price is racing toward your liquidation line. Talos fires the alarm before it gets there.</p></div></div>
+        <div class="st-beat" data-b="5"><div class="st-in"><p class="st-when">05:12:41, 12 seconds later</p><p class="st-line">The backup <span class="blue">lands.</span></p><p class="st-txt">$1,000 moves from your Solana wallet into your margin. Your liquidation line drops to $160.40, under the whole crash.</p></div></div>
+        <div class="st-beat" data-b="6"><div class="st-in"><p class="st-when">Monday</p><p class="st-line"><span class="green">Still in the trade.</span></p><p class="st-txt">The wick passes. Your position never closed. You were right, and this time it paid: <span class="green">+$618.</span></p></div></div>
+      </div>
     </div>
   </section>
 
-  <section class="section ground-surface" id="proof" style="--hm: 2" aria-labelledby="proof-h">
+  <section class="section ground-surface" id="demo" aria-labelledby="demo-h">
     <div class="wrap">
       <div class="section-head">
-        <h2 id="proof-h">What Talos runs today. <span class="muted">Unaudited hackathon code.</span></h2>
+        <h2 id="demo-h">Replay three liquidations on a demo account</h2>
+        <p class="t-lead">A made up account, liquidated three times. Replay each crash second by second with a backup waiting.</p>
       </div>
       <div class="grid">
-        <article class="card card--row card--open span-4">
-          <h3>Moved 10 USDC in 8.5 seconds</h3>
-          <p>One hand-sent mainnet transfer, n = 1. Not yet a keeper rescue. <a class="link" href="https://solscan.io/tx/21euaoadesCNG3a6m1Dx2JgMizossJeGpLVatwf9DZpAGyrcgWQJzNiRFEZzcNcij9fJcqshKRW5aDa5dy4weD6p">See it on Solscan</a></p>
-          <div class="panel" role="img" aria-label="10 USDC sent from Solana, 9.70 USDC credited to a Hyperliquid perps balance 8.5 seconds after the Solana block">
-            <div class="ui pf" aria-hidden="true">
-              <div class="pf__route"><img data-icon="si:solana" src="assets/icons/solana.svg" alt="" width="18" height="18" loading="lazy">Solana <span class="arw">→</span> Hyperliquid perps</div>
-              <ul class="pf__rows">
-                <li><span>Sent</span><b>10.00 USDC</b></li>
-                <li><span>Credited</span><b>9.70 USDC</b></li>
-                <li><span>After the Solana block</span><b>8.5 s</b></li>
-              </ul>
+        <div class="span-6">
+          <ol class="steps">
+            <li><span>We find every time the account was <b>liquidated</b>.</span></li>
+            <li><span>We rewind to the hour before and replay the <b>real prices</b>.</span></li>
+            <li><span>First with the <b>backup only</b>, then with <b>backup plus trims</b>.</span></li>
+          </ol>
+          <form class="form own" action="/check.html" method="get" novalidate>
+            <div class="field"><label for="addr">Or check your own Hyperliquid address. Read only, nothing to sign.</label>
+              <div class="row"><input id="addr" name="address" type="text" placeholder="0x…" autocomplete="off" spellcheck="false" required pattern="0x[0-9a-fA-F]{40}" aria-describedby="addr-err"><button class="btn btn--secondary" type="submit">Check my address</button></div>
+              <p class="field__error" id="addr-err" hidden>Write a Hyperliquid address: 0x and 40 letters or digits.</p></div>
+            <p class="form__status" role="status" data-form-status></p>
+          </form>
+        </div>
+        <div class="span-6 start-7" id="acctWrap">
+          <div class="acct ui" id="acct">
+            <div class="acct__h"><div class="who"><span class="av" aria-hidden="true"></span><div><b>demo.trader</b>0x7a3f…c91e · perps account</div></div><span class="tag">Demo · simulation</span></div>
+            <table>
+              <thead><tr><th scope="col">Position</th><th scope="col" class="c-crash">Crash</th><th scope="col">Result</th></tr></thead>
+              <tbody>
+                <tr data-r="saved"><td><b>SOL 10x long</b><small>Oct 10, 2025 · −$1,000</small></td><td class="c-crash"><svg class="spark" viewBox="0 0 120 32" aria-hidden="true"><path d="M0,8 L18,9 30,7 42,10 52,26 58,29 64,22 76,13 90,9 120,5"/></svg></td><td><div class="res"><span class="was"><svg class="ph" aria-hidden="true"><use href="#i-x"/></svg>Liquidated</span><span class="now saved"><svg class="ph" aria-hidden="true"><use href="#i-check"/></svg>Saved by backup</span></div></td></tr>
+                <tr data-r="cut"><td><b>ETH 15x long</b><small>Oct 10, 2025 · −$640</small></td><td class="c-crash"><svg class="spark" viewBox="0 0 120 32" aria-hidden="true"><path d="M0,6 L20,8 34,7 44,15 54,28 62,30 72,27 86,21 104,14 120,11"/></svg></td><td><div class="res"><span class="was"><svg class="ph" aria-hidden="true"><use href="#i-x"/></svg>Liquidated</span><span class="now cut"><svg class="ph" aria-hidden="true"><use href="#i-cut"/></svg>Kept 75% of size</span></div></td></tr>
+                <tr data-r="fast"><td><b>DOGE 20x long</b><small>Nov 3, 2025 · −$300</small></td><td class="c-crash"><svg class="spark" viewBox="0 0 120 32" aria-hidden="true"><path d="M0,7 L30,8 46,7 50,30 54,28 70,24 120,20"/></svg></td><td><div class="res"><span class="was"><svg class="ph" aria-hidden="true"><use href="#i-x"/></svg>Liquidated</span><span class="now fast"><svg class="ph" aria-hidden="true"><use href="#i-bolt"/></svg>Too fast, lost anyway</span></div></td></tr>
+              </tbody>
+            </table>
+            <div class="acct__f"><div class="tot"><span class="before"><b>−$1,940</b><small>lost to 3 liquidations</small></span><span class="after"><b>2 of 3 kept open</b><small>$1,640 of positions still in the trade</small></span></div><span class="tag">Simulation</span></div>
+          </div>
+          <div class="replay-row"><button class="btn btn--primary" id="replay" type="button"><svg class="ph" aria-hidden="true"><use href="#i-play"/></svg><span>Replay these nights with Talos</span></button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ground-surface" id="moves" aria-labelledby="moves-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="moves-h">Two moves. Backup first, size second.</h2>
+        <p class="t-lead">You set it up once. Your backup sits in your own Solana wallet, and a keeper watches your position every second.</p>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-6 m-nolift">
+          <h3>Talos sends the backup first</h3>
+          <p>When the price runs at your line, your backup USDC moves into your Hyperliquid margin and the line drops away.</p>
+          <div class="panel" data-m-loop role="img" aria-label="The margin goes from $1,000 to $2,000 and the liquidation price drops from $181.25 to $160.40">
+            <div class="mv" aria-hidden="true">
+              <div class="mv__row"><span>Margin</span><b><span class="mv-a">$1,000</span><span class="mv-b">$2,000</span></b></div>
+              <div class="mv__bar"><i></i></div>
+              <div class="mv__row"><span>Liq. price</span><b><span class="mv-a red">$181.25</span><span class="mv-b green">$160.40</span></b></div>
             </div>
           </div>
         </article>
-        <article class="card card--row card--open span-4 m-nolift" id="keeper">
-          <h3>Pays only your own address</h3>
-          <p>You can withdraw any time. The keeper moves money to one place.</p>
-          <div class="panel" role="img" aria-label="The keeper can send your backup to your own Hyperliquid address and trim in 25% steps if you opt in; it cannot send money anywhere else or withdraw your reserve">
-            <div class="ui pf" aria-hidden="true">
-              <ul class="pf__can">
-                <li class="yes"><svg viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span>Send your backup to your Hyperliquid margin</span></li>
-                <li class="yes"><svg viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg><span>Trim 25% steps, if you opt in</span></li>
-                <li class="no"><svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg><span>Send money to any other address</span></li>
-                <li class="no"><svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg><span>Withdraw your reserve</span></li>
-              </ul>
+        <article class="card card--row card--open span-6 m-nolift">
+          <h3>Trims 25% when the backup runs out</h3>
+          <p>If you opt in and the crash outlasts the backup, Talos closes 25% of the position instead of losing all of it.</p>
+          <div class="panel" role="img" aria-label="Four equal bars, the last one trimmed: 75% of the position kept open">
+            <div class="mv" aria-hidden="true">
+              <div class="mv__cuts"><i></i><i></i><i></i><i class="mv-cut-last"></i></div>
+              <div class="mv__row"><span>Size kept</span><b>75%</b></div>
             </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="proof" aria-labelledby="proof-h">
+    <div class="wrap">
+      <div class="grid proof-head">
+        <div class="span-6">
+          <h2 id="proof-h">Backup transfers already run on mainnet</h2>
+          <p class="t-lead">Your backup stays in your wallet until it is needed, and you can withdraw it any time.</p>
+        </div>
+        <div class="span-6 start-7 grid figs" data-moment="counter-rolls">
+          <div class="span-6"><p class="t-stat">8.5<small> s</small></p><p class="t-small muted">10 USDC, Solana to Hyperliquid, mainnet</p></div>
+          <div class="span-6"><p class="t-stat">1.1<small> s</small></p><p class="t-small muted">alarm to confirmed rescue, devnet sandbox</p></div>
+        </div>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-4 m-nolift">
+          <h3>Mainnet transfer of 10 USDC</h3>
+          <p>From a Solana wallet into a Hyperliquid account, end to end.</p>
+          <div class="panel" role="img" aria-label="10 USDC sent from Solana and credited to a Hyperliquid account 8.5 seconds later">
+            <div class="pf" aria-hidden="true"><span class="pf__route"><img src="assets/icons/solana.svg" alt="" width="16" height="16" loading="lazy">Solana → Hyperliquid</span><ul><li><span>Sent</span><b>10 USDC</b></li><li><span>Mainnet, end to end</span><b>8.5 s</b></li></ul></div>
           </div>
         </article>
         <article class="card card--row card--open span-4 m-nolift">
-          <h3>Read the Talos code before you deposit</h3>
-          <p>Talos is a hackathon project. Nobody has audited the program or the keeper yet.</p>
-          <div class="panel" role="img" aria-label="The Talos repository on GitHub, private for now, marked unaudited">
-            <div class="ui pf" aria-hidden="true">
-              <div class="pf__repo"><img data-icon="github" class="ic-ink" src="assets/icons/github.svg" alt="" width="24" height="24" loading="lazy"><span>patrick-steve/talos<small>Private for now</small></span></div>
-              <ul class="pf__rows">
-                <li><span>Vault program</span><b>Solana</b></li>
-                <li><span>Keeper</span><b>TypeScript</b></li>
-              </ul>
-              <span class="pf__tag">Unaudited</span>
-            </div>
+          <h3>Sandbox rescue in 1.1 seconds</h3>
+          <p>Crash the price on devnet and watch the alarm turn into a rescue. <a class="link" href="/sandbox">Crash the price yourself</a></p>
+          <div class="panel" role="img" aria-label="On the devnet sandbox the alarm fires and the rescue confirms 1.1 seconds later">
+            <div class="pf" aria-hidden="true"><span class="pf__route"><svg class="ph"><use href="#i-bell"/></svg>Devnet sandbox</span><ul><li><span>Alarm fired</span><b>0.0 s</b></li><li><span>Rescue confirmed</span><b>1.1 s</b></li></ul></div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-4 m-nolift">
+          <h3>Keeper pays only your account</h3>
+          <p>The keeper can move your backup to one place: your own margin.</p>
+          <div class="panel" role="img" aria-label="The keeper can send your backup to your own Hyperliquid margin; it cannot send money to any other address">
+            <div class="pf" aria-hidden="true"><ul><li class="yes"><svg class="ph"><use href="#i-check"/></svg>&nbsp;Send to your own margin</li><li class="no"><svg class="ph"><use href="#i-x"/></svg>&nbsp;Send anywhere else</li></ul></div>
           </div>
         </article>
       </div>
@@ -388,10 +492,10 @@
   <div class="wrap">
     <div class="closing__cta close--type">
       <div class="section-head">
-        <h2 id="close-h">See which liquidations Talos would have caught</h2>
-        <p>Paste a Hyperliquid address and see what a backup would have done.</p>
+        <h2 id="close-h">Next time you're right, stay in.</h2>
+        <p>Replay the demo account and see which of its liquidations a backup would have caught.</p>
       </div>
-      <a class="btn btn--primary btn--xl btn--wide" href="/check.html">Check your liquidations<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+      <a class="btn btn--primary btn--xl btn--wide" href="#demo">Try the demo account<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
     </div>
     <div class="closing__links">
       <div class="grid">
@@ -399,13 +503,12 @@
           <a class="nav__logo" href="#top"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="4.2" fill="currentColor"/></svg>Talos</a>
           <p class="footer__lede">Backup margin for Hyperliquid perps, held in your own Solana wallet.</p>
         </div>
-        <div class="span-2 footer__col"><h3>Product</h3><ul><li><a href="#story">Story</a></li><li><a href="#moves">Moves</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>Proof</h3><ul><li><a href="#proof">Transfer</a></li><li><a href="#keeper">Keeper</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>Try</h3><ul><li><a href="/sandbox">Test-mode crash</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>Code</h3><ul><li><a href="https://github.com/patrick-steve/talos">GitHub</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Story</h3><ul><li><a href="#story">The crash</a></li><li><a href="#demo">Demo</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Product</h3><ul><li><a href="#moves">Moves</a></li><li><a href="#proof">Proof</a></li></ul></div>
+        <div class="span-4 footer__col"><h3>Try</h3><ul><li><a href="/sandbox">Crash the price yourself</a></li></ul></div>
       </div>
       <div class="footer__legal">
-        <span>&copy; 2026 Talos · Hackathon project, unaudited · Product names and logos are trademarks of their owners</span>
+        <span>&copy; 2026 Talos · Hackathon project, unaudited · Replays are simulations of past prices, not a promise about your next trade · Product names and logos are trademarks of their owners</span>
         <div class="socials"></div>
       </div>
     </div>
@@ -415,5 +518,234 @@
 <script type="module" src="assets/system.js"></script>
 <script type="module" src="assets/motion/motion.js"></script>
 <script type="module" src="assets/layout/layout.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script>
+(() => {
+const D = {"crash":[[0,196.55],[3,197.3],[14,195.57],[15,195.79],[16,195.45],[28,197.8],[30,197.57],[32,197.59],[42,196.09],[45,195.9],[47,196.25],[54,194.78],[60,195.91],[62,196.35],[67,195.5],[75,196.17],[85,197.44],[90,197.61],[92,197.78],[96,197.17],[105,197.77],[112,197.58],[117,198.15],[120,197.94],[125,197.04],[133,198.1],[135,198.1],[142,197.73],[146,198.25],[150,197.76],[156,197.04],[165,197.86],[168,198.16],[175,197.5],[180,197.51],[181,197.42],[194,198.37],[195,198.26],[206,198.71],[209,198.1],[210,198.08],[219,198.26],[223,197.72],[225,197.72],[228,198.28],[240,198.14],[244,197.72],[253,198.48],[255,198.29],[258,198.5],[269,197.52],[270,197.62],[284,198.11],[285,198.01],[290,198.34],[300,198.29],[313,197.77],[315,197.8],[324,196.96],[329,197.83],[330,197.76],[344,197.34],[345,197.42],[352,197.32],[357,197.74],[360,197.8],[361,197.85],[369,197.12],[375,197.93],[378,197.99],[389,197.45],[390,197.39],[392,197.11],[397,197.76],[405,197.27],[406,197.24],[417,197.73],[420,197.5],[421,197.48],[434,198.25],[435,198.11],[448,198.59],[450,198.42],[451,198.49],[461,197.95],[465,198.18],[468,198.27],[479,197.65],[480,197.42],[482,197.07],[493,197.75],[495,197.63],[496,197.7],[499,197.24],[510,197.11],[518,197.45],[524,196.72],[525,196.9],[526,196.93],[533,196.47],[540,196.87],[547,197.44],[555,196.97],[556,196.8],[569,197.34],[570,197.41],[576,197.27],[584,197.76],[585,197.76],[598,197.08],[600,197.22],[608,197.86],[615,197.34],[617,197.37],[629,196.89],[630,196.95],[643,196.36],[645,196.41],[651,196.68],[655,196.25],[660,196.38],[666,196.79],[674,196.08],[675,196.21],[680,195.88],[686,196.28],[690,195.65],[691,195.73],[704,195.22],[705,195.19],[711,195.45],[719,194.54],[720,194.93],[721,195.2],[725,192.35],[735,194.24],[738,194.38],[749,192],[750,191.92],[751,192.03],[759,190],[761,190],[765,190.36],[773,191.52],[779,189.41],[780,188.8],[794,186.57],[795,186.19],[801,186.37],[809,184],[810,184.24],[814,183],[822,188.32],[825,187.6],[827,187.94],[836,185],[840,186.29],[844,187.9],[854,184.33],[855,183.61],[861,181.25],[869,180],[870,180],[882,186.66],[885,185.19],[888,182.16],[899,187.39],[900,186.7],[906,184.51],[915,186.61],[918,185],[930,185.87],[940,180.04],[945,183.85],[958,181.64],[960,182.56],[969,180.45],[975,180.91],[976,180.51],[987,182.73],[990,181.69],[994,180],[1005,180.82],[1013,179.45],[1015,181.15],[1020,180.14],[1022,180],[1029,181.14],[1035,181.19],[1036,181.31],[1043,180],[1050,180],[1058,181.29],[1065,180.17],[1066,180],[1079,182.02],[1080,182],[1085,180],[1095,181.19],[1096,181.28],[1099,180],[1110,180.15],[1111,180],[1117,181.25],[1125,180],[1134,181.8],[1140,180.42],[1141,181.13],[1144,180],[1155,180],[1161,181.44],[1170,180],[1171,180.57],[1185,180.47],[1190,180],[1193,181.74],[1200,180],[1205,180.65],[1215,180],[1216,180.76],[1230,180],[1234,180.93],[1245,180],[1259,181.31],[1260,180.03],[1264,180],[1267,180.6],[1275,179.55],[1283,178.88],[1290,178.97],[1295,179.54],[1297,178],[1305,178],[1316,179.13],[1320,179.5],[1321,178],[1335,179.36],[1336,179.45],[1348,177.89],[1350,178.05],[1351,178.81],[1364,175.11],[1365,176.05],[1366,177.55],[1374,175],[1380,177.32],[1387,175],[1389,177.58],[1395,176.17],[1399,176.86],[1405,175],[1410,175],[1411,176.33],[1425,175.22],[1428,175.71],[1437,174.28],[1440,174.34],[1453,176.43],[1455,176.14],[1459,175.46],[1460,175.56]],"rec":[175.48,175.82,177.48,177.48,177.96,179.69,181.93,182.28,182.87,182.01,183.59,183.55,183.95,184.45,185.41,187.94,188.31,188.88,189.48,188.6,189.5,190.88,191.72,192.59,193.22,192.0,193.73,194.43,194.63,194.48,195.64,195.39,197.61,197.97,197.85,197.88,199.5,199.35,200.37,200.75,200.62,200.9,201.64,201.79,201.78,202.42,203.57,202.83,203.22,204.4,204.28,204.96,205.21,205.37,206.46,205.82,206.35,206.4,207.11,206.99,207.31,207.89,207.7,208.09,208.54,208.04,208.15,208.38,208.83,208.69],"alarm":749,"land":761,"liq":861,"entry":196.55};
+const NS = 'http://www.w3.org/2000/svg';
+const el = (t, a, p) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); p && p.appendChild(e); return e; };
+const $ = id => document.getElementById(id);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const hasGsap = typeof gsap !== 'undefined' && typeof ScrollTrigger !== 'undefined';
+
+// one series: the crash (real 1 s prices, 0 to 1460 s after 05:00:00 Saturday) then the weekend recovery, compressed
+const T1 = 1460, XC = 720, XG = 770, W = 1000;
+const series = D.crash.map(([t, p]) => [t / T1 * XC, p]).concat(D.rec.map((p, i) => [XG + (i + 1) / D.rec.length * (W - XG), p]));
+const LIQ0 = 181.25, LIQ1 = 160.4, ENTRY = D.entry, Q = 10000 / ENTRY;
+const xAt = t => t / T1 * XC;
+const yFor = (lo, hi, top, bot) => p => bot - (p - lo) / (hi - lo) * (bot - top);
+const pathFor = y => { let d = ''; series.forEach(([x, p], i) => { d += (i ? (x > XC && series[i - 1][0] <= XC ? 'M' : 'L') : 'M') + x.toFixed(1) + ',' + y(p).toFixed(1); }); return d; };
+const priceAtX = x => { for (let i = 1; i < series.length; i++) if (series[i][0] >= x) { const [x0, p0] = series[i - 1], [x1, p1] = series[i]; return p0 + (p1 - p0) * ((x - x0) / Math.max(1e-6, x1 - x0)); } return series.at(-1)[1]; };
+const fmt = n => (n < 0 ? '−' : '+') + '$' + Math.abs(Math.round(n)).toLocaleString('en-US');
+const pad = n => String(n).padStart(2, '0');
+const clockAt = x => {
+  if (x > XC) return x < XG + (W - XG) * .45 ? 'Sun' : 'Mon 09:30';
+  const t = x / XC * T1; if (t < 240) return 'Fri night';
+  const s = 5 * 3600 + Math.round(t); return `Sat ${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+};
+
+// ---------- hero: film light from the top right and the night's real line, drawn once on load under the words
+(() => {
+  const cv = $('heroArt'); if (!cv || !cv.getContext) return;
+  const ctx = cv.getContext('2d');
+  const noise = document.createElement('canvas'); noise.width = noise.height = 160;
+  { const n = noise.getContext('2d'), id = n.createImageData(160, 160); for (let i = 0; i < id.data.length; i += 4) { const v = Math.random() * 255; id.data[i] = id.data[i + 1] = id.data[i + 2] = v; id.data[i + 3] = 255; } n.putImageData(id, 0, 0); }
+  let prog = reduce ? 1 : 0, w = 0, h = 0, dpr = 1;
+  const size = () => { const r = cv.getBoundingClientRect(); dpr = Math.min(1.5, devicePixelRatio || 1); w = r.width; h = r.height; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); };
+  const draw = () => {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+    const phone = w < 640;
+    // the light: a warm leak from the top right, a cold one low on the left
+    let g = ctx.createRadialGradient(w * 1.02, h * .04, 0, w * 1.02, h * .04, Math.max(w, h) * (phone ? .5 : .62));
+    g.addColorStop(0, 'rgba(255,178,110,.85)'); g.addColorStop(.18, 'rgba(255,140,70,.55)'); g.addColorStop(.5, 'rgba(200,80,60,.16)'); g.addColorStop(1, 'rgba(7,11,23,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    g = ctx.createRadialGradient(w * .1, h * 1.05, 0, w * .1, h * 1.05, w * .7);
+    g.addColorStop(0, 'rgba(47,107,255,.32)'); g.addColorStop(1, 'rgba(47,107,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    // the chart, in the band above the lead and the facts
+    const top = h * (phone ? .06 : .1), bot = h * (phone ? .3 : .56);
+    const X = x => x / W * w, Yh = p => bot - (p - 150) / (214 - 150) * (bot - top);
+    const n = Math.max(2, Math.round(series.length * prog));
+    const pts = series.slice(0, n);
+    g = ctx.createLinearGradient(0, top, 0, bot + 40);
+    g.addColorStop(0, 'rgba(47,107,255,.34)'); g.addColorStop(1, 'rgba(47,107,255,0)');
+    ctx.beginPath(); pts.forEach(([x, p], i) => i ? ctx.lineTo(X(x), Yh(p)) : ctx.moveTo(X(x), Yh(p)));
+    ctx.lineTo(X(pts.at(-1)[0]), bot + 40); ctx.lineTo(0, bot + 40); ctx.closePath(); ctx.fillStyle = g; ctx.globalAlpha = prog; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.setLineDash([6, 7]); ctx.strokeStyle = 'rgba(255,84,104,' + (.75 * Math.min(1, prog * 1.4)) + ')'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, Yh(LIQ0)); ctx.lineTo(w, Yh(LIQ0)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.shadowColor = 'rgba(143,176,255,.8)'; ctx.shadowBlur = 12; ctx.strokeStyle = '#a9c1ff'; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+    ctx.beginPath(); pts.forEach(([x, p], i) => i ? ctx.lineTo(X(x), Yh(p)) : ctx.moveTo(X(x), Yh(p))); ctx.stroke(); ctx.shadowBlur = 0;
+    // film grain over all of it
+    ctx.globalAlpha = .07; ctx.globalCompositeOperation = 'overlay'; ctx.fillStyle = ctx.createPattern(noise, 'repeat'); ctx.fillRect(0, 0, w, h);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  };
+  size(); draw();
+  addEventListener('resize', () => { size(); draw(); });
+  if (!reduce) { const t0 = performance.now() + 300; const step = now => { const k = Math.min(1, Math.max(0, (now - t0) / 1400)); prog = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; draw(); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
+})();
+
+// ---------- the story's monitor
+const S = $('storySvg'), story = $('story');
+const TOP = 30, BOT = 470, Y = yFor(150, 214, TOP, BOT), D_ = pathFor(Y);
+const defs = el('defs', {}, S);
+const clip = el('clipPath', { id: 'rv' }, defs); const clipR = el('rect', { x: -10, y: -40, width: 0, height: 620 }, clip);
+const clip2 = el('clipPath', { id: 'rv2' }, defs); const clipG = el('rect', { x: -10, y: -40, width: 0, height: 620 }, clip2);
+const sg = el('linearGradient', { id: 'sg', x1: 0, y1: 0, x2: 0, y2: 1 }, defs);
+const sgA = el('stop', { offset: 0, 'stop-color': '#8fb0ff', 'stop-opacity': .28 }, sg); el('stop', { offset: 1, 'stop-color': '#8fb0ff', 'stop-opacity': 0 }, sg);
+const glow = el('filter', { id: 'gl', x: '-20%', y: '-20%', width: '140%', height: '140%' }, defs); el('feGaussianBlur', { stdDeviation: 6 }, glow);
+const cam = el('g', {}, S);
+[160, 180, 200].forEach(p => { el('line', { x1: 0, x2: W, y1: Y(p), y2: Y(p), stroke: '#1b2547' }, cam); el('text', { x: 4, y: Y(p) - 6, fill: '#8a96ad', 'font-size': 14, 'font-family': 'Geist Mono' }, cam).textContent = '$' + p; });
+el('text', { x: (XC + XG) / 2, y: BOT + 34, fill: '#8a96ad', 'font-size': 14, 'font-family': 'Geist Mono', 'text-anchor': 'middle' }, cam).textContent = 'weekend';
+el('text', { x: 0, y: BOT + 34, fill: '#8a96ad', 'font-size': 14, 'font-family': 'Geist Mono' }, cam).textContent = 'Sat 05:00';
+el('text', { x: W, y: BOT + 34, fill: '#8a96ad', 'font-size': 14, 'font-family': 'Geist Mono', 'text-anchor': 'end' }, cam).textContent = 'Monday';
+el('line', { x1: 0, x2: W, y1: Y(ENTRY), y2: Y(ENTRY), stroke: '#a3acba', 'stroke-dasharray': '2 6', opacity: .5 }, cam);
+el('text', { x: W, y: Y(ENTRY) - 8, fill: '#a3acba', 'font-size': 14, 'font-family': 'Geist Mono', 'text-anchor': 'end' }, cam).textContent = 'your entry $196.55';
+const shield = el('rect', { x: 0, width: W, y: Y(LIQ0), height: 0, fill: '#3ddc9f', opacity: 0 }, cam);
+const oldLiq = el('g', { opacity: 0 }, cam);
+el('line', { x1: 0, x2: W, y1: Y(LIQ0), y2: Y(LIQ0), stroke: '#ff5468', 'stroke-width': 1.5, 'stroke-dasharray': '3 6', opacity: .6 }, oldLiq);
+el('text', { x: 8, y: Y(LIQ0) + 20, fill: '#ff8796', 'font-size': 14, 'font-family': 'Geist Mono' }, oldLiq).textContent = 'old line $181.25';
+const liqG = el('g', {}, cam);
+const liqL = el('line', { x1: 0, x2: W, y1: 0, y2: 0, stroke: '#ff5468', 'stroke-width': 2, 'stroke-dasharray': '8 6' }, liqG);
+const liqT = el('text', { x: W, y: -10, fill: '#ff8796', 'font-size': 15, 'font-weight': 500, 'font-family': 'Geist Mono', 'text-anchor': 'end' }, liqG);
+const gR = el('g', { 'clip-path': 'url(#rv)' }, cam);
+el('path', { d: D_.replace(/M/g, 'L').replace(/^L/, 'M') + ` L${W},${BOT} L0,${BOT}Z`, fill: 'url(#sg)' }, gR);
+const sGlow = el('path', { d: D_, fill: 'none', stroke: '#8fb0ff', 'stroke-width': 6, opacity: .35, filter: 'url(#gl)' }, gR);
+const sLine = el('path', { d: D_, fill: 'none', stroke: '#eef2fa', 'stroke-width': 2.5, 'stroke-linejoin': 'round' }, gR);
+const ghost = el('path', { d: D_, fill: 'none', stroke: '#ffb056', 'stroke-width': 2, opacity: 0, 'stroke-dasharray': '4 5', 'clip-path': 'url(#rv2)' }, cam);
+const ghostT = el('text', { x: W - 4, y: Y(208.69) - 16, fill: '#ffb056', 'font-size': 15, 'font-weight': 500, 'font-family': 'Geist Mono', 'text-anchor': 'end', opacity: 0 }, cam); ghostT.textContent = "you'd be up $618";
+const head = el('circle', { r: 7, fill: '#eef2fa', stroke: '#070b17', 'stroke-width': 3 }, cam);
+const headRing = el('circle', { r: 16, fill: 'none', stroke: '#eef2fa', 'stroke-width': 1.5, opacity: .35 }, cam);
+const deadX = el('g', { opacity: 0 }, cam);
+el('circle', { cx: xAt(D.liq), cy: Y(LIQ0), r: 18, fill: '#ff546833', stroke: '#ff5468', 'stroke-width': 2 }, deadX);
+el('path', { d: `M${xAt(D.liq) - 7},${Y(LIQ0) - 7} l14,14 M${xAt(D.liq) + 7},${Y(LIQ0) - 7} l-14,14`, stroke: '#ff5468', 'stroke-width': 2.5 }, deadX);
+const alarm = el('g', { opacity: 0 }, cam);
+el('line', { x1: xAt(D.alarm), x2: xAt(D.alarm), y1: TOP, y2: BOT, stroke: '#2f6bff', 'stroke-width': 2, 'stroke-dasharray': '4 4' }, alarm);
+el('text', { x: xAt(D.alarm) - 10, y: TOP + 16, fill: '#8fb0ff', 'font-size': 15, 'font-weight': 500, 'font-family': 'Geist Mono', 'text-anchor': 'end' }, alarm).textContent = 'alarm 05:12:29';
+const land = el('g', { opacity: 0 }, cam);
+el('line', { x1: xAt(D.land), x2: xAt(D.land), y1: TOP, y2: BOT, stroke: '#3ddc9f', 'stroke-width': 2, 'stroke-dasharray': '4 4' }, land);
+el('text', { x: xAt(D.land) + 10, y: TOP + 16, fill: '#3ddc9f', 'font-size': 15, 'font-weight': 500, 'font-family': 'Geist Mono' }, land).textContent = 'backup lands 05:12:41';
+
+const st = { x: xAt(150), liq: LIQ0, ghost: 0, act: 1, z: 1, fx: 500, fy: 260 };
+function render() {
+  const dead = st.act === 1 && st.x >= xAt(D.liq);
+  clipR.setAttribute('width', (dead ? xAt(D.liq) : st.x) + 10); clipG.setAttribute('width', st.x + 10);
+  ghostT.setAttribute('opacity', dead && st.x > W - 30 ? st.ghost : 0);
+  const p = priceAtX(st.x), yy = Y(p);
+  cam.setAttribute('transform', `translate(${st.fx} ${st.fy}) scale(${st.z}) translate(${-st.fx} ${-st.fy})`);
+  head.setAttribute('cx', st.x); head.setAttribute('cy', yy); headRing.setAttribute('cx', st.x); headRing.setAttribute('cy', yy);
+  liqL.setAttribute('y1', Y(st.liq)); liqL.setAttribute('y2', Y(st.liq)); liqT.setAttribute('y', Y(st.liq) - 10);
+  liqT.textContent = 'liquidation $' + st.liq.toFixed(2);
+  ghost.setAttribute('opacity', st.ghost);
+  $('stPx').textContent = '$' + p.toFixed(2); $('stLq').textContent = '$' + st.liq.toFixed(2); $('stClock').textContent = clockAt(st.x);
+  const pos = $('stPos');
+  if (dead) {
+    pos.dataset.s = 'dead'; $('stChip').textContent = 'Liquidated'; $('stPnl').textContent = '−$1,000';
+    head.setAttribute('fill', '#ffb056'); headRing.setAttribute('stroke', '#ffb056');
+    sLine.setAttribute('stroke', '#ff5468'); sGlow.setAttribute('stroke', '#ff5468'); sgA.setAttribute('stop-color', '#ff5468');
+  } else {
+    const safe = st.act === 2 && st.x > XG;
+    pos.dataset.s = safe ? 'safe' : 'open'; $('stChip').textContent = safe ? 'Still open' : 'Open';
+    $('stPnl').textContent = fmt(Q * (p - ENTRY));
+    head.setAttribute('fill', st.act === 2 ? '#3ddc9f' : '#eef2fa'); headRing.setAttribute('stroke', st.act === 2 ? '#3ddc9f' : '#eef2fa');
+    sLine.setAttribute('stroke', st.act === 2 ? '#8fb0ff' : '#eef2fa'); sGlow.setAttribute('stroke', st.act === 2 ? '#2f6bff' : '#8fb0ff'); sgA.setAttribute('stop-color', st.act === 2 ? '#2f6bff' : '#8fb0ff');
+  }
+  $('stMg').textContent = st.liq < 170 ? '$2,000' : '$1,000';
+  const sh = Math.max(0, Y(st.liq) - Y(LIQ0)); shield.setAttribute('y', Y(LIQ0)); shield.setAttribute('height', sh); shield.setAttribute('opacity', st.act === 2 ? .08 : 0);
+}
+
+const words = [...document.querySelectorAll('.st-rw .w')];
+function staticStory() {
+  // at rest the beats scroll beside the finished chart: the Talos night, with the old line and its X kept
+  story.classList.remove('is-live');
+  st.act = 2; st.x = W; st.liq = LIQ1; st.z = 1; render();
+  deadX.setAttribute('opacity', 1); oldLiq.setAttribute('opacity', 1); alarm.setAttribute('opacity', 1); land.setAttribute('opacity', 1);
+  $('stRails').style.opacity = 1; $('stAct').textContent = 'Without Talos, then with Talos';
+}
+
+if (reduce || !hasGsap) staticStory();
+else {
+  story.classList.add('is-live');
+  gsap.registerPlugin(ScrollTrigger);
+  const fx = { r: 0, b: .55, a: 0, g: 0 };
+  const glowSet = () => { story.style.setProperty('--st-glow-r', fx.r); story.style.setProperty('--st-glow-b', fx.b); story.style.setProperty('--st-glow-a', fx.a); story.style.setProperty('--st-glow-g', fx.g); };
+  const lit = { n: 0 };
+  const litSet = () => words.forEach((w, i) => w.classList.toggle('on', i < lit.n));
+  const actTo = a => { st.act = a; const want = a === 2; if (story.classList.contains('is-act2') !== want) { story.classList.toggle('is-act2', want); $('stAct').textContent = want ? 'With Talos' : 'Without Talos'; $('stStamp').textContent = want ? 'Still open' : 'Liquidated'; $('stStamp').classList.toggle('is-ok', want); } };
+  // one unit of the timeline is one screen of scroll; beat i fills the screen at time i
+  const SWAP = 4;
+  const tl = gsap.timeline({ defaults: { ease: 'none' }, paused: true, onUpdate: () => { actTo(tl.time() < SWAP ? 1 : 2); render(); glowSet(); } });
+  const FX = xAt(D.liq), FY = Y(184);
+  tl.to(st, { x: xAt(700), duration: .6 }, 0)
+    // the break: the camera pushes in on the line as it falls
+    .to(st, { x: xAt(820), duration: .8, ease: 'power1.in' }, .6)
+    .to(st, { z: 2.1, fx: FX, fy: FY, duration: .9, ease: 'power2.inOut' }, .6)
+    .to(fx, { b: .2, r: .6, duration: .8 }, .6)
+    .to(st, { x: xAt(D.liq) + 1, duration: .5, ease: 'power2.in' }, 1.5)
+    // liquidated: a red flash, the frame shakes, the stamp lands
+    .to('#stFlash', { opacity: 1, duration: .06 }, 2).to('#stFlash', { opacity: 0, duration: .4 }, 2.06)
+    .to(fx, { r: 1, duration: .1 }, 2)
+    .fromTo('#stStamp', { opacity: 0, scale: 1.6 }, { opacity: 1, scale: 1, duration: .2, ease: 'expo.out' }, 2.02)
+    .fromTo('.st-screen', { x: 0 }, { keyframes: { x: [0, -12, 10, -7, 4, 0] }, duration: .25 }, 2)
+    .to(deadX, { attr: { opacity: 1 }, duration: .08 }, 2)
+    // Monday: pull back to the whole weekend, the ghost of the trade you would have had
+    .to('#stStamp', { opacity: 0, duration: .25 }, 2.6)
+    .to(st, { z: 1, fx: 500, fy: 260, duration: .5, ease: 'power2.inOut' }, 2.6)
+    .to(st, { ghost: .95, duration: .3 }, 2.7)
+    .to(fx, { r: .35, a: 1, duration: .6 }, 2.6)
+    .to(st, { x: W, duration: .8, ease: 'power1.inOut' }, 2.65)
+    // run it back: letterbox, the words light one at a time, the chart winds back behind them
+    .set('#stRewind', { visibility: 'visible' }, 3.45)
+    .to('#stRewind', { opacity: 1, duration: .25 }, 3.5)
+    .to('.st-bar--t, .st-bar--b', { yPercent: 0, duration: .25, ease: 'power2.out' }, 3.5)
+    .to(lit, { n: words.length, duration: .6, onUpdate: litSet }, 3.65)
+    .to(st, { x: xAt(150), ghost: 0, duration: .6, ease: 'power2.inOut' }, 3.7)
+    .to(fx, { r: 0, a: 0, b: .75, duration: .6 }, 3.7)
+    .to(deadX, { attr: { opacity: 0 }, duration: .05 }, 3.8)
+    .to('.st-bar--t', { yPercent: -100, duration: .25 }, 4.4).to('.st-bar--b', { yPercent: 100, duration: .25 }, 4.4)
+    .to('#stRewind', { opacity: 0, duration: .25 }, 4.4)
+    .set('#stRewind', { visibility: 'hidden' }, 4.66)
+    // the same night with Talos: the alarm fires before the line
+    .to(st, { x: xAt(D.alarm), duration: .7, ease: 'power1.in' }, 4.4)
+    .to(st, { z: 1.9, fx: xAt(D.alarm), fy: Y(186), duration: .7, ease: 'power2.inOut' }, 4.4)
+    .to(alarm, { attr: { opacity: 1 }, duration: .1 }, 5)
+    .to('#stRails', { opacity: 1, duration: .15 }, 5)
+    // 12 seconds later the backup lands and the line drops under the whole crash
+    .to(oldLiq, { attr: { opacity: 1 }, duration: .15 }, 5.5)
+    .fromTo('#stPulse', { xPercent: -100 }, { xPercent: 100, duration: .4 }, 5.5)
+    .to(st, { x: xAt(D.land), duration: .4 }, 5.5)
+    .to(land, { attr: { opacity: 1 }, duration: .1 }, 5.85)
+    .to(st, { liq: LIQ1, duration: .4, ease: 'power3.out' }, 5.85)
+    .to(fx, { b: 1, duration: .4 }, 5.85)
+    // Monday: still open
+    .to(st, { z: 1, fx: 500, fy: 260, duration: .5, ease: 'power2.inOut' }, 6.3)
+    .to(st, { x: W, duration: .6, ease: 'power1.inOut' }, 6.3)
+    .to(fx, { g: 1, a: .6, b: .5, duration: .6 }, 6.4)
+    .fromTo('#stStamp', { opacity: 0, scale: 1.4 }, { opacity: 1, scale: 1, duration: .1, ease: 'expo.out' }, 6.9);
+  gsap.set('.st-bar--t', { yPercent: -100 }); gsap.set('.st-bar--b', { yPercent: 100 });
+  ScrollTrigger.create({ trigger: story, start: 'top top', end: 'bottom bottom', scrub: .5, animation: tl });
+  render(); glowSet();
+  addEventListener('load', () => ScrollTrigger.refresh());
+}
+
+// ---------- the demo account: replay each liquidation with a backup waiting
+const btn = $('replay'), acct = $('acct');
+btn.addEventListener('click', () => {
+  const rows = [...acct.querySelectorAll('tbody tr')];
+  const label = btn.querySelector('span');
+  if (reduce || !hasGsap) { rows.forEach(r => r.classList.add('is-done')); acct.classList.add('is-done'); label.textContent = 'Replayed with Talos'; return; }
+  btn.disabled = true; label.textContent = 'Replaying';
+  acct.classList.remove('is-done'); rows.forEach(r => r.classList.remove('is-done', 'is-play'));
+  const tl = gsap.timeline({ onComplete: () => { acct.classList.add('is-done'); btn.disabled = false; label.textContent = 'Replay these nights again'; } });
+  rows.forEach(r => {
+    const sp = r.querySelector('.spark path'), Lp = sp.getTotalLength(), ok = r.dataset.r !== 'fast';
+    tl.call(() => r.classList.add('is-play'))
+      .fromTo(sp, { strokeDasharray: Lp, strokeDashoffset: Lp, stroke: ok ? '#8fb0ff' : '#9aa6bd' }, { strokeDashoffset: 0, duration: .8, ease: 'power2.inOut' })
+      .call(() => { r.classList.add('is-done'); r.classList.remove('is-play'); })
+      .to({}, { duration: .35 });
+  });
+});
+})();
+</script>
 </body>
 </html>

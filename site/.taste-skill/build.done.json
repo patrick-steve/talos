@@ -3,9 +3,9 @@
  "url": null,
  "root": null,
  "kind": "software",
- "category": "liquidation protection for Hyperliquid perps traders",
- "primary": "Check your liquidations",
+ "category": "liquidation backup",
+ "primary": "Try the demo account",
  "rounds": 3,
- "start": "2026-11-27T04:50:38.495Z",
+ "start": "2026-11-27T07:53:41.813Z",
  "by": "gate.mjs --start"
 }
