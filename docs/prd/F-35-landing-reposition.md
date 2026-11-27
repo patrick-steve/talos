@@ -21,7 +21,7 @@ product is now an app a trader connects to (doc 10 section 2), so the page must 
 **In (only `site/` plus this PRD and the board):**
 
 - `site/.taste-skill/src/index.tpl.html` and `data.json`, built with `python site/.taste-skill/src/build.py
-  site/.taste-skill/src/data.json`; `site/index.html` is only ever the build output.
+site/.taste-skill/src/data.json`; `site/index.html` is only ever the build output.
 - New sections: Solana statement (`word-highlight`), the reserve hub with the three reasons, "Easy to start"
   (`pinned-chapters`, four drawn UI steps), "How a rescue works" (one looping flow), proof with the six measured
   facts, "Watch Talos protect you" (terminal + address check), builders (SDK snippet), roadmap band, questions (8),
