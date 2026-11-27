@@ -5,7 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 npm run build --prefix app
-rm -rf web-dist && mkdir web-dist
+# Keep web-dist/.vercel (the Vercel project link); drop everything else, including the CLI's .env.local token.
+mkdir -p web-dist && find web-dist -mindepth 1 -maxdepth 1 ! -name .vercel -exec rm -rf {} +
 cp -r site/. web-dist/
 rm -rf web-dist/.taste-skill web-dist/shots
 cp app/dist/index.html web-dist/app.html
@@ -14,4 +15,5 @@ clash=$(cd app/dist && find . -type f ! -name index.html ! -name favicon.svg | w
 if [[ -n $clash ]]; then echo "app/dist and site/ both have: $clash" >&2; exit 1; fi
 (cd app/dist && find . -type f ! -name index.html ! -name favicon.svg -exec cp --parents {} ../../web-dist/ \;)
 cp deploy/vercel.json web-dist/vercel.json
+echo "deploy: cd web-dist && vercel deploy --prod   (linked to the talos project)"
 echo "web-dist ready: $(find web-dist -type f | wc -l) files"
