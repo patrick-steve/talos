@@ -135,6 +135,10 @@ test("explainError names Talos program errors and wallet rejections", () => {
     /InsufficientReserve/,
   );
   assert.equal(explainError(new Error("User rejected the request.")), "The wallet did not sign.");
+  assert.match(
+    explainError(new Error("Signature 2ie7… has expired: block height exceeded.")),
+    /expired before it landed; nothing moved/,
+  );
   assert.equal(explainError("boom"), "boom");
   // a program error wins over a word like "denied" elsewhere in the log
   assert.match(explainError(new Error("access denied ... custom program error: 0x1772")), /NotKeeper \(6002\)/);

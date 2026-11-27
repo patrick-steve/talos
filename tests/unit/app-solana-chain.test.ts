@@ -104,6 +104,7 @@ function rig(o: { usdc?: bigint | null; lamports?: number; reserve?: Buffer; gen
     accounts.set(ata.toBase58(), { data: tokenData(USDC_MINT_DEVNET, owner, usdc), owner: PublicKey.default });
   const reserve = reservePda(owner, HL, coinFeed("SOL"));
   const sent: Transaction[] = [];
+  const raw: unknown[] = [];
   const gpa: unknown[] = [];
   const conn = {
     getAccountInfo: async (k: PublicKey) => accounts.get(k.toBase58()) ?? null,
@@ -118,16 +119,21 @@ function rig(o: { usdc?: bigint | null; lamports?: number; reserve?: Buffer; gen
     getMultipleAccountsInfo: async (ks: PublicKey[]) => ks.map((k) => accounts.get(k.toBase58()) ?? null),
     getLatestBlockhash: async () => ({ blockhash: Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 1 }),
     confirmTransaction: async () => ({ context: { slot: 1 }, value: { err: null } }),
+    sendRawTransaction: async (_raw: Uint8Array, opts: unknown) => {
+      raw.push(opts);
+      return "sig";
+    },
     getGenesisHash: async () => o.genesis ?? GENESIS.devnet,
   } as unknown as Rpc;
   const w: Signer = {
     publicKey: owner,
-    sendTransaction: async (tx) => {
+    // Signs only: a fake signed transaction whose bytes the fake RPC sends.
+    signTransaction: async (tx) => {
       sent.push(tx);
-      return "sig";
+      return { serialize: () => Buffer.alloc(0) } as unknown as Transaction;
     },
   };
-  return { conn, w, owner, reserve, ata, accounts, sent, gpa };
+  return { conn, w, owner, reserve, ata, accounts, sent, raw, gpa };
 }
 
 const okRecipient = async (): Promise<RecipientCheck> => ({ ok: true, role: "user", note: "" });
@@ -164,6 +170,13 @@ test("a new reserve: one transaction, init_reserve then deposit, both to PROGRAM
   assert.equal(new PublicKey(init.data.subarray(28, 60)).toBase58(), KEEPER.toBase58());
   assert.equal(ixs[1].data.readBigUInt64LE(8), 5_000_000n);
   assert.equal(ixs[1].keys[3].pubkey.toBase58(), r.ata.toBase58()); // from the owner's USDC account
+});
+
+test("the wallet only signs: the app's own RPC sends the transaction, whatever network the wallet is on", async () => {
+  const r = rig();
+  await protect(r.conn, r.w, config(), order, okRecipient);
+  assert.equal(r.sent.length, 1);
+  assert.deepEqual(r.raw, [{ preflightCommitment: "confirmed" }]);
 });
 
 test("a hostile config never reaches the wallet: other program, other feed, unknown coin", async () => {

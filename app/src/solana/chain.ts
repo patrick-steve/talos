@@ -56,13 +56,17 @@ export type Rpc = Pick<
   | "getMultipleAccountsInfo"
   | "getLatestBlockhash"
   | "confirmTransaction"
+  | "sendRawTransaction"
   | "getGenesisHash"
 >;
 
-/** What the hooks need from wallet-adapter's `useWallet()`. */
+/**
+ * What the hooks need from wallet-adapter's `useWallet()`. Only a signature: the app sends through its own RPC, so a
+ * wallet left on another network (Phantom defaults to mainnet) cannot carry a devnet transaction off to mainnet.
+ */
 export interface Signer {
   publicKey: PublicKey;
-  sendTransaction: (tx: Transaction, conn: Connection) => Promise<string>;
+  signTransaction: (tx: Transaction) => Promise<Transaction>;
 }
 
 export const mintFor = (c: TalosConfig) => (c.cluster === "devnet" ? USDC_MINT_DEVNET : USDC_MINT_MAINNET);
@@ -79,8 +83,9 @@ function trust(c: TalosConfig) {
 }
 
 /**
- * Sends one transaction and waits for `confirmed`; a failed or rejected one throws its explained error. Checks the
- * RPC is on the keeper's cluster first, so a devnet reserve is never signed against mainnet or the reverse.
+ * Signs one transaction in the wallet, sends it through the app's own RPC and waits for `confirmed`; a failed or
+ * rejected one throws its explained error. Checks the RPC is on the keeper's cluster first, so a devnet reserve is
+ * never signed against mainnet or the reverse. The blockhash is fetched just before the wallet prompt.
  */
 export async function send(conn: Rpc, w: Signer, cluster: Cluster, ixs: TransactionInstruction[]): Promise<string> {
   try {
@@ -91,8 +96,8 @@ export async function send(conn: Rpc, w: Signer, cluster: Cluster, ixs: Transact
       ComputeBudgetProgram.setComputeUnitPrice({ microLamports: PRIORITY_MICROLAMPORTS }),
       ...ixs,
     );
-    // The hooks pass a real Connection; Rpc only narrows what this module calls on it.
-    const signature = await w.sendTransaction(tx, conn as Connection);
+    const signed = await w.signTransaction(tx);
+    const signature = await conn.sendRawTransaction(signed.serialize(), { preflightCommitment: "confirmed" });
     const r = await conn.confirmTransaction({ signature, blockhash, lastValidBlockHeight }, "confirmed");
     if (r.value.err) throw new Error(`transaction failed: ${JSON.stringify(r.value.err)}`);
     return signature;

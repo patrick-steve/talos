@@ -55,13 +55,14 @@ export function useTalosConfig(): { config: TalosConfig | null; error: string | 
 // The connected wallet as chain.ts's Signer, or a readable error.
 function useSigner() {
   const { connection } = useConnection();
-  const { publicKey, sendTransaction } = useWallet();
+  const { publicKey, signTransaction } = useWallet();
   const { config, error } = useTalosConfig();
   return useCallback(() => {
     if (!publicKey) throw new Error("Connect a Solana wallet first.");
     if (!config) throw new Error(error ?? "Still loading the keeper's settings; try again in a moment.");
-    return { conn: connection, w: { publicKey, sendTransaction }, config };
-  }, [connection, publicKey, sendTransaction, config, error]);
+    if (!signTransaction) throw new Error("This wallet cannot sign transactions; connect Phantom or Solflare.");
+    return { conn: connection, w: { publicKey, signTransaction }, config };
+  }, [connection, publicKey, signTransaction, config, error]);
 }
 
 export type ProtectArgs = ProtectOrder;
