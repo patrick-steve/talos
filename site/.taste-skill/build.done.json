@@ -1,0 +1,11 @@
+{
+ "page": "index.html",
+ "url": null,
+ "root": null,
+ "kind": "software",
+ "category": "liquidation protection for Hyperliquid perps traders",
+ "primary": "Check your liquidations",
+ "rounds": 3,
+ "start": "2026-11-27T04:50:38.495Z",
+ "by": "gate.mjs --start"
+}

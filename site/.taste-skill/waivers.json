@@ -1,0 +1,3 @@
+[
+  { "check": "section-gaps", "target": "main#top > section.hero.hero--centred / section#story", "reason": "the centred hero's lit frame takes the rest of the first screen by design (layout-v4 hero centred), so on a phone the gap to the story is only the section padding" }
+]
