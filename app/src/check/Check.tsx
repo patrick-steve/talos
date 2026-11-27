@@ -171,6 +171,15 @@ export function Check() {
     if (isAddress(input)) start(input.trim().toLowerCase());
     else run.current?.abort();
   };
+  // The landing's address box links here as /check.html?address=0x…: fill the field and run the check at once.
+  useEffect(() => {
+    const given = new URLSearchParams(location.search).get("address");
+    if (!given) return;
+    setInput(given);
+    dispatch({ type: "submit", input: given });
+    if (isAddress(given)) start(given.trim().toLowerCase());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const retry = () => {
     if (state.kind !== "error") return;
     dispatch({ type: "retry" });
