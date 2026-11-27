@@ -265,20 +265,37 @@ speaks its state word on change (WCAG 4.1.3).
 
 ## 7. Motion
 
-| Token           | Value                            | Use                                        |
-| --------------- | -------------------------------- | ------------------------------------------ |
-| `--dur-fast`    | 150ms                            | hover                                      |
-| `--dur-slow`    | 600ms                            | gauge arc changes                          |
-| `--dur-pulse`   | 1600ms                           | one acting pulse                           |
-| `--pulse-count` | 3                                | 4.8 s, then rests as the still ring        |
-| `--dur-scene`   | 900ms                            | a scroll scene settling into its end frame |
-| `--dur-draw`    | 1400ms                           | a line drawing on                          |
-| `--dur-rewind`  | 700ms                            | the rewind                                 |
-| `--ease-out`    | `cubic-bezier(0.25, 1, 0.5, 1)`  | default (quart out)                        |
-| `--ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` | the rewind                                 |
-| `--ease-draw`   | `cubic-bezier(0.33, 1, 0.68, 1)` | draw-on                                    |
+| Token           | Value                            | Use                                         |
+| --------------- | -------------------------------- | ------------------------------------------- |
+| `--dur-fast`    | 150ms                            | hover                                       |
+| `--dur-slow`    | 600ms                            | gauge arc changes                           |
+| `--dur-pulse`   | 1600ms                           | one acting pulse                            |
+| `--pulse-count` | 3                                | 4.8 s, then rests as the still ring         |
+| `--dur-scene`   | 900ms                            | a scroll scene settling into its end frame  |
+| `--dur-draw`    | 1400ms                           | a line drawing on                           |
+| `--dur-rewind`  | 700ms                            | the rewind's playhead sweeping back         |
+| `--dur-crash`   | 2600ms                           | the wick, accelerating, clock by the second |
+| `--dur-hold`    | 150ms                            | the held breath before the liquidation      |
+| `--dur-punch`   | 240ms                            | the liquidation's last second               |
+| `--dur-zoom`    | 1200ms                           | the x-scale between the night and the days  |
+| `--ease-out`    | `cubic-bezier(0.25, 1, 0.5, 1)`  | default (quart out)                         |
+| `--ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` | the rewind                                  |
+| `--ease-draw`   | `cubic-bezier(0.33, 1, 0.68, 1)` | draw-on                                     |
 
 Transform, opacity and clip only; no bounce, no layout properties.
+
+Duration tokens are read in TypeScript with their units (`app/src/motion.ts` `parseDuration`), because the CSS
+minifier rewrites `1400ms` as `1.4s`; a bare `parseFloat` would make every tween last 1.4 ms.
+
+**The story's beats.** The wick is drawn over `--dur-crash` on an accelerating curve, so the fall speeds up and the
+clock ticks by the second. The liquidation holds for `--dur-hold`, then its last second lands in `--dur-punch`: the
+liq line goes solid muted red, the area under the price flushes red and settles, the cross lands with one spreading
+ring and a 3% punch of the plot, and the line after it dims. The zoom out widens the x-scale over `--dur-zoom` before
+the days draw on; the rewind zooms back in, then a blue playhead sweeps left over `--dur-rewind` while the clock counts
+back and the first run stays at 30% under the replay. The y-domain fits each step's visible data with 8% headroom and
+moves with the same tween. When the backup lands, one blue ring spreads from the landing point and the liq line
+glides to its new level over `--dur-slow`, its tag counting down; each cut is a blue tick and the size bar steps down
+to 18%.
 
 **Reduced-motion end-frame contract.** Under `prefers-reduced-motion: reduce` every animated element renders its last
 frame and nothing eases: the chart is fully drawn with every marker placed (`PriceChart` forces `progress` to 1), the

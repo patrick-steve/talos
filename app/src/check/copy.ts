@@ -136,8 +136,8 @@ export function card(r: Replay, sample = false) {
       ["Backup + cuts", cutsRow],
     ] as [string, string][],
     caveat: sample
-      ? `Simulation · ${RESERVE_X}x backup in the reserve, landing ${LAND_SECS} s after the keeper's alarm`
-      : `Simulation · margin about ${usd(r.margin)}, implied from the liquidation · backup ${RESERVE_X}x that, landing ${LAND_SECS} s after the keeper's alarm`,
+      ? `Simulation · ${RESERVE_X}x backup in the reserve, lands ${LAND_SECS} s after the alarm`
+      : `Simulation · margin about ${usd(r.margin)} (implied) · ${RESERVE_X}x backup, lands ${LAND_SECS} s after the alarm`,
   };
 }
 

@@ -116,3 +116,54 @@ export function chartLabel(points: Point[], marks: Marks, lanes: Lane[] = []): s
   if (marks.end) parts.push(outcome(marks.end));
   return parts.join("; ");
 }
+
+/** The y-domain a frame needs: everything drawn so far plus `extra` prices (the entry), with `head` (8%) of the span
+ * above and below, so the line fills the plot instead of hugging one edge. */
+export function fitY(prices: number[], head = 0.08): Range {
+  const lo = Math.min(...prices);
+  const hi = Math.max(...prices);
+  const pad = Math.max((hi - lo) * head, 0.5);
+  return [lo - pad, hi + pad];
+}
+
+/** Round price levels inside [lo, hi] for the right-edge axis, at most `max` of them. */
+export function priceTicks([lo, hi]: Range, max = 5): number[] {
+  const span = hi - lo;
+  if (!(span > 0)) return [];
+  const steps = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100];
+  const step = steps.find((s) => span / s <= max) ?? steps[steps.length - 1];
+  const out: number[] = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(Math.round(v * 100) / 100);
+  return out;
+}
+
+const MIN = 60;
+const HOUR = 3600;
+const DAY = 86_400;
+
+/** Round UTC times inside [t0, t1] for the time axis, at most `max`: minutes for a night, midnights for days. */
+export function timeTicks([t0, t1]: Range, max = 5): { t: number; label: string }[] {
+  const span = t1 - t0;
+  if (!(span > 0)) return [];
+  const steps = [
+    MIN,
+    2 * MIN,
+    5 * MIN,
+    10 * MIN,
+    15 * MIN,
+    30 * MIN,
+    HOUR,
+    2 * HOUR,
+    3 * HOUR,
+    6 * HOUR,
+    12 * HOUR,
+    DAY,
+  ];
+  const step = steps.find((s) => span / s <= max) ?? DAY;
+  const day = (t: number) =>
+    new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(new Date(t * 1000));
+  const out: { t: number; label: string }[] = [];
+  for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step)
+    out.push({ t, label: step >= DAY ? day(t) : clock(t).slice(0, 5) });
+  return out;
+}

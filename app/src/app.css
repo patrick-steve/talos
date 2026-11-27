@@ -557,6 +557,241 @@ main > section > .body {
   font-family: var(--font-mono);
 }
 
+/* The instrument (PriceChart axes): drawn at true pixel size, so its text is set in px like any mono label. Motion
+   here is one-shot and transform/opacity only; every element's resting style is its end frame. */
+.chart-instrument {
+  height: 100%;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.chart-instrument > svg {
+  display: block;
+  height: 100%;
+}
+
+.chart text {
+  font: 12px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  fill: var(--chart-axis);
+  /* A halo of the ground keeps labels legible where the line runs behind them. */
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.chart .tag text {
+  stroke: none;
+}
+
+.chart-instrument .rule {
+  opacity: 0.45;
+}
+
+.chart .tick {
+  animation: chart-fade var(--dur-slow) var(--ease-out) both;
+}
+
+.chart .area {
+  fill: var(--stroke-price);
+  fill-opacity: 0.045;
+  stroke: none;
+}
+
+/* The liquidation: the area under the line flushes muted red, the liq line goes solid red, the line after the cross
+   dims, and the cross lands with a ring that spreads once. */
+.chart .area-hit {
+  fill: var(--liq);
+  fill-opacity: 0.3;
+  opacity: 0.3;
+  animation: chart-hit var(--dur-scene) var(--ease-out) both;
+}
+
+.chart .liq-hit {
+  stroke: var(--liq);
+  stroke-width: var(--stroke-w);
+  stroke-dasharray: none;
+  animation: chart-flash var(--dur-scene) var(--ease-out) both;
+}
+
+.chart .price-past {
+  opacity: 0.35;
+}
+
+.chart-instrument .lane {
+  stroke: var(--chart-axis);
+}
+
+.chart .entry line {
+  stroke: var(--chart-axis);
+  stroke-width: 1px;
+  stroke-dasharray: 1 3;
+}
+
+.chart .head {
+  fill: var(--stroke-price);
+  stroke: var(--surface);
+  stroke-width: 3px;
+}
+
+.chart .ghost .price {
+  stroke-width: var(--stroke-w);
+}
+
+.chart .ghost-end {
+  fill: none;
+  stroke: var(--liq);
+  stroke-width: var(--stroke-w);
+}
+
+.chart .shock {
+  fill: none;
+  stroke: var(--liq);
+  stroke-width: var(--stroke-w);
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: chart-shock var(--dur-scene) var(--ease-out);
+}
+
+.chart .end-mark {
+  animation: chart-land var(--dur-slow) var(--ease-out) both;
+}
+
+.chart .end-open .end-mark {
+  animation-duration: var(--dur-scene);
+}
+
+.chart .landed {
+  fill: var(--surface);
+  stroke: var(--stroke-act);
+  stroke-width: var(--stroke-w);
+}
+
+/* The backup reaching the margin: one blue ring spreading from where it lands. */
+.chart .landed-pulse {
+  fill: none;
+  stroke: var(--stroke-act);
+  stroke-width: var(--stroke-w);
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: chart-shock var(--dur-pulse) var(--ease-out);
+}
+
+.chart .cut-tick {
+  stroke-width: 3px;
+  stroke-linecap: butt;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: chart-tick var(--dur-fast) var(--ease-out) both;
+}
+
+.chart .size {
+  fill: var(--text-2);
+  fill-opacity: 0.3;
+  stroke: var(--text-2);
+  stroke-width: 1px;
+}
+
+.chart .size-read {
+  font-size: 14px;
+  fill: var(--text);
+}
+
+.chart .lane-label tspan {
+  fill: var(--mark);
+}
+
+.chart .playhead line {
+  stroke: var(--stroke-act);
+  stroke-width: var(--stroke-w-thin);
+}
+
+.chart .playhead path {
+  fill: var(--stroke-act);
+}
+
+.chart .tag rect {
+  fill: var(--surface);
+  stroke: var(--chart-axis);
+  stroke-width: 1px;
+}
+
+.chart .tag text {
+  fill: var(--text);
+}
+
+.chart .tag-price rect {
+  fill: var(--stroke-price);
+  stroke: none;
+}
+
+.chart .tag-price text,
+.chart .tag-hit text {
+  fill: var(--surface);
+}
+
+.chart .tag-liq rect {
+  stroke-dasharray: 3 2;
+}
+
+.chart .tag-hit rect {
+  fill: var(--liq);
+  stroke: none;
+}
+
+@keyframes chart-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes chart-hit {
+  from {
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+}
+
+@keyframes chart-flash {
+  from {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  40% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes chart-shock {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+@keyframes chart-land {
+  from {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+
+@keyframes chart-tick {
+  from {
+    transform: scale(0);
+  }
+}
+
 /* Field: the Scene 7 address input. A 3:1 boundary, sand focus, an ochre error with a glyph and a word. */
 .field {
   display: grid;
@@ -606,6 +841,11 @@ main > section > .body {
   /* End frames: the pulse is a still ring, the chart is fully drawn (PriceChart forces progress 1), nothing eases. */
   .gauge .pulse {
     animation: none;
+  }
+
+  .chart *,
+  .chart {
+    animation: none !important;
   }
 
   .gauge .distance,

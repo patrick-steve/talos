@@ -268,3 +268,220 @@ a.wordmark {
     animation: none;
   }
 }
+
+/* The payoff: the numeral leads, the glyphs land one by one (capped), the shield settles green. */
+.check-hero {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: var(--space-5);
+  align-items: center;
+  margin-top: var(--space-4);
+  --done: calc(var(--n, 1) * 50ms + var(--dur-fast));
+}
+
+.check-shield {
+  grid-row: span 2;
+  display: flex;
+  color: var(--text-2);
+  animation: check-settle var(--dur-scene) var(--ease-out) var(--done) both;
+}
+
+.check-hero[data-kept] .check-shield {
+  color: var(--open);
+}
+
+.check-score {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  font: var(--step-5) / 0.95 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.check-kept {
+  color: var(--text);
+}
+
+.check-hero[data-kept] .check-kept {
+  color: var(--open);
+}
+
+.check-of {
+  color: var(--text-2);
+  font-size: 0.6em;
+}
+
+.check-tally {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.check-tally li {
+  display: flex;
+  padding: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--text-2);
+  animation: check-land var(--dur-slow) var(--ease-out) calc(var(--i) * 50ms) both;
+}
+
+.check-tally [data-state="saved"],
+.check-tally [data-state="cut"] {
+  color: var(--open);
+  border-color: currentColor;
+}
+
+.check-tally [data-state="tooFast"] {
+  color: var(--fast);
+}
+
+@keyframes check-land {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes check-settle {
+  from {
+    color: var(--text-2);
+    transform: rotate(-24deg) scale(0.92);
+  }
+}
+
+.check-headline {
+  font-size: var(--step-2);
+}
+
+.check-sub {
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+}
+
+.check-key {
+  margin-top: var(--space-4);
+  color: var(--text-2);
+}
+
+.check-chart .real-ring,
+.check-key .real-ring {
+  fill: var(--raised);
+  stroke: var(--liq);
+  stroke-width: var(--stroke-w);
+}
+
+.check-key .real-ring {
+  fill: var(--surface);
+}
+
+.check-note {
+  font-size: var(--step--1);
+  color: var(--text-2);
+}
+
+/* Later results: one row each, opening in place to the same chart and rows, on the page ground, not in a card. */
+.check-item {
+  border-top: 1px solid var(--line);
+  --state: var(--text-2);
+}
+
+.check-item:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.check-item[data-state="saved"],
+.check-item[data-state="cut"] {
+  --state: var(--open);
+}
+
+.check-item[data-state="tooFast"] {
+  --state: var(--fast);
+}
+
+.check-item summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-3) 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.check-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.check-item summary::after {
+  content: "+";
+  margin-left: auto;
+  font: var(--step-1) / 1 var(--font-mono);
+  color: var(--text-2);
+}
+
+.check-item[open] summary::after {
+  content: "\2212";
+}
+
+.check-item-word {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 13rem;
+  font-weight: 700;
+  color: var(--state);
+}
+
+.check-item .check-head {
+  font-size: var(--step--1);
+}
+
+.check-item-body {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0 0 var(--space-5);
+}
+
+.check-card + .check-item {
+  margin-top: var(--space-3);
+}
+
+.check-chart .check-open {
+  animation: check-land var(--dur-scene) var(--ease-out) both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Each chart draws on as it scrolls into view, where the browser can tie it to scroll; elsewhere it simply shows. */
+@supports (animation-timeline: view()) {
+  .check-chart .draw {
+    animation: check-draw linear both;
+    animation-timeline: view();
+    animation-range: entry 10% cover 40%;
+  }
+
+  @keyframes check-draw {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check-shield,
+  .check-tally li,
+  .check-chart .check-open,
+  .check-chart .draw {
+    animation: none;
+  }
+}

@@ -1,13 +1,13 @@
 // "Would Talos have saved you?": paste an address and its real liquidations are replayed with both moves. Explainer,
 // field, real loading steps, summary, cards, the empty and error states with the Oct 10 sample, next steps,
 // methodology and share text. Every state change is spoken by one live region.
-import { useEffect, useReducer, useRef, useState, type FormEvent } from "react";
+import { useEffect, useReducer, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { StateGlyph } from "../ShieldGauge";
 import { ShieldLogo } from "../ShieldLogo";
-import { summarize, type Summary } from "../../../sdk/src/replay.js";
+import { summarize, type Replay, type Summary } from "../../../sdk/src/replay.js";
 import { runCheck } from "./api.js";
 import * as copy from "./copy.js";
-import { ResultCard } from "./ResultCard";
+import { ChartKey, ResultCard, ResultRow } from "./ResultCard";
 import { SAMPLE } from "./sample";
 import { isAddress, reduce, type State } from "./state.js";
 
@@ -48,6 +48,43 @@ function Loading({ s }: { s: Extract<State, { kind: "loading" }> }) {
       </ol>
       {s.found !== null && <p className="caveat">{copy.found(s.found)}</p>}
       {s.slow && <p>{copy.SLOW}</p>}
+    </div>
+  );
+}
+
+/** The first results show as full cards, the rest as rows that open in place. */
+const FULL = 2;
+
+/** The payoff: how many stayed open, out of how many checked, as a big numeral, a row of outcome glyphs landing one by
+ * one, and the shield settling green when any stayed open. The sentence under it says the same in words. */
+function Score({ results, s }: { results: Replay[]; s: Summary }) {
+  const kept = s.saved + s.cut;
+  const n = Math.min(results.length, 12);
+  return (
+    <div
+      className="check-hero"
+      data-kept={kept > 0 || undefined}
+      style={{ "--n": n } as CSSProperties}
+      aria-hidden="true"
+    >
+      <span className="check-shield">
+        <ShieldLogo size={96} decorative />
+      </span>
+      <p className="check-score">
+        <span className="check-kept">{kept}</span>
+        <span className="check-of">/ {s.checked}</span>
+      </p>
+      <ol className="check-tally">
+        {results.map((r, i) => (
+          <li
+            key={`${r.liq.coin}${r.liq.time}`}
+            data-state={r.outcome}
+            style={{ "--i": Math.min(i, 12) } as CSSProperties}
+          >
+            <StateGlyph state={r.outcome} />
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
@@ -184,14 +221,20 @@ export function Check() {
       {state.kind === "loading" && <Loading s={state} />}
       {sum && (
         <div className="check-results">
+          {summary!.checked > 0 && <Score results={done!.results} s={summary!} />}
           <p className="check-headline">{sum.headline}</p>
-          <p>{sum.sub}</p>
+          <p className="check-sub">{sum.sub}</p>
           <p className="caveat">{sum.caveat}</p>
           {sum.cap && <p className="aside">{sum.cap}</p>}
+          <ChartKey />
           <div className="check-cards">
-            {done!.results.map((r) => (
-              <ResultCard key={`${r.liq.coin}${r.liq.time}`} r={r} />
-            ))}
+            {done!.results.map((r, i) =>
+              i < FULL ? (
+                <ResultCard key={`${r.liq.coin}${r.liq.time}`} r={r} />
+              ) : (
+                <ResultRow key={`${r.liq.coin}${r.liq.time}`} r={r} />
+              ),
+            )}
           </div>
         </div>
       )}
@@ -199,9 +242,17 @@ export function Check() {
         <div className="check-results">
           <p className="check-headline">{copy.EMPTY.headline(state.since)}</p>
           <p>{copy.EMPTY.sub}</p>
+          <ChartKey />
           <div className="check-cards">{sample}</div>
           <p className="check-actions">
-            <button type="button" className="check-button" onClick={() => field.current?.focus()}>
+            <button
+              type="button"
+              className="check-button"
+              onClick={() => {
+                field.current?.scrollIntoView({ block: "center" });
+                field.current?.focus({ preventScroll: true });
+              }}
+            >
               Try another address
             </button>
             <a className="check-button" href="./#oct10">
@@ -223,6 +274,7 @@ export function Check() {
               Try again
             </button>
           </p>
+          <ChartKey />
           <div className="check-cards">{sample}</div>
         </div>
       )}

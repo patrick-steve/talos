@@ -146,6 +146,11 @@ export type StepState = {
   from: number;
   lines: Line[];
   caveat: string;
+  /** The series' time span (the chart's x-domain) and the position's entry, drawn as a faint line with its tag. */
+  domain: [number, number];
+  entry: { price: number; label: string };
+  /** Scene 5 replays the night over its first run, kept dim: the line and where it was liquidated. */
+  ghost?: { points: Point[]; end: End };
 };
 
 /** The steps of scenes 1-6, in order: the only place scene logic lives. */
@@ -207,7 +212,11 @@ export function buildStory(d: StoryData, daily: Daily, zone: string): StepState[
   const step = (scene: number, series: Series, marks: Marks, now: number, lines: Line[], extra = {}): StepState => {
     const points = series === "act1" ? a1 : series === "days" ? days : a2;
     const caveat = series === "act2" ? sim2 : series === "days" ? `${sim1}; daily closes` : sim1;
+    const act = series === "act2" ? act2 : act1;
     return {
+      domain: [points[0].t, points[points.length - 1].t],
+      entry: { price: act.entryPrice, label: `you, ${act.lev}x long` },
+      ghost: scene === 5 ? { points: a1, end: { t: f.liquidated, kind: "liquidated" } } : undefined,
       scene,
       series,
       points,
