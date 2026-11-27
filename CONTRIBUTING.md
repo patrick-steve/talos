@@ -6,13 +6,13 @@ Every change is one feature, one PRD, one pull request. Keep it small: if a chan
 
 1. **Pick** a feature from the task list (`../tasks/01-implementation.md`, outside this repo). If it is really several
    features, split it there first and pick one.
-2. **PRD**: copy [docs/prd/TEMPLATE.md](docs/prd/TEMPLATE.md) to `docs/prd/F-NN-<slug>.md`. Say what it is, why the
-   system needs it, what is in and out of scope, how we know it's done, and which checks gate it.
-3. **Plan**: list the files you will touch and the order. The plan goes in the PR description.
-4. **Code** on a branch `feat/F-NN-<slug>`, in its own git worktree so features can be built in parallel.
-5. **Two adversarial reviews**: one for correctness and security, one for simplicity, tests and docs. Fix what they
-   confirm, and say in the PR what was rejected and why.
-6. **Ship**: rebase on `main`, run `npm run check`, open the PR, squash-merge, and delete the branch.
+2. **PRD with the plan**: copy [docs/prd/TEMPLATE.md](docs/prd/TEMPLATE.md) to `docs/prd/F-NN-<slug>.md`. Say what
+   it is, why the system needs it, what is in and out of scope, the files you will touch and in what order, how we
+   know it's done, and which checks gate it. One document: the PR links it instead of repeating the plan.
+3. **Code** on a branch `feat/F-NN-<slug>`, in its own git worktree so features can be built in parallel.
+4. **One adversarial review** covering correctness, security, simplicity, tests and docs. Fix what it confirms, and
+   say in the PR what was rejected and why.
+5. **Ship**: rebase on `main`, run `npm run check`, open the PR, squash-merge, and delete the branch.
 
 ## Layout
 
@@ -62,6 +62,6 @@ wsl -e bash -lc 'source ~/.cargo/env; export PATH=$HOME/node24/bin:$HOME/.local/
 ## Commits and PRs
 
 - Squash-merge, so the PR title is the commit: `F-NN: <what it does>`.
-- PR body: link the PRD, the plan, the checks you ran with their output counts, and the review outcome.
+- PR body: link the PRD (which holds the plan), the checks you ran with their output counts, and the review outcome.
 - Anything a feature proves that would help the pitch (a number, a verified claim, a demo moment) goes in
   `../tasks/marketing/07-from-the-build.md`, outside the repo, with the PR number.
