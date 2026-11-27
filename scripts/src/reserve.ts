@@ -38,6 +38,7 @@ export const USAGE = `usage: npm run reserve -- <command> --hl 0x<HyperCore addr
   deposit <usdc>       withdraw <usdc>       set-alarm <price>
   pause                unpause               status (read only)
   set-shrink on|off    (rewrites the reserve's params with only the 25% cut opt-in changed)
+  set-caps [--per-rescue <usdc>] [--per-hour <usdc>] [--fee-cap <usdc>]   (only the caps given change)
 State-changing commands print the plan and send nothing unless --send is given.`;
 
 /** Same priority fee as the other scripts; enough to land during mainnet congestion. */
@@ -57,6 +58,7 @@ const COMMANDS: Record<string, { value?: string; flags: string[] }> = {
   withdraw: { value: "usdc", flags: ["send"] },
   "set-alarm": { value: "price", flags: ["send"] },
   "set-shrink": { value: "on|off", flags: ["send"] },
+  "set-caps": { flags: ["per-rescue", "per-hour", "fee-cap", "send"] },
   pause: { flags: ["send"] },
   unpause: { flags: ["send"] },
   status: { flags: [] },
@@ -73,6 +75,8 @@ export interface Command {
   value?: number;
   /** set-shrink only: the new opt-in. */
   shrink?: boolean;
+  /** set-caps only: the caps to change, in USDC base units. */
+  caps?: { maxPerRescue?: bigint; maxPerHour?: bigint; maxFeeCap?: bigint };
   params?: ReserveParams;
 }
 
@@ -117,6 +121,12 @@ export function parseArgs(argv: string[]): Command {
     if (pos[0] !== "on" && pos[0] !== "off") throw new UsageError("set-shrink takes on or off");
     c.shrink = pos[0] === "on";
   } else if (spec.value) c.value = (cmd === "set-alarm" ? price : positive)(pos[0], `<${spec.value}>`);
+  if (cmd === "set-caps") {
+    const cap = (k: string) => (f[k] === undefined ? undefined : usdc(positive(f[k], `--${k}`)));
+    c.caps = { maxPerRescue: cap("per-rescue"), maxPerHour: cap("per-hour"), maxFeeCap: cap("fee-cap") };
+    if (Object.values(c.caps).every((v) => v === undefined))
+      throw new UsageError("set-caps needs --per-rescue, --per-hour or --fee-cap");
+  }
   if (cmd === "init") {
     c.params = initParams(f);
     c.forceRecipient = !!f["force-recipient"];
@@ -171,7 +181,7 @@ export function plan(c: Command, owner: PublicKey, mint: PublicKey) {
           ? [`withdraw ${v} USDC from ${at}`, withdraw({ owner, hlUser: c.hl, amountUsdc: v, mint })]
           : c.cmd === "set-alarm"
             ? [`set alarm to ${v} on ${at}`, updateAlarmIx({ signer: owner, reserve, alarmPriceE8: e8(v) })]
-            : c.cmd === "set-shrink"
+            : c.cmd === "set-shrink" || c.cmd === "set-caps"
               ? [`update ${at}: ${rules(c.params!)}`, updateParamsIx({ owner, reserve, params: c.params! })]
               : [`${c.cmd} ${at}`, setPaused({ owner, hlUser: c.hl, paused: c.cmd === "pause" })];
   return { summary, ixs: [ix] };
@@ -264,10 +274,20 @@ async function withShrink(c: Command, d: Deps): Promise<ReserveParams> {
   return { ...v.account.params, shrinkOptIn: c.shrink! };
 }
 
+/** set-caps: the reserve's own params with only the given caps changed (update_params writes every param). */
+async function withCaps(c: Command, d: Deps): Promise<ReserveParams> {
+  const v = await getReserve(d.conn, d.owner, c.hl);
+  if (!v) throw new UsageError(`no reserve at ${reservePda(d.owner, c.hl).toBase58()}: run init first`);
+  const p = v.account.params;
+  const { maxPerRescue = p.maxPerRescue, maxPerHour = p.maxPerHour, maxFeeCap = p.maxFeeCap } = c.caps!;
+  return { ...p, maxPerRescue, maxPerHour, maxFeeCap };
+}
+
 export async function run(argv: string[], d: Deps): Promise<void> {
   const c = parseArgs(argv);
   if (c.cmd === "init") await preflight(c, d);
   if (c.cmd === "set-shrink") c.params = await withShrink(c, d);
+  if (c.cmd === "set-caps") c.params = await withCaps(c, d);
   if (c.cmd !== "status") {
     const { summary, ixs } = plan(c, d.owner, d.mint);
     d.log(`${c.send ? "sending" : "dry run (add --send to sign and send)"}: ${summary}`);

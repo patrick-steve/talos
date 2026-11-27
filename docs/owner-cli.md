@@ -46,6 +46,7 @@ npm run reserve -- pause --hl 0x..             # stop rescues
 npm run reserve -- unpause --hl 0x..           # resume them
 npm run reserve -- status --hl 0x..            # read only: every init rule, paused, vault balance, rescues
 npm run reserve -- set-shrink on --hl 0x..     # opt in to the 25% cut (off to opt out)
+npm run reserve -- set-caps --per-hour 40 --hl 0x..  # change caps (--per-rescue, --per-hour, --fee-cap); the rest stay
 
 npm run reserve -- deposit 25 --hl 0x.. --send # the same deposit, signed and sent
 ```
