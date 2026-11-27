@@ -371,7 +371,7 @@
   .nav .nav__actions .btn { height: 40px; padding-inline: var(--s-4); font-size: 14px; }
   @media (max-width: 1023px) {
     .nav .nav__bar { margin-inline: calc(var(--gut) - 12px); padding-inline: 12px; }
-    .nav .nav__toggle { width: 40px; height: 40px; border-radius: 999px; }
+    .nav .nav__toggle { width: 44px; height: 44px; border-radius: 999px; }
     .nav.is-open .nav__links { background: rgb(0 0 0 / .94); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
   }
 
@@ -662,7 +662,7 @@
   .tlog--still li { animation: none; padding-inline: 0; background: none; border-bottom: 1px solid #272727; border-radius: 0; }
   #try .opts { align-items: stretch; }
   #try .tc .own .row { flex-direction: column; gap: var(--s-3); }
-  #try .tc .own input { height: 48px; }
+  #try .tc .own input { flex: none; height: 48px; }
   #try .tc .own .row .btn { justify-content: center; }
   @media (max-width: 1023px) { #try .opts > * { grid-column: 1 / -1; } }
   @media (min-width: 640px) and (max-width: 1023px) { #try { --h: 2; } }
@@ -895,7 +895,7 @@
             <p>Talos reads your open SOL, BTC and ETH positions from Hyperliquid, with side, size and liquidation price.</p>
             <figure class="mo-pc__visual mo-pc__visual--lit"><div class="win" role="img" aria-label="Your open positions: a SOL 10x long is picked to protect">
               <div class="win__h"><span>Your positions · example</span><span class="chip">Step 3 of 4</span></div>
-              <p class="win__t">Your positions (example)</p>
+              <p class="win__t">Example account, your positions</p>
               <table class="pos"><thead><tr><th>Market</th><th>Side</th><th>Margin</th><th>Liq. price</th><th>Protect</th></tr></thead>
                 <tbody><tr class="is-pick"><td><b>SOL</b></td><td class="green">Long 10x</td><td class="mono">$1,000</td><td class="mono">$181.25</td><td><span class="tg on" aria-hidden="true"></span></td></tr>
                 <tr><td><b>ETH</b></td><td class="green">Long 3x</td><td class="mono">$800</td><td class="mono">$2,940</td><td><span class="tg" aria-hidden="true"></span></td></tr>
