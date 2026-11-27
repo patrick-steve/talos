@@ -19,6 +19,7 @@ import {
   updateParamsIx,
   vaultAta,
   withdrawIx,
+  type ReserveParams,
 } from "../../sdk/src/index.js";
 import { UsageError, parseArgs, plan, run } from "../../scripts/src/reserve.js";
 
@@ -46,6 +47,32 @@ const INIT = [
   "--keeper",
   keeper.toBase58(),
 ];
+
+/** A paused reserve with `params`, two rescues and 12.5 USDC in its vault, as getReserve reads it. */
+function onChain(params: ReserveParams) {
+  const body = Buffer.concat([
+    owner.toBuffer(),
+    evmBytes(HL),
+    mint.toBuffer(),
+    Buffer.from([254]),
+    updateParamsIx({ owner, reserve, params }).data.subarray(8),
+    Buffer.from([1]),
+    u64(1n),
+    u64(2n),
+    u64(3n),
+    u64(4n),
+    Buffer.from([2, 0, 0, 0]),
+    u64(30_000_000n),
+    u64(0n),
+    u64(0n),
+  ]);
+  const vault = Buffer.alloc(AccountLayout.span);
+  vault.writeBigUInt64LE(12_500_000n, 64); // amount follows mint and owner
+  return new Map([
+    [reserve.toBase58(), Buffer.concat([Buffer.from(DISC.reserveAccount), body])],
+    [vaultAta(reserve, mint).toBase58(), vault],
+  ]);
+}
 
 /** `role` answers the recipient check (a string, or an Error the fetch rejects with); `mint` picks the network. */
 function harness(accounts = new Map<string, Buffer>(), o: { role?: string | Error; mint?: PublicKey } = {}) {
@@ -135,6 +162,12 @@ test("bad input is refused before any key, read or send", async () => {
     ["set-alarm", "0.000000001", "--hl", HL],
     ["deposit", "5", "--hl", HL, "--hl", "0x" + "cd".repeat(20)],
     INIT.filter((a) => a !== "--alarm" && a !== "3100.5"),
+    ["set-shrink", "maybe", "--hl", HL],
+    ["set-shrink", "1", "--hl", HL],
+    ["set-shrink", "--hl", HL],
+    ["set-shrink", "on"],
+    ["set-shrink", "on", "--hl", "0x123"],
+    ["set-shrink", "on", "--hl", HL, "--shrink"],
   ];
   for (const argv of bad) {
     const h = harness();
@@ -195,31 +228,7 @@ test("--send hands exactly the planned instructions to the signer, then reads st
 });
 
 test("status prints the reserve read-only, or 'no reserve' when absent", async () => {
-  const params = parseArgs([...INIT, "--shrink"]).params!;
-  const body = Buffer.concat([
-    owner.toBuffer(),
-    evmBytes(HL),
-    mint.toBuffer(),
-    Buffer.from([254]),
-    updateParamsIx({ owner, reserve, params }).data.subarray(8),
-    Buffer.from([1]),
-    u64(1n),
-    u64(2n),
-    u64(3n),
-    u64(4n),
-    Buffer.from([2, 0, 0, 0]),
-    u64(30_000_000n),
-    u64(0n),
-    u64(0n),
-  ]);
-  const vault = Buffer.alloc(AccountLayout.span);
-  vault.writeBigUInt64LE(12_500_000n, 64); // amount follows mint and owner
-  const h = harness(
-    new Map([
-      [reserve.toBase58(), Buffer.concat([Buffer.from(DISC.reserveAccount), body])],
-      [vaultAta(reserve, mint).toBase58(), vault],
-    ]),
-  );
+  const h = harness(onChain(parseArgs([...INIT, "--shrink"]).params!));
   await h.go(["status", "--hl", HL]);
   for (const l of [
     `owner: ${owner.toBase58()}`,
@@ -282,4 +291,39 @@ test("only init checks the recipient, and only init takes --force-recipient", as
     assert.equal(h.calls.fetches, 0, argv[0]);
   }
   assert.throws(() => parseArgs(["deposit", "5", "--hl", HL, "--force-recipient"]), UsageError);
+});
+
+test("set-shrink rewrites the reserve's own params with only shrinkOptIn changed; dry run unless --send", async () => {
+  assert.deepEqual(parseArgs(["set-shrink", "on", "--hl", HL]), { cmd: "set-shrink", hl: HL, send: false, shrink: true });
+  assert.equal(parseArgs(["set-shrink", "off", "--hl", HL, "--send"]).shrink, false);
+
+  const params = parseArgs(INIT).params!; // shrink off on chain
+  const want = updateParamsIx({ owner, reserve, params: { ...params, shrinkOptIn: true } });
+  const off = updateParamsIx({ owner, reserve, params }).data;
+  const changed = [...want.data].flatMap((b, i) => (b === off[i] ? [] : [i]));
+  assert.equal(changed.length, 1, "exactly one byte, the opt-in flag");
+
+  const h = harness(onChain(params));
+  await h.go(["set-shrink", "on", "--hl", HL]);
+  assert.equal(h.calls.signed.length, 0);
+  assert.match(h.lines[0], /^dry run .*: ETH short, alarm 3100\.5, .* shrink on$/);
+  assert.equal(h.lines[1], `  updateParams on ${want.programId.toBase58()} (${want.data.length} data bytes)`);
+
+  const sent = harness(onChain(params));
+  await sent.go(["set-shrink", "on", "--hl", HL, "--send"]);
+  assert.equal(sent.calls.signed.length, 1);
+  const [ixs] = sent.calls.signed;
+  assert.equal(ixs.length, 1);
+  assert.deepEqual(ixs[0].keys, want.keys);
+  assert.deepEqual(ixs[0].data, want.data);
+  assert.ok(sent.lines.includes("ok fake-signature"));
+});
+
+test("set-shrink refuses when there is no reserve, and signs nothing", async () => {
+  const h = harness();
+  await assert.rejects(
+    h.go(["set-shrink", "on", "--hl", HL, "--send"]),
+    (e: Error) => e instanceof UsageError && e.message.includes(`no reserve at ${reserve.toBase58()}`),
+  );
+  assert.equal(h.calls.signed.length, 0);
 });

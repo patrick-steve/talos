@@ -108,9 +108,11 @@ Move 2 is the 25% cut on the simulated position once the reserve can no longer p
 
 Setup: the reserve must be created with `--shrink` (`status` shows `shrink on`) and an hourly cap that one rescue uses
 up, e.g. `--per-rescue 10 --per-hour 10.5 --fee-cap 0.5` (the window counts amount plus fee, and the keeper leaves room
-for the largest fee). The cooldown (`--cooldown`, 30 s by default) is the program's. The deployed devnet reserve has
-not been re-initialised with these settings yet (the CLI default hourly cap is twice the per-rescue cap), so until it
-is, only Move 1 shows live: holding the price gives a second real rescue, not a cut.
+for the largest fee). The cooldown (`--cooldown`, 30 s by default) is the program's. An existing reserve opts in
+with `npm run reserve -- set-shrink on --hl 0x..` ([owner-cli.md](owner-cli.md)). The deployed devnet reserve has
+not been re-initialised with these caps (the CLI default hourly cap is twice the per-rescue cap), so even with the
+cut on, the first crash in a window is a real rescue, a second one in the same hour is another real rescue, and only
+the alarm after that gives the cut.
 
 The judge's buttons:
 

@@ -45,6 +45,7 @@ npm run reserve -- set-alarm 64.5 --hl 0x..    # move the alarm price
 npm run reserve -- pause --hl 0x..             # stop rescues
 npm run reserve -- unpause --hl 0x..           # resume them
 npm run reserve -- status --hl 0x..            # read only: every init rule, paused, vault balance, rescues
+npm run reserve -- set-shrink on --hl 0x..     # opt in to the 25% cut (off to opt out)
 
 npm run reserve -- deposit 25 --hl 0x.. --send # the same deposit, signed and sent
 ```
@@ -53,6 +54,10 @@ npm run reserve -- deposit 25 --hl 0x.. --send # the same deposit, signed and se
 50 USDC and per-hour twice the per-rescue cap (CLI defaults, from the prototype); the rest from the SDK's
 `DEFAULTS`: fee cap 0.5 USDC, tolerance 50 bps, price age 60 s, cooldown 30 s, keeper alarm move 1000 bps. Why
 each: [docs/sdk.md](sdk.md).
+
+`set-shrink` reads the reserve (it refuses if there is none) and sends `update_params` with the reserve's own params
+and only `shrinkOptIn` changed; the dry run prints every rule it would write. The keeper reads the flag from the
+reserve on each alarm, so the change applies from the next one.
 
 ## Safety rules
 
