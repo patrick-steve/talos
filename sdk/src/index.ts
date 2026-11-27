@@ -8,10 +8,10 @@ import {
   SIDE_LONG,
   SIDE_SHORT,
   USDC_MINT_MAINNET,
+  coinFeed,
   decodeReserve,
   depositIx,
   evmBytes,
-  feedIdBytes,
   initReserveIx,
   parseRescueSent,
   reservePda,
@@ -29,16 +29,6 @@ export * from "./alarm.js";
 export * from "./sweep.js";
 export * from "./recipient.js";
 export { PublicKey };
-
-/**
- * Pyth feed ids (hex) for the markets the alarm floors are calibrated for:
- * https://pyth.network/developers/price-feed-ids (Crypto.SOL/USD, Crypto.BTC/USD, Crypto.ETH/USD).
- */
-export const PYTH_FEEDS: Record<string, string> = {
-  SOL: "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
-  BTC: "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43",
-  ETH: "ff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace",
-};
 
 /** Reserve caps `protect` sets unless told otherwise; the reason for each is in docs/sdk.md. */
 export const DEFAULTS = {
@@ -81,16 +71,15 @@ export async function protect(conn: Reader, o: ProtectOptions) {
   const programId = o.programId ?? PROGRAM_ID;
   const mint = o.mint ?? USDC_MINT_MAINNET;
   const coin = o.coin.toUpperCase();
-  const feed = PYTH_FEEDS[coin];
-  if (!feed) throw new Error(`no price feed for ${o.coin}; supported: ${Object.keys(PYTH_FEEDS).join(", ")}`);
+  const pythFeedId = coinFeed(coin);
   if (!(o.liqPx > 0) || !(o.depositUsdc > 0)) throw new Error("liqPx and depositUsdc must be positive");
-  const reserve = reservePda(o.owner, o.hlUser, programId);
+  const reserve = reservePda(o.owner, o.hlUser, pythFeedId, programId);
   const alarmPrice = alarmPriceFromLiq(o.side, o.liqPx, floorFor(coin));
   const alarmPriceE8 = BigInt(Math.round(alarmPrice * 1e8));
   const maxPerRescue = usdc(o.perRescueUsdc ?? o.depositUsdc);
   const params: ReserveParams = {
     keeper: o.keeper,
-    pythFeedId: feedIdBytes(feed),
+    pythFeedId,
     side: o.side === "short" ? SIDE_SHORT : SIDE_LONG,
     alarmPriceE8,
     priceToleranceBps: DEFAULTS.priceToleranceBps,
@@ -105,12 +94,10 @@ export async function protect(conn: Reader, o: ProtectOptions) {
   const existing = await conn.getAccountInfo(reserve);
   const created = !existing;
   if (existing) {
-    // The reserve is keyed by (owner, hlUser) only: re-aiming another coin's or side's reserve would fire at once.
+    // The address pins the coin but not the side: re-aiming a reserve set up for the other side would fire at once.
     const p = decodeReserve(Buffer.from(existing.data)).params;
-    if (!Buffer.from(p.pythFeedId).equals(params.pythFeedId) || p.side !== params.side)
-      throw new Error(
-        `reserve for ${o.hlUser} protects another coin or side; use a different hlUser or updateParamsIx`,
-      );
+    if (p.side !== params.side)
+      throw new Error(`reserve for ${o.hlUser} ${coin} protects the other side; change it with updateParamsIx`);
   }
   const instructions: TransactionInstruction[] = [
     created
@@ -135,14 +122,15 @@ export interface ReserveView {
   account: ReserveAccount;
 }
 
-/** Reads a reserve and its vault balance, or null if the trader hasn't protected this address yet. */
+/** Reads a reserve and its vault balance, or null if the trader hasn't protected this address and coin yet. */
 export async function getReserve(
   conn: Reader,
   owner: PublicKey,
   hlUser: string,
+  coin: string,
   o: { programId?: PublicKey } = {},
 ): Promise<ReserveView | null> {
-  const address = reservePda(owner, hlUser, o.programId ?? PROGRAM_ID);
+  const address = reservePda(owner, hlUser, coinFeed(coin), o.programId ?? PROGRAM_ID);
   const a = await conn.getAccountInfo(address);
   if (!a) return null;
   const account = decodeReserve(Buffer.from(a.data));
@@ -153,12 +141,12 @@ export async function getReserve(
 }
 
 /** Owner: take USDC back out. Works while paused, so pausing never locks the trader's money. */
-export function withdraw(o: Target & { owner: PublicKey; hlUser: string; amountUsdc: number }) {
+export function withdraw(o: Target & { owner: PublicKey; hlUser: string; coin: string; amountUsdc: number }) {
   const mint = o.mint ?? USDC_MINT_MAINNET;
   const programId = o.programId ?? PROGRAM_ID;
   return withdrawIx({
     owner: o.owner,
-    reserve: reservePda(o.owner, o.hlUser, programId),
+    reserve: reservePda(o.owner, o.hlUser, coinFeed(o.coin), programId),
     ownerToken: getAssociatedTokenAddressSync(mint, o.owner),
     amount: usdc(o.amountUsdc),
     mint,
@@ -167,11 +155,17 @@ export function withdraw(o: Target & { owner: PublicKey; hlUser: string; amountU
 }
 
 /** Owner: stop or resume rescues. */
-export function setPaused(o: { owner: PublicKey; hlUser: string; paused: boolean; programId?: PublicKey }) {
+export function setPaused(o: {
+  owner: PublicKey;
+  hlUser: string;
+  coin: string;
+  paused: boolean;
+  programId?: PublicKey;
+}) {
   const programId = o.programId ?? PROGRAM_ID;
   return setPausedIx({
     owner: o.owner,
-    reserve: reservePda(o.owner, o.hlUser, programId),
+    reserve: reservePda(o.owner, o.hlUser, coinFeed(o.coin), programId),
     paused: o.paused,
     programId,
   });

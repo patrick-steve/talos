@@ -54,7 +54,7 @@ function setup() {
     keeperAlarmMoveBps: 1000,
     shrinkOptIn: true,
   });
-  const reserve = reservePda(owner.publicKey, HL);
+  const reserve = reservePda(owner.publicKey, HL, Buffer.from(SOL_FEED, "hex"));
   ok(h.send([initReserveIx({ owner: owner.publicKey, hlRecipient: HL, params: params(), mint: MINT })], [owner]));
   ok(
     h.send(
@@ -125,7 +125,7 @@ test("another reserve's mock price can't trigger this reserve", () => {
   const s = setup();
   const other = Keypair.generate();
   s.h.fundSol(other.publicKey, 1);
-  const otherReserve = reservePda(other.publicKey, HL);
+  const otherReserve = reservePda(other.publicKey, HL, Buffer.from(SOL_FEED, "hex"));
   ok(
     s.h.send(
       [initReserveIx({ owner: other.publicKey, hlRecipient: HL, params: s.params(other.publicKey), mint: MINT })],

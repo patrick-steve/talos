@@ -11,7 +11,15 @@ import { fileURLToPath } from "node:url";
 import { ComputeBudgetProgram, Connection, Keypair, PublicKey, Transaction, type Signer } from "@solana/web3.js";
 import { forwardStatus, quoteMaxFee } from "../../sdk/src/cctp.js";
 import { IRIS_TESTNET } from "../../sdk/src/sweep.js";
-import { PROGRAM_ID, decodeReserve, mockPricePda, rescueIx, reservePda, vaultAta } from "../../sdk/src/program.js";
+import {
+  PROGRAM_ID,
+  coinFeed,
+  decodeReserve,
+  mockPricePda,
+  rescueIx,
+  reservePda,
+  vaultAta,
+} from "../../sdk/src/program.js";
 import { loadConfig } from "./config.js";
 import { startEvents } from "./events.js";
 import { Agent, HlReader, receivable } from "./hl.js";
@@ -108,7 +116,7 @@ const BACKUP_MS = 15_000;
 const positions = await receivable(cfg.positions, { testnet: cfg.testnetHl, emit: events.emit });
 if (!positions.length) throw new Error("no position can receive on HyperCore (see the error events)");
 const watchers = positions.map((p) => {
-  const reserve = reservePda(new PublicKey(p.owner), p.hlUser);
+  const reserve = reservePda(new PublicKey(p.owner), p.hlUser, coinFeed(p.coin));
   const sb = p.sandbox
     ? new Sandbox(p, {
         reserve,

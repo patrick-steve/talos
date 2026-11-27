@@ -59,6 +59,7 @@ it exists and how it was checked.
 - [F-27](prd/F-27-landing-v3.md): landing v3: the static story page at /, the Caddy and Vercel web deploy, the testnet lifetime credit-cap guard.
 - [F-28](prd/F-28-terminal.md): the Talos terminal at /sandbox: position, live chart, backup, Crash, the rescue and the keeper's log.
 - [F-29](prd/F-29-sim-credit.md): the sandbox completes the rescue with a simulated credit once Circle's forward is COMPLETE.
+- [F-30](prd/F-30-reserve-per-market.md): one reserve per market: the Pyth feed joins the reserve's address, so one account protects several positions.
 - [F-25](prd/F-25-design-system-v2.md): design system v2: chart layer, gauge outcomes and size, form tokens, bounded motion, small logo.
 - [F-23](prd/F-23-address-check.md): "Would Talos have saved you?" check, replaying an address's real liquidations.
 - [F-24](prd/F-24-landing-rest-sandbox.md): landing scenes 7-12, the /sandbox rescue moment, and the app served from the server.

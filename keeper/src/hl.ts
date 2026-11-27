@@ -7,7 +7,7 @@ import { ExchangeClient, HttpTransport, InfoClient } from "@nktkas/hyperliquid";
 import { privateKeyToAccount } from "viem/accounts";
 import { PublicKey } from "@solana/web3.js";
 import type { Side } from "../../sdk/src/alarm.js";
-import { reservePda } from "../../sdk/src/program.js";
+import { coinFeed, reservePda } from "../../sdk/src/program.js";
 import { checkRecipient } from "../../sdk/src/recipient.js";
 import type { WatchConfig } from "./config.js";
 import type { Emit } from "./events.js";
@@ -161,7 +161,7 @@ export async function receivable(
       if (error)
         o.emit({
           type: "error",
-          reserve: reservePda(new PublicKey(p.owner), p.hlUser).toBase58(),
+          reserve: reservePda(new PublicKey(p.owner), p.hlUser, coinFeed(p.coin)).toBase58(),
           hlUser: p.hlUser,
           error,
         });

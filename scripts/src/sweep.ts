@@ -23,7 +23,7 @@ import { createAssociatedTokenAccountIdempotentInstruction } from "@solana/spl-t
 import { ExchangeClient, HttpTransport } from "@nktkas/hyperliquid";
 import { privateKeyToAccount } from "viem/accounts";
 import { USDC_MINT_MAINNET, cctpPdas } from "../../sdk/src/cctp.js";
-import { PROGRAM_ID, USDC_MINT_DEVNET, reservePda } from "../../sdk/src/program.js";
+import { PROGRAM_ID, USDC_MINT_DEVNET, coinFeed, reservePda } from "../../sdk/src/program.js";
 import {
   buildReceiveMessage,
   decodeMessage,
@@ -140,12 +140,13 @@ if (has("relay")) {
 } else {
   const amount = argv[0];
   if (!amount || isNaN(Number(amount)))
-    throw new Error("usage: sweep.ts <amountUsdc> [--to wallet|reserve --hl 0x..] [--testnet] [--send]");
+    throw new Error("usage: sweep.ts <amountUsdc> [--to wallet|reserve --hl 0x.. --coin SOL] [--testnet] [--send]");
   let owner = payer.publicKey;
   if (flag("to") === "reserve") {
     const hl = flag("hl") ?? process.env.HL_RECIPIENT;
-    if (!hl) throw new Error("--hl required with --to reserve");
-    owner = reservePda(payer.publicKey, hl);
+    const coin = flag("coin");
+    if (!hl || !coin) throw new Error("--hl and --coin required with --to reserve");
+    owner = reservePda(payer.publicKey, hl, coinFeed(coin));
     // The vault is created by init_reserve, which fails if the ATA already exists: sweeping to an unopened
     // reserve would strand the USDC in an ATA no instruction can sign for.
     if (!(await conn.getAccountInfo(owner))?.owner.equals(PROGRAM_ID))

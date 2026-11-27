@@ -36,6 +36,7 @@ export const ERR = {
   Overflow: 6019,
   SandboxOnly: 6020,
   FeeOverAmountShare: 6021,
+  FeedIdImmutable: 6022,
 } as const;
 
 /** Anchor discriminators: sha256("global:<ix>"), sha256("account:<Account>") and sha256("event:RescueSent"), [..8]. */
@@ -173,8 +174,32 @@ export function feedIdBytes(feedId: string): Buffer {
   return Buffer.from(hex, "hex");
 }
 
-export function reservePda(owner: PublicKey, hlRecipient: string, programId = PROGRAM_ID): PublicKey {
-  const seeds = [Buffer.from("reserve"), owner.toBuffer(), evmBytes(hlRecipient)];
+/**
+ * Pyth feed ids (hex) for the markets the alarm floors are calibrated for:
+ * https://pyth.network/developers/price-feed-ids (Crypto.SOL/USD, Crypto.BTC/USD, Crypto.ETH/USD).
+ */
+export const PYTH_FEEDS: Record<string, string> = {
+  SOL: "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
+  BTC: "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43",
+  ETH: "ff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace",
+};
+
+/** The 32-byte Pyth feed id for a supported coin (case-insensitive); throws for any other market. */
+export function coinFeed(coin: string): Buffer {
+  const feed = PYTH_FEEDS[coin.toUpperCase()];
+  if (!feed) throw new Error(`no price feed for ${coin}; supported: ${Object.keys(PYTH_FEEDS).join(", ")}`);
+  return feedIdBytes(feed);
+}
+
+/** One reserve per owner, HyperCore recipient and market: PDA `["reserve", owner, hl_recipient, pyth_feed_id]`. */
+export function reservePda(
+  owner: PublicKey,
+  hlRecipient: string,
+  pythFeedId: Uint8Array,
+  programId = PROGRAM_ID,
+): PublicKey {
+  if (pythFeedId.length !== 32) throw new Error(`pyth feed id must be 32 bytes, got ${pythFeedId.length}`);
+  const seeds = [Buffer.from("reserve"), owner.toBuffer(), evmBytes(hlRecipient), Buffer.from(pythFeedId)];
   return PublicKey.findProgramAddressSync(seeds, programId)[0];
 }
 
@@ -194,7 +219,7 @@ export function initReserveIx(a: {
 }) {
   const programId = a.programId ?? PROGRAM_ID;
   const mint = a.mint ?? USDC_MINT_MAINNET;
-  const reserve = reservePda(a.owner, a.hlRecipient, programId);
+  const reserve = reservePda(a.owner, a.hlRecipient, a.params.pythFeedId, programId);
   const data = writeParams(new W().raw(DISC.initReserve).bytes(evmBytes(a.hlRecipient), 20), a.params).done();
   return new TransactionInstruction({
     programId,

@@ -13,6 +13,7 @@ import {
   evmBytes,
   feedIdBytes,
   initReserveIx,
+  coinFeed,
   reservePda,
   setPausedIx,
   updateAlarmIx,
@@ -27,7 +28,7 @@ const HL = "0x" + "ab".repeat(20);
 const owner = Keypair.generate().publicKey; // never funded, never signs
 const keeper = Keypair.generate().publicKey;
 const mint = USDC_MINT_MAINNET;
-const reserve = reservePda(owner, HL);
+const reserve = reservePda(owner, HL, coinFeed("ETH"));
 const ownerToken = getAssociatedTokenAddressSync(mint, owner);
 const u64 = (v: bigint) => {
   const b = Buffer.alloc(8);
@@ -114,11 +115,11 @@ async function dry(argv: string[]) {
 }
 
 test("parseArgs accepts each command and returns validated values", () => {
-  assert.equal(parseArgs(["deposit", "25", "--hl", HL]).value, 25);
-  assert.equal(parseArgs(["withdraw", "0.5", "--hl", HL, "--send"]).send, true);
-  assert.equal(parseArgs(["set-alarm", "64.5", "--hl", HL]).value, 64.5);
+  assert.equal(parseArgs(["deposit", "25", "--hl", HL, "--coin", "eth"]).value, 25);
+  assert.equal(parseArgs(["withdraw", "0.5", "--hl", HL, "--coin", "eth", "--send"]).send, true);
+  assert.equal(parseArgs(["set-alarm", "64.5", "--hl", HL, "--coin", "eth"]).value, 64.5);
   for (const cmd of ["pause", "unpause", "status"])
-    assert.deepEqual(parseArgs([cmd, "--hl", HL]), { cmd, hl: HL, send: false });
+    assert.deepEqual(parseArgs([cmd, "--hl", HL, "--coin", "eth"]), { cmd, hl: HL, coin: "ETH", send: false });
   const p = parseArgs([...INIT, "--per-rescue", "40", "--fee-cap", "0.3", "--cooldown", "45", "--shrink"]).params!;
   assert.equal(p.side, SIDE_SHORT);
   assert.deepEqual(p.pythFeedId, feedIdBytes(PYTH_FEEDS.ETH));
@@ -134,16 +135,19 @@ test("parseArgs accepts each command and returns validated values", () => {
 
 test("bad input is refused before any key, read or send", async () => {
   const bad = [
-    ["deposit", "0", "--hl", HL],
-    ["deposit", "-5", "--hl", HL],
-    ["deposit", "abc", "--hl", HL],
-    ["deposit", "--hl", HL],
+    ["deposit", "0", "--hl", HL, "--coin", "eth"],
+    ["deposit", "-5", "--hl", HL, "--coin", "eth"],
+    ["deposit", "abc", "--hl", HL, "--coin", "eth"],
+    ["deposit", "--hl", HL, "--coin", "eth"],
     ["deposit", "5", "--hl", "0x123"],
     ["deposit", "5"],
-    ["deposit", "5", "--hl", HL, "--bogus"],
-    ["status", "--hl", HL, "--send"],
-    ["pause", "1", "--hl", HL],
-    ["frobnicate", "--hl", HL],
+    ["deposit", "5", "--hl", HL, "--coin", "eth", "--bogus"],
+    ["status", "--hl", HL, "--coin", "eth", "--send"],
+    ["pause", "1", "--hl", HL, "--coin", "eth"],
+    ["frobnicate", "--hl", HL, "--coin", "eth"],
+    ["deposit", "5", "--hl", HL],
+    ["deposit", "5", "--hl", HL, "--coin", "DOGE"],
+    ["deposit", "5", "--hl", HL, "--coin", "eth", "--coin", "sol"],
     [],
     [...INIT.slice(0, 3), "--alarm", "60", "--keeper", keeper.toBase58(), "--coin", "DOGE"],
     [...INIT, "--side", "up"],
@@ -154,23 +158,23 @@ test("bad input is refused before any key, read or send", async () => {
     [...INIT, "--per-rescue", "0.0000001"],
     INIT.filter((a) => a !== "--side" && a !== "short"),
     INIT.filter((a) => a !== "--coin" && a !== "eth"),
-    ["deposit", "0.0000001", "--hl", HL],
-    ["deposit", "0x19", "--hl", HL],
-    ["deposit", "1e3", "--hl", HL],
-    ["withdraw", "1e30", "--hl", HL],
-    ["withdraw", "100000000000000", "--hl", HL],
-    ["set-alarm", "0.000000001", "--hl", HL],
-    ["deposit", "5", "--hl", HL, "--hl", "0x" + "cd".repeat(20)],
+    ["deposit", "0.0000001", "--hl", HL, "--coin", "eth"],
+    ["deposit", "0x19", "--hl", HL, "--coin", "eth"],
+    ["deposit", "1e3", "--hl", HL, "--coin", "eth"],
+    ["withdraw", "1e30", "--hl", HL, "--coin", "eth"],
+    ["withdraw", "100000000000000", "--hl", HL, "--coin", "eth"],
+    ["set-alarm", "0.000000001", "--hl", HL, "--coin", "eth"],
+    ["deposit", "5", "--hl", HL, "--coin", "eth", "--hl", "0x" + "cd".repeat(20)],
     INIT.filter((a) => a !== "--alarm" && a !== "3100.5"),
-    ["set-shrink", "maybe", "--hl", HL],
-    ["set-shrink", "1", "--hl", HL],
-    ["set-shrink", "--hl", HL],
+    ["set-shrink", "maybe", "--hl", HL, "--coin", "eth"],
+    ["set-shrink", "1", "--hl", HL, "--coin", "eth"],
+    ["set-shrink", "--hl", HL, "--coin", "eth"],
     ["set-shrink", "on"],
     ["set-shrink", "on", "--hl", "0x123"],
-    ["set-shrink", "on", "--hl", HL, "--shrink"],
-    ["set-caps", "--hl", HL],
-    ["set-caps", "--per-hour", "0", "--hl", HL],
-    ["set-caps", "--per-hour", "40", "--alarm", "5", "--hl", HL],
+    ["set-shrink", "on", "--hl", HL, "--coin", "eth", "--shrink"],
+    ["set-caps", "--hl", HL, "--coin", "eth"],
+    ["set-caps", "--per-hour", "0", "--hl", HL, "--coin", "eth"],
+    ["set-caps", "--per-hour", "40", "--alarm", "5", "--hl", HL, "--coin", "eth"],
   ];
   for (const argv of bad) {
     const h = harness();
@@ -182,12 +186,12 @@ test("bad input is refused before any key, read or send", async () => {
 test("dry runs build exactly the SDK instructions, owner as the only signer, and send nothing", async () => {
   const move = { owner, reserve, ownerToken, mint };
   const cases: [string[], TransactionInstruction, string][] = [
-    [["deposit", "25", "--hl", HL], depositIx({ ...move, amount: 25_000_000n }), "deposit"],
-    [["withdraw", "7.25", "--hl", HL], withdrawIx({ ...move, amount: 7_250_000n }), "withdraw"],
-    [["pause", "--hl", HL], setPausedIx({ owner, reserve, paused: true }), "setPaused"],
-    [["unpause", "--hl", HL], setPausedIx({ owner, reserve, paused: false }), "setPaused"],
+    [["deposit", "25", "--hl", HL, "--coin", "eth"], depositIx({ ...move, amount: 25_000_000n }), "deposit"],
+    [["withdraw", "7.25", "--hl", HL, "--coin", "eth"], withdrawIx({ ...move, amount: 7_250_000n }), "withdraw"],
+    [["pause", "--hl", HL, "--coin", "eth"], setPausedIx({ owner, reserve, paused: true }), "setPaused"],
+    [["unpause", "--hl", HL, "--coin", "eth"], setPausedIx({ owner, reserve, paused: false }), "setPaused"],
     [
-      ["set-alarm", "64.5", "--hl", HL],
+      ["set-alarm", "64.5", "--hl", HL, "--coin", "eth"],
       updateAlarmIx({ signer: owner, reserve, alarmPriceE8: 6_450_000_000n }),
       "updateAlarm",
     ],
@@ -219,7 +223,7 @@ test("dry runs build exactly the SDK instructions, owner as the only signer, and
 
 test("--send hands exactly the planned instructions to the signer, then reads status", async () => {
   const h = harness();
-  await h.go(["deposit", "25", "--hl", HL, "--send"]);
+  await h.go(["deposit", "25", "--hl", HL, "--coin", "eth", "--send"]);
   assert.equal(h.calls.signed.length, 1);
   const [ixs] = h.calls.signed;
   const want = depositIx({ owner, reserve, ownerToken, mint, amount: 25_000_000n });
@@ -232,7 +236,7 @@ test("--send hands exactly the planned instructions to the signer, then reads st
 
 test("status prints the reserve read-only, or 'no reserve' when absent", async () => {
   const h = harness(onChain(parseArgs([...INIT, "--shrink"]).params!));
-  await h.go(["status", "--hl", HL]);
+  await h.go(["status", "--hl", HL, "--coin", "eth"]);
   for (const l of [
     `owner: ${owner.toBase58()}`,
     "alarm: 3100.5",
@@ -246,7 +250,7 @@ test("status prints the reserve read-only, or 'no reserve' when absent", async (
   assert.equal(h.calls.signed.length, 0);
 
   const empty = harness();
-  await empty.go(["status", "--hl", HL]);
+  await empty.go(["status", "--hl", HL, "--coin", "eth"]);
   assert.deepEqual(empty.lines, [`no reserve yet at ${reserve.toBase58()}`]);
 });
 
@@ -285,25 +289,26 @@ test("init on devnet refuses an address with no mainnet state unless --force-rec
 
 test("only init checks the recipient, and only init takes --force-recipient", async () => {
   for (const argv of [
-    ["deposit", "5", "--hl", HL],
-    ["pause", "--hl", HL],
-    ["status", "--hl", HL],
+    ["deposit", "5", "--hl", HL, "--coin", "eth"],
+    ["pause", "--hl", HL, "--coin", "eth"],
+    ["status", "--hl", HL, "--coin", "eth"],
   ]) {
     const h = harness(undefined, { role: "missing", mint: Keypair.generate().publicKey });
     await h.go(argv);
     assert.equal(h.calls.fetches, 0, argv[0]);
   }
-  assert.throws(() => parseArgs(["deposit", "5", "--hl", HL, "--force-recipient"]), UsageError);
+  assert.throws(() => parseArgs(["deposit", "5", "--hl", HL, "--coin", "eth", "--force-recipient"]), UsageError);
 });
 
 test("set-shrink rewrites the reserve's own params with only shrinkOptIn changed; dry run unless --send", async () => {
-  assert.deepEqual(parseArgs(["set-shrink", "on", "--hl", HL]), {
+  assert.deepEqual(parseArgs(["set-shrink", "on", "--hl", HL, "--coin", "eth"]), {
     cmd: "set-shrink",
     hl: HL,
+    coin: "ETH",
     send: false,
     shrink: true,
   });
-  assert.equal(parseArgs(["set-shrink", "off", "--hl", HL, "--send"]).shrink, false);
+  assert.equal(parseArgs(["set-shrink", "off", "--hl", HL, "--coin", "eth", "--send"]).shrink, false);
 
   const params = parseArgs(INIT).params!; // shrink off on chain
   const want = updateParamsIx({ owner, reserve, params: { ...params, shrinkOptIn: true } });
@@ -312,13 +317,13 @@ test("set-shrink rewrites the reserve's own params with only shrinkOptIn changed
   assert.equal(changed.length, 1, "exactly one byte, the opt-in flag");
 
   const h = harness(onChain(params));
-  await h.go(["set-shrink", "on", "--hl", HL]);
+  await h.go(["set-shrink", "on", "--hl", HL, "--coin", "eth"]);
   assert.equal(h.calls.signed.length, 0);
   assert.match(h.lines[0], /^dry run .*: ETH short, alarm 3100\.5, .* shrink on$/);
   assert.equal(h.lines[1], `  updateParams on ${want.programId.toBase58()} (${want.data.length} data bytes)`);
 
   const sent = harness(onChain(params));
-  await sent.go(["set-shrink", "on", "--hl", HL, "--send"]);
+  await sent.go(["set-shrink", "on", "--hl", HL, "--coin", "eth", "--send"]);
   assert.equal(sent.calls.signed.length, 1);
   const [ixs] = sent.calls.signed;
   assert.equal(ixs.length, 1);
@@ -330,14 +335,14 @@ test("set-shrink rewrites the reserve's own params with only shrinkOptIn changed
 test("set-shrink refuses when there is no reserve, and signs nothing", async () => {
   const h = harness();
   await assert.rejects(
-    h.go(["set-shrink", "on", "--hl", HL, "--send"]),
+    h.go(["set-shrink", "on", "--hl", HL, "--coin", "eth", "--send"]),
     (e: Error) => e instanceof UsageError && e.message.includes(`no reserve at ${reserve.toBase58()}`),
   );
   assert.equal(h.calls.signed.length, 0);
 });
 
 test("set-caps rewrites the reserve's own params with only the given caps changed", async () => {
-  assert.deepEqual(parseArgs(["set-caps", "--per-hour", "40", "--hl", HL]).caps, {
+  assert.deepEqual(parseArgs(["set-caps", "--per-hour", "40", "--hl", HL, "--coin", "eth"]).caps, {
     maxPerRescue: undefined,
     maxPerHour: 40_000_000n,
     maxFeeCap: undefined,
@@ -345,10 +350,10 @@ test("set-caps rewrites the reserve's own params with only the given caps change
   const params = parseArgs(INIT).params!;
   const want = updateParamsIx({ owner, reserve, params: { ...params, maxPerHour: 40_000_000n } });
   const sent = harness(onChain(params));
-  await sent.go(["set-caps", "--per-hour", "40", "--hl", HL, "--send"]);
+  await sent.go(["set-caps", "--per-hour", "40", "--hl", HL, "--coin", "eth", "--send"]);
   assert.equal(sent.calls.signed.length, 1);
   assert.deepEqual(sent.calls.signed[0][0].data, want.data);
   const dry = harness(onChain(params));
-  await dry.go(["set-caps", "--per-hour", "40", "--hl", HL]);
+  await dry.go(["set-caps", "--per-hour", "40", "--hl", HL, "--coin", "eth"]);
   assert.equal(dry.calls.signed.length, 0, "a dry run unless --send");
 });

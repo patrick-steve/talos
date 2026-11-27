@@ -6,13 +6,15 @@ reserve, the owner instructions (F-01), `rescue` (F-05) and the judge sandbox in
 
 ## Accounts
 
-| Account     | Address                                            | Size      |
-| ----------- | -------------------------------------------------- | --------- |
-| `Reserve`   | PDA `["reserve", owner, hl_recipient (20 B)]`      | 264 bytes |
-| vault       | the reserve's USDC associated token account        | 165 bytes |
-| `MockPrice` | PDA `["mock_price", reserve]` (sandbox build only) | 56 bytes  |
+| Account     | Address                                                            | Size      |
+| ----------- | ------------------------------------------------------------------ | --------- |
+| `Reserve`   | PDA `["reserve", owner, hl_recipient (20 B), pyth_feed_id (32 B)]` | 264 bytes |
+| vault       | the reserve's USDC associated token account                        | 165 bytes |
+| `MockPrice` | PDA `["mock_price", reserve]` (sandbox build only)                 | 56 bytes  |
 
-One reserve per owner and HyperCore address. The recipient is part of the address and can never change. The mint is
+One reserve per owner, HyperCore address and market (F-30), so a trader can protect a SOL and a BTC position on the
+same account with two reserves. The recipient and the Pyth feed are part of the address and can never change
+(`update_params` with another feed fails with `FeedIdImmutable`). The mint is
 pinned to Circle USDC (`EPjF…Dt1v` on mainnet, `4zMM…ncDU` with the `devnet` feature).
 
 `Reserve` layout (Borsh, little endian):
@@ -54,7 +56,7 @@ pinned to Circle USDC (`EPjF…Dt1v` on mainnet, `4zMM…ncDU` with the `devnet`
 | `init_reserve`      | owner (pays)           | `hl_recipient: [u8; 20], params` | owner, reserve, mint, vault, token, associated token, system programs | zero recipient `InvalidRecipient`; mint ≠ USDC 2012 (`ConstraintAddress`); `validate`                                           |
 | `deposit`           | owner                  | `amount: u64`                    | owner, reserve, vault, owner_token, token program                     | `has_one = owner` 2001; zero `ZeroAmount`; vault and owner_token checked by mint and authority                                  |
 | `withdraw`          | owner                  | `amount: u64`                    | same as `deposit`                                                     | 2001; `ZeroAmount`; more than the vault `InsufficientReserve`; owner_token not the owner's 2015. **Ignores `paused`.**          |
-| `update_params`     | owner                  | `params`                         | owner, reserve                                                        | 2001; `validate`. Emits `AlarmUpdated { by_keeper: false }` when the alarm changes                                              |
+| `update_params`     | owner                  | `params`                         | owner, reserve                                                        | 2001; `validate`; another `pyth_feed_id` `FeedIdImmutable`. Emits `AlarmUpdated { by_keeper: false }` when the alarm changes    |
 | `set_paused`        | owner                  | `paused: bool`                   | owner, reserve                                                        | 2001                                                                                                                            |
 | `update_alarm`      | owner or keeper        | `alarm_price_e8: u64`            | signer, reserve                                                       | zero `InvalidParams`; anyone else `NotOwnerOrKeeper`; keeper < 30 s apart or outside its hourly drift band: `AlarmMoveTooLarge` |
 | `sandbox_set_price` | owner or keeper (pays) | `price_e8: u64`                  | signer, reserve, mock_price (`init_if_needed`), system program        | mainnet build always `SandboxOnly`; zero `InvalidPrice`; anyone else `NotOwnerOrKeeper`. Sets `publish_time` to the clock       |
@@ -138,6 +140,6 @@ account, and only while a verified Pyth price is past the alarm (which the keepe
 `InvalidParams` 6000, `InvalidRecipient` 6001, `NotKeeper` 6002, `NotOwnerOrKeeper` 6003, `Paused` 6004,
 `ZeroAmount` 6005, `OverRescueCap` 6006, `OverHourlyCap` 6007, `InsufficientReserve` 6008, `FeeTooHigh` 6009,
 `Cooldown` 6010, `InvalidPriceAccount` 6011, `PriceNotFullyVerified` 6012, `WrongPriceFeed` 6013, `StalePrice` 6014,
-`InvalidPrice` 6015, `AlarmNotCrossed` 6016, `AlarmMoveTooLarge` 6017, `WrongProgram` 6018, `Overflow` 6019, `SandboxOnly` 6020 (`sandbox_set_price` outside the sandbox build), `FeeOverAmountShare` 6021.
+`InvalidPrice` 6015, `AlarmNotCrossed` 6016, `AlarmMoveTooLarge` 6017, `WrongProgram` 6018, `Overflow` 6019, `SandboxOnly` 6020 (`sandbox_set_price` outside the sandbox build), `FeeOverAmountShare` 6021, `FeedIdImmutable` 6022 (`update_params` changing `pyth_feed_id`).
 6002, 6004–6016, 6018, 6019 and 6021 are used by `rescue`. Anchor's own constraint errors keep their codes:
 2001 `ConstraintHasOne`, 2012 `ConstraintAddress`, 2015 `ConstraintTokenOwner`.

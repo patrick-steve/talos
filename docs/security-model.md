@@ -41,8 +41,8 @@ constraint. Instructions are in [`lib.rs`](../programs/talos/src/lib.rs). Tests 
 
 ## The destination is fixed on-chain
 
-The reserve is the PDA `["reserve", owner, hl_recipient]`, so the HyperCore recipient is part of its address and no
-instruction can change it. In `rescue` the program itself builds the CCTP hook (the recipient and perps dex),
+The reserve is the PDA `["reserve", owner, hl_recipient, pyth_feed_id]`, so the HyperCore recipient (and the market)
+is part of its address and no instruction can change it. In `rescue` the program itself builds the CCTP hook (the recipient and perps dex),
 `mintRecipient` (the CctpForwarder) and `destinationCaller` ([`cctp.rs`](../programs/talos/src/cctp.rs)); the keeper
 passes only `amount` and `max_fee`. A stolen keeper key can't send the principal anywhere else; the only other place
 money goes is Circle's fee, bounded below (test "a valid rescue burns

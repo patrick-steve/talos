@@ -10,7 +10,7 @@ import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { keccak256 } from "viem";
 import { generatePrivateKey, privateKeyToAccount, sign } from "viem/accounts";
 import { FAST_FINALITY, HYPEREVM_DOMAIN, SOLANA_DOMAIN } from "../../sdk/src/cctp.js";
-import { reservePda, vaultAta } from "../../sdk/src/program.js";
+import { coinFeed, reservePda, vaultAta } from "../../sdk/src/program.js";
 import {
   buildReceiveMessage,
   decodeMessage,
@@ -162,7 +162,7 @@ test("a message signed by a non-attester is refused and mints nothing", async ()
 
 test("a fast (unfinalized) sweep refills a Talos reserve vault, minus the fee", async () => {
   const { h, trader, receive } = setup();
-  const reserve = reservePda(trader.publicKey, "0xae4cd77925ea732fc79b89597f577a7dbb6bcd7a");
+  const reserve = reservePda(trader.publicKey, "0xae4cd77925ea732fc79b89597f577a7dbb6bcd7a", coinFeed("SOL"));
   const vault = vaultAta(reserve, USDC);
   h.setTokenAccount(vault, reserve, 0n);
   const m = burnMessage({

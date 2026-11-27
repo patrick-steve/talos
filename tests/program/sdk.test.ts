@@ -63,7 +63,7 @@ await wallet.sendTransaction(new Transaction().add(...instructions), connection)
 const stop = onRescue(connection, notify, { hlUser }); // stop() unsubscribes
 // ---- end of snippet ----
 
-const vaultUsdc = async () => (await getReserve(connection, trader.publicKey, hlUser))?.vaultUsdc;
+const vaultUsdc = async () => (await getReserve(connection, trader.publicKey, hlUser, "SOL"))?.vaultUsdc;
 let rescueLogs: string[] = [];
 
 test("protect: one signature creates the reserve and deposits 50 USDC", async () => {
@@ -77,7 +77,7 @@ test("protect: initial alarm is the SOL floor (1.4%) above liquidation", () => {
 });
 
 test("getReserve: vault 50 USDC, recipient fixed to hlUser, address is the reserve, documented defaults", async () => {
-  const v = await getReserve(connection, trader.publicKey, hlUser);
+  const v = await getReserve(connection, trader.publicKey, hlUser, "SOL");
   assert.ok(v);
   assert.deepEqual([v.vaultUsdc, v.account.hlRecipient, v.address.toBase58()], [50, hlUser, reserve.toBase58()]);
   const { keeper: _k, pythFeedId: _f, side: _s, alarmPriceE8: _a, ...caps } = v.account.params;
@@ -91,7 +91,7 @@ test("getReserve: vault 50 USDC, recipient fixed to hlUser, address is the reser
     keeperAlarmMoveBps: 1000,
     shrinkOptIn: false,
   });
-  assert.equal(await getReserve(connection, Keypair.generate().publicKey, hlUser), null);
+  assert.equal(await getReserve(connection, Keypair.generate().publicKey, hlUser, "SOL"), null);
 });
 
 test("protect again: tops up to 60 and re-aims the alarm instead of re-creating", async () => {
@@ -106,7 +106,7 @@ test("protect again: tops up to 60 and re-aims the alarm instead of re-creating"
   });
   assert.equal(again.created, false);
   await wallet.sendTransaction(new Transaction().add(...again.instructions), connection);
-  const v = await getReserve(connection, trader.publicKey, hlUser);
+  const v = await getReserve(connection, trader.publicKey, hlUser, "SOL");
   assert.equal(v?.vaultUsdc, 60);
   assert.equal(v?.account.params.alarmPriceE8, BigInt(Math.round((58 / 0.986) * 1e8)));
 });
@@ -118,10 +118,12 @@ test("protect rejects an unknown coin and non-positive amounts", async () => {
   await assert.rejects(protect(connection, { ...o, depositUsdc: -1 }), /must be positive/);
 });
 
-test("protect refuses to re-aim an existing reserve at another coin or side", async () => {
+test("protect: another coin on the same account is a new reserve; the other side is refused", async () => {
   const o = { owner: trader.publicKey, hlUser, coin: "SOL", side: "long" as const, liqPx: 60, keeper, depositUsdc: 5 };
-  await assert.rejects(protect(connection, { ...o, coin: "BTC", liqPx: 90000 }), /another coin or side/);
-  await assert.rejects(protect(connection, { ...o, side: "short", liqPx: 70 }), /another coin or side/);
+  const btc = await protect(connection, { ...o, coin: "BTC", side: "short", liqPx: 98_000 });
+  assert.equal(btc.created, true);
+  assert.ok(!btc.reserve.equals(reserve), "one reserve per market");
+  await assert.rejects(protect(connection, { ...o, side: "short", liqPx: 70 }), /protects the other side/);
 });
 
 test("onRescue: fires once with amount 50 and price 58.5 after a real CCTP V2 rescue", () => {
@@ -170,9 +172,15 @@ test("onRescue: the unsubscribe function removes the listener", async () => {
 });
 
 test("setPaused pauses; withdraw takes the last 10 USDC back while paused", async () => {
-  await wallet.sendTransaction(new Transaction().add(setPaused({ owner: trader.publicKey, hlUser, paused: true })), 0);
-  assert.equal((await getReserve(connection, trader.publicKey, hlUser))?.account.paused, true);
-  await wallet.sendTransaction(new Transaction().add(withdraw({ owner: trader.publicKey, hlUser, amountUsdc: 10 })), 0);
+  await wallet.sendTransaction(
+    new Transaction().add(setPaused({ owner: trader.publicKey, hlUser, coin: "SOL", paused: true })),
+    0,
+  );
+  assert.equal((await getReserve(connection, trader.publicKey, hlUser, "SOL"))?.account.paused, true);
+  await wallet.sendTransaction(
+    new Transaction().add(withdraw({ owner: trader.publicKey, hlUser, coin: "SOL", amountUsdc: 10 })),
+    0,
+  );
   assert.equal(await vaultUsdc(), 0);
   assert.equal(h.tokenBalance(traderUsdc), USDC(150));
 });

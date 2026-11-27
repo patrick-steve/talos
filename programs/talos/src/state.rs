@@ -74,7 +74,7 @@ impl ReserveParams {
     }
 }
 
-/// PDA `["reserve", owner, hl_recipient]`. 8 discriminator + 256 = 264 bytes.
+/// PDA `["reserve", owner, hl_recipient, pyth_feed_id]`. 8 discriminator + 256 = 264 bytes.
 #[account]
 #[derive(InitSpace)]
 pub struct Reserve {
