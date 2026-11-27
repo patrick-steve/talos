@@ -36,7 +36,9 @@ const REFUSED = {
 } as const;
 
 /** The honest last word of a moment. */
-function headline(e: End | null): { text: string; tone: string } {
+function headline(e: End | null, m: Moment): { text: string; tone: string } {
+  if (!e && m.confirmed !== undefined)
+    return { text: "Sent and burned. Waiting for the testnet credit, up to 2 minutes.", tone: "talos" };
   if (!e) return { text: "Talos is acting.", tone: "talos" };
   if (e.kind === "cut") return { text: `Still open at ${pct(e.size)} of the size.`, tone: "talos" };
   if (e.kind === "credited") return { text: "Backup landed. Still in the trade.", tone: "ok" };
@@ -121,16 +123,22 @@ function Rail({ m, hlUser }: { m: Moment; hlUser?: string }) {
       at: m.credited,
       link: st.hl === "credited" || st.hl === "pending" ? l.hl : undefined,
       label: "Hyperliquid explorer",
+      // The keeper waits CREDIT_TIMEOUT_MS (keeper/src/rescue.ts) after the send before it calls the credit pending.
+      note:
+        st.hl === "waiting" && m.confirmed !== undefined
+          ? "the keeper waits up to 120 s; testnet credits can be late or missing"
+          : undefined,
     },
   ];
   return (
     <ol className="tm-rail">
       {stopsList.map((x) => (
-        <li key={x.n} className="tm-stop" data-s={STOP_TONE[x.s]}>
+        <li key={x.n} className="tm-stop" data-s={"note" in x && x.note ? "busy" : STOP_TONE[x.s]}>
           <small>{x.n}</small>
           <b>{x.word}</b>
           <span>
             {x.at !== undefined && `+${secs(x.at)}`}
+            {"note" in x && x.note}
             {x.link && (
               <a href={x.link} target="_blank" rel="noreferrer">
                 {x.label} ↗
@@ -321,7 +329,7 @@ export function Terminal() {
 
   const m = s.moment;
   const e = m ? end(m) : null;
-  const head = m ? headline(e) : null;
+  const head = m ? headline(e, m) : null;
   const offline = s.connection !== "live";
   const again = m !== null && e !== null;
   const crossed = s.price !== undefined && s.alarmPrice !== undefined && s.price <= s.alarmPrice;
@@ -473,6 +481,12 @@ export function Terminal() {
           {m ? (
             <>
               <Rail m={m} hlUser={s.hlUser} />
+              {e && crossed && (
+                <p className="tm-hint">
+                  The test price is still past the alarm, so the keeper keeps acting: after the cooldown, with the
+                  hour's cap spent, it trims 25% a minute. Press Reset to put the price back.
+                </p>
+              )}
               <div className="tm-watch">
                 <Stopwatch key={`${m.t0}-${m.last}`} last={m.last} frozen={e !== null} />
                 {head && (

@@ -68,18 +68,19 @@ export class Sandbox {
 
   /** Sets the on-chain MockPrice the program checks, then the simulated mark. Presses run one at a time, so the
    *  mark always ends on the price that landed last. */
-  async setPrice(price: number) {
+  async setPrice(price: number, reset = false) {
     if (!(Number.isFinite(price) && price > 0)) throw new Error(`price must be a number > 0, got ${price}`);
-    const run = this.queue.then(() => this.apply(price));
+    const run = this.queue.then(() => this.apply(price, reset));
     this.queue = run.catch(() => {});
     return run;
   }
 
-  private async apply(price: number) {
+  private async apply(price: number, reset: boolean) {
     const { reserve, signer, send, emit, dryRun } = this.d;
     if (!dryRun) await send(sandboxSetPriceIx({ signer, reserve, priceE8: BigInt(Math.round(price * 1e8)) }));
     this.price = price;
-    emit({ type: "sandbox_price", reserve: this.reserve, price, dryRun });
+    // `reset` tells a page that replays the stream that the moment before it is over (app/src/sandbox/state.ts).
+    emit({ type: "sandbox_price", reserve: this.reserve, price, dryRun, ...(reset && { reset: true }) });
     return { reserve: this.reserve, price };
   }
 
@@ -107,7 +108,7 @@ export class Sandbox {
   reset() {
     this.size = this.s.size ?? 1;
     this.liqPx = this.s.liqPx;
-    return this.setPrice(this.s.startPrice);
+    return this.setPrice(this.s.startPrice, true);
   }
 }
 

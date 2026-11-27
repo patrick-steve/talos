@@ -124,11 +124,11 @@ test("dry run sends no transaction; live sends one set-price per press with the 
   await dry.sb.reset();
   assert.equal(dry.sent.length, 0);
   assert.deepEqual(
-    dry.events.map((e) => [e.type, e.price]),
+    dry.events.map((e) => [e.type, e.price, e.reset ?? false]),
     [
-      ["sandbox_price", 70],
-      ["sandbox_price", 60.42],
-      ["sandbox_price", 75],
+      ["sandbox_price", 70, false],
+      ["sandbox_price", 60.42, false],
+      ["sandbox_price", 75, true], // only the reset says so: a page replaying the stream closes the moment on it
     ],
   );
 
