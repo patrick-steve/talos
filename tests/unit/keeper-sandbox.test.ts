@@ -507,13 +507,14 @@ test("F-29: once Circle's forward is COMPLETE the sandbox credits the simulated 
   assert.equal(credited.simulated, true);
   assert.equal(credited.forwardTxHash, "0xFWD");
   assert.equal(credited.usdc, 49.7); // 50 sent, less Circle's 0.3 fee
-  assert.ok(Number(credited.liqPx) < 60, "the line moves away from the price");
+  assert.equal(credited.liqPx, 0, "49.7 USDC on a 10 USDC margin takes a long's line to 0, never below");
   assert.equal(h.sb.liqPx, credited.liqPx);
   assert.deepEqual(
     types(h.events).filter((t) => MOVE_1.includes(String(t))),
     MOVE_1,
   );
   assert.equal(h.logs[0].credited, 49.7);
+  assert.equal(h.logs[0].simulated, true, "the log says the credit time is not a measurement");
 });
 
 test("F-29: a FAILED forward is an error, with no simulated credit", async () => {
@@ -530,4 +531,12 @@ test("F-29: a simulated top-up moves liqPx by usdc / coin held, away from the pr
   assert.deepEqual(long.topUp(10), { liqPx: 45 });
   const short = sandbox(SHORT).sb;
   assert.deepEqual(short.topUp(10), { liqPx: 105 });
+});
+
+test("F-29: no forward within 120 s is the credit-timeout error the app reads as pending", async () => {
+  const h = sandboxRescue({ forward: [{ state: "PENDING" }] });
+  await h.sb.crash();
+  await h.alarm();
+  assert.equal(h.events.filter((e) => e.type === "hl_credited").length, 0);
+  assert.match(String(h.events.find((e) => e.type === "error")!.error), /^no HyperCore credit within 120 s/);
 });

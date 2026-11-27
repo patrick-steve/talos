@@ -289,3 +289,15 @@ test("F-29: a simulated credit ends the moment credited, says so, moves the line
   const next = reduce({ ...s, size: 0.75 }, ev({ type: "tick", t: t + 1000, mark: 70, liqPx: 46.2, distance: 0.3 }));
   assert.equal(next.size, 0.75, "the credit's own line is not read as a reset");
 });
+
+test("F-29: the simulated path's timeout ends pending and its FAILED forward ends failed", () => {
+  const s0 = upTo("solana_confirmed");
+  const t = s0.seen + 1000;
+  const late = reduce(
+    s0,
+    ev({ type: "error", t, error: "no HyperCore credit within 120 s: Circle's forward did not complete" }),
+  );
+  assert.equal(end(late.moment!)!.kind, "pending");
+  const failed = reduce(s0, ev({ type: "error", t, error: "Circle's forward to HyperCore FAILED" }));
+  assert.equal(end(failed.moment!)!.kind, "failed");
+});

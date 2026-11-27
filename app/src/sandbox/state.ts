@@ -106,6 +106,8 @@ export const REPLAY_WINDOW_MS = 300_000;
 const CREDIT_TIMEOUT = /^no HyperCore credit within/;
 /** keeper/src/rescue.ts: the errors that end a rescue before any send (a paused reserve, a side mismatch). */
 const NO_SEND = /^reserve (is paused|protects)/;
+/** keeper/src/rescue.ts simulateCredit (F-29): Circle's forward failed, so nothing will be credited. */
+const FORWARD_FAILED = /^Circle's forward to HyperCore FAILED/;
 
 export const initial = (at = 0): State => ({
   connection: "connecting",
@@ -151,7 +153,7 @@ function gauge(s: State, e: KeeperEvent): State {
       return { ...s, size: Number(e.sizeAfter), liqPx: Number(e.liqPx) };
     case "hl_credited":
       // A simulated credit moves the test position's line; the next tick then agrees, so it is not read as a reset.
-      return e.liqPx === undefined ? s : { ...s, liqPx: Number(e.liqPx), reserve: 1 };
+      return e.liqPx === undefined ? s : { ...s, liqPx: Number(e.liqPx) };
   }
   return s;
 }
@@ -213,6 +215,7 @@ function step(s: State, e: KeeperEvent): State {
       // The credit timeout and the no-send refusals end a step; other errors are retried sends or a bad read, and the
       // next event says more.
       if (m.sent === undefined && NO_SEND.test(String(e.error))) return { ...s, moment: { ...n, failed: why(e) } };
+      if (FORWARD_FAILED.test(String(e.error))) return { ...s, moment: { ...n, failed: why(e) } };
       if (!CREDIT_TIMEOUT.test(String(e.error)) || m.confirmed === undefined) return s;
       return { ...s, moment: { ...n, creditPending: true } };
   }

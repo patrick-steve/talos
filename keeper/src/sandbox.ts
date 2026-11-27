@@ -105,7 +105,8 @@ export class Sandbox {
     const { side, startPrice, liqPx: liq0, marginUsdc = 10 } = this.s;
     const coin = (marginUsdc / Math.abs(startPrice - liq0)) * this.size; // the position in coin units
     const move = usdc / coin;
-    this.liqPx = Number((side === "long" ? this.liqPx - move : this.liqPx + move).toFixed(4));
+    // A long's line stops at 0: past it the position could not be liquidated at any price.
+    this.liqPx = Number((side === "long" ? Math.max(0, this.liqPx - move) : this.liqPx + move).toFixed(4));
     return { liqPx: this.liqPx };
   };
 

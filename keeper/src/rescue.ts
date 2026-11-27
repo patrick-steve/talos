@@ -71,6 +71,8 @@ export interface RescuerDeps {
 }
 
 export const SANDBOX_NOTE = "simulated position; the credit is real on Hyperliquid testnet";
+/** Iris poll for the sandbox's forward: a fast forward takes several seconds, so once a second is plenty. */
+export const SIM_FORWARD_POLL_MS = 1_000;
 export const SIM_CREDIT_NOTE =
   "simulated credit: Circle's forward to HyperCore is real and COMPLETE; Hyperliquid testnet drops CCTP credits (hyperliquid-dex/node#177)";
 export const SIM_CUT_NOTE = "simulated cut: no venue order; liqPx ignores maintenance margin and fees";
@@ -94,6 +96,7 @@ export interface RescueLogLine {
   credited?: number;
   margin?: "isolated" | "cross" | "none";
   sandbox?: true; // a devnet judge-sandbox rescue, not a mainnet sample
+  simulated?: true; // F-29: the credit is simulated once Circle's forward completed; t.hl_credited is not measured
   t: Partial<Record<Step, number>>;
   secondsSinceAlarm: Partial<Record<Step, number>>;
   error?: string;
@@ -360,14 +363,20 @@ export class Rescuer {
     stamp: (type: Step, t: number, extra?: Record<string, unknown>) => void,
   ) {
     const { simCredit, now, sleep, emit } = this.d;
+    if (!line.sig) {
+      // The send threw after it landed (found by rereading the reserve): no signature for Iris to look up.
+      line.error = "no rescue signature to follow on Iris";
+      return emit({ type: "error", reserve: line.reserve, error: line.error });
+    }
     const deadline = now() + CREDIT_TIMEOUT_MS;
     for (;;) {
-      const f = await simCredit!.forward(line.sig!).catch(() => null);
+      const f = await simCredit!.forward(line.sig).catch(() => null);
       if (f?.state === "COMPLETE" && f.txHash) {
         const usdc = Number(amount - (f.feeExecuted ?? 0n)) / 1e6;
         const { liqPx } = simCredit!.topUp(usdc);
         line.credited = usdc;
         line.margin = "none";
+        line.simulated = true;
         const extra = { usdc, simulated: true, forwardTxHash: f.txHash, liqPx, note: SIM_CREDIT_NOTE };
         stamp("hl_credited", now(), extra);
         stamp("margin_added", now(), { ...extra, sandbox: true });
@@ -377,10 +386,10 @@ export class Rescuer {
         line.error =
           f?.state === "FAILED"
             ? "Circle's forward to HyperCore FAILED"
-            : `no Circle forward within ${CREDIT_TIMEOUT_MS / 1000} s`;
+            : `no HyperCore credit within ${CREDIT_TIMEOUT_MS / 1000} s: Circle's forward did not complete`; // read as pending by the app
         return emit({ type: "error", reserve: line.reserve, error: line.error, sig: line.sig });
       }
-      await sleep(CREDIT_POLL_MS);
+      await sleep(SIM_FORWARD_POLL_MS);
     }
   }
 
