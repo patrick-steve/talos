@@ -3,7 +3,7 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["node_modules/", "app/", "target/", ".anchor/", "tests/fixtures/", "sim/out/"] },
+  { ignores: ["node_modules/", "app/", "target/", ".anchor/", "tests/fixtures/", "sim/out/", "site/", "web-dist/"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
