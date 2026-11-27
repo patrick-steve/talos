@@ -51,11 +51,11 @@ test("the Caddyfile proxies /api/* to the default eventsPort unbuffered, with th
   assert.match(caddy, /^\{\{HOST\}\} \{$/m);
 });
 
-test("everything else is the built app with an index.html fallback, built by the script before the swap-in", () => {
-  assert.match(
-    caddy,
-    /handle \{\s+root \* \/opt\/talos\/app\/app\/dist\s+try_files \{path\} \/index\.html\s+file_server/,
-  );
+test("/ is the static landing, /sandbox and the app's own files the built app, built before the swap-in", () => {
+  assert.match(caddy, /handle \/sandbox\* \{\s+root \* \/opt\/talos\/app\/app\/dist\s+rewrite \* \/index\.html/);
+  assert.match(caddy, /@app \{\s+not path \/ \/index\.html\s+file \{\s+root \/opt\/talos\/app\/app\/dist/);
+  assert.match(caddy, /handle \{\s+root \* \/opt\/talos\/app\/site\s+try_files \{path\} \/index\.html\s+file_server/);
+  assert.match(caddy, /handle \/\.taste-skill\/\* \{\s+respond 404/);
   const ci = script.indexOf("npm ci --prefix app");
   const build = script.indexOf("npm run build --prefix app");
   assert.ok(ci > 0 && build > ci, "npm ci, then the build, for app/");
