@@ -19,6 +19,7 @@ import {
   SIDE_SHORT,
   USDC_MINT_MAINNET,
   checkRecipient,
+  coinFeed,
   depositIx,
   feedIdBytes,
   getReserve,
@@ -31,14 +32,15 @@ import {
   type ReserveParams,
 } from "../../sdk/src/index.js";
 
-export const USAGE = `usage: npm run reserve -- <command> --hl 0x<HyperCore address> [--send]
-  init --coin SOL|BTC|ETH --side long|short --alarm <price> --keeper <pubkey>
+export const USAGE = `usage: npm run reserve -- <command> --hl 0x<HyperCore address> --coin SOL|BTC|ETH [--send]
+  init --side long|short --alarm <price> --keeper <pubkey>
        [--per-rescue 50 --per-hour 100 --fee-cap 0.5 --tol-bps 50 --max-age 60 --cooldown 30
         --keeper-move-bps 1000 --shrink --force-recipient]
   deposit <usdc>       withdraw <usdc>       set-alarm <price>
   pause                unpause               status (read only)
   set-shrink on|off    (rewrites the reserve's params with only the 25% cut opt-in changed)
   set-caps [--per-rescue <usdc>] [--per-hour <usdc>] [--fee-cap <usdc>]   (only the caps given change)
+One reserve per owner, --hl address and --coin.
 State-changing commands print the plan and send nothing unless --send is given.`;
 
 /** Same priority fee as the other scripts; enough to land during mainnet congestion. */
@@ -50,7 +52,7 @@ const U32 = 0xffff_ffff;
 
 export class UsageError extends Error {}
 
-const INIT_FLAGS = ["coin", "side", "alarm", "keeper", "per-rescue", "per-hour", "fee-cap"];
+const INIT_FLAGS = ["side", "alarm", "keeper", "per-rescue", "per-hour", "fee-cap"];
 const INIT_INTS = ["tol-bps", "max-age", "cooldown", "keeper-move-bps"];
 const COMMANDS: Record<string, { value?: string; flags: string[] }> = {
   init: { flags: [...INIT_FLAGS, ...INIT_INTS, "shrink", "force-recipient", "send"] },
@@ -68,6 +70,8 @@ const BOOLEAN = new Set(["send", "shrink", "force-recipient"]);
 export interface Command {
   cmd: string;
   hl: string;
+  /** The market, upper case; with the owner and hl it picks the reserve. */
+  coin: string;
   send: boolean;
   /** init only: create the reserve even if the recipient check fails (docs/sandbox.md). */
   forceRecipient?: boolean;
@@ -107,7 +111,8 @@ export function parseArgs(argv: string[]): Command {
       continue;
     }
     const name = a.slice(2);
-    if (name !== "hl" && !spec.flags.includes(name)) throw new UsageError(`unknown flag --${name} for ${cmd}`);
+    if (name !== "hl" && name !== "coin" && !spec.flags.includes(name))
+      throw new UsageError(`unknown flag --${name} for ${cmd}`);
     if (name in f) throw new UsageError(`--${name} given twice`);
     if (BOOLEAN.has(name)) f[name] = "true";
     else if (rest[i + 1] === undefined || rest[i + 1].startsWith("--")) throw new UsageError(`--${name} needs a value`);
@@ -116,7 +121,10 @@ export function parseArgs(argv: string[]): Command {
   if (pos.length !== (spec.value ? 1 : 0))
     throw new UsageError(`${cmd} takes ${spec.value ? `<${spec.value}>` : "no value"}`);
   if (!/^0x[0-9a-fA-F]{40}$/.test(f.hl ?? "")) throw new UsageError("--hl must be a 0x + 40 hex HyperCore address");
-  const c: Command = { cmd, hl: f.hl, send: !!f.send };
+  const coin = f.coin?.toUpperCase() ?? "";
+  if (!Object.hasOwn(PYTH_FEEDS, coin))
+    throw new UsageError(`--coin must be one of ${Object.keys(PYTH_FEEDS).join(", ")}`);
+  const c: Command = { cmd, hl: f.hl, coin, send: !!f.send };
   if (cmd === "set-shrink") {
     if (pos[0] !== "on" && pos[0] !== "off") throw new UsageError("set-shrink takes on or off");
     c.shrink = pos[0] === "on";
@@ -128,15 +136,13 @@ export function parseArgs(argv: string[]): Command {
       throw new UsageError("set-caps needs --per-rescue, --per-hour or --fee-cap");
   }
   if (cmd === "init") {
-    c.params = initParams(f);
+    c.params = initParams(f, coin);
     c.forceRecipient = !!f["force-recipient"];
   }
   return c;
 }
 
-function initParams(f: Record<string, string>): ReserveParams {
-  const coin = f.coin?.toUpperCase() ?? "";
-  if (!PYTH_FEEDS[coin]) throw new UsageError(`--coin must be one of ${Object.keys(PYTH_FEEDS).join(", ")}`);
+function initParams(f: Record<string, string>, coin: string): ReserveParams {
   if (f.side !== "long" && f.side !== "short") throw new UsageError("--side must be long or short");
   let keeper: PublicKey;
   try {
@@ -152,7 +158,7 @@ function initParams(f: Record<string, string>): ReserveParams {
   const perRescue = f["per-rescue"] === undefined ? DEFAULT_PER_RESCUE_USDC : positive(f["per-rescue"], "--per-rescue");
   return {
     keeper,
-    pythFeedId: feedIdBytes(PYTH_FEEDS[coin]),
+    pythFeedId: coinFeed(coin),
     side: f.side === "short" ? SIDE_SHORT : SIDE_LONG,
     alarmPriceE8: e8(price(f.alarm, "--alarm")),
     priceToleranceBps: int("tol-bps", DEFAULTS.priceToleranceBps, U16),
@@ -168,22 +174,22 @@ function initParams(f: Record<string, string>): ReserveParams {
 
 /** The SDK instruction(s) for a state-changing command, plus a one-line description of the intent. */
 export function plan(c: Command, owner: PublicKey, mint: PublicKey) {
-  const reserve = reservePda(owner, c.hl);
+  const reserve = reservePda(owner, c.hl, coinFeed(c.coin));
   const v = c.value ?? 0;
   const ownerToken = getAssociatedTokenAddressSync(mint, owner);
-  const at = `reserve ${reserve.toBase58()} for ${c.hl}`;
+  const at = `reserve ${reserve.toBase58()} for ${c.hl} ${c.coin}`;
   const [summary, ix]: [string, TransactionInstruction] =
     c.cmd === "init"
       ? [`create ${at}: ${rules(c.params!)}`, initReserveIx({ owner, hlRecipient: c.hl, params: c.params!, mint })]
       : c.cmd === "deposit"
         ? [`deposit ${v} USDC into ${at}`, depositIx({ owner, reserve, ownerToken, amount: usdc(v), mint })]
         : c.cmd === "withdraw"
-          ? [`withdraw ${v} USDC from ${at}`, withdraw({ owner, hlUser: c.hl, amountUsdc: v, mint })]
+          ? [`withdraw ${v} USDC from ${at}`, withdraw({ owner, hlUser: c.hl, coin: c.coin, amountUsdc: v, mint })]
           : c.cmd === "set-alarm"
             ? [`set alarm to ${v} on ${at}`, updateAlarmIx({ signer: owner, reserve, alarmPriceE8: e8(v) })]
             : c.cmd === "set-shrink" || c.cmd === "set-caps"
               ? [`update ${at}: ${rules(c.params!)}`, updateParamsIx({ owner, reserve, params: c.params! })]
-              : [`${c.cmd} ${at}`, setPaused({ owner, hlUser: c.hl, paused: c.cmd === "pause" })];
+              : [`${c.cmd} ${at}`, setPaused({ owner, hlUser: c.hl, coin: c.coin, paused: c.cmd === "pause" })];
   return { summary, ixs: [ix] };
 }
 
@@ -210,9 +216,9 @@ export function describe(ix: TransactionInstruction): string[] {
 
 type Reader = Parameters<typeof getReserve>[0];
 
-export async function status(conn: Reader, owner: PublicKey, hl: string, log: (s: string) => void) {
-  const v = await getReserve(conn, owner, hl);
-  if (!v) return log(`no reserve yet at ${reservePda(owner, hl).toBase58()}`);
+export async function status(conn: Reader, owner: PublicKey, hl: string, coin: string, log: (s: string) => void) {
+  const v = await getReserve(conn, owner, hl, coin);
+  if (!v) return log(`no reserve yet at ${reservePda(owner, hl, coinFeed(coin)).toBase58()}`);
   const r = v.account;
   const p = r.params;
   const fields = {
@@ -269,15 +275,17 @@ async function preflight(c: Command, d: Deps) {
 
 /** update_params writes every param, so set-shrink starts from the reserve's own and changes only the opt-in. */
 async function withShrink(c: Command, d: Deps): Promise<ReserveParams> {
-  const v = await getReserve(d.conn, d.owner, c.hl);
-  if (!v) throw new UsageError(`no reserve at ${reservePda(d.owner, c.hl).toBase58()}: run init first`);
+  const v = await getReserve(d.conn, d.owner, c.hl, c.coin);
+  if (!v)
+    throw new UsageError(`no reserve at ${reservePda(d.owner, c.hl, coinFeed(c.coin)).toBase58()}: run init first`);
   return { ...v.account.params, shrinkOptIn: c.shrink! };
 }
 
 /** set-caps: the reserve's own params with only the given caps changed (update_params writes every param). */
 async function withCaps(c: Command, d: Deps): Promise<ReserveParams> {
-  const v = await getReserve(d.conn, d.owner, c.hl);
-  if (!v) throw new UsageError(`no reserve at ${reservePda(d.owner, c.hl).toBase58()}: run init first`);
+  const v = await getReserve(d.conn, d.owner, c.hl, c.coin);
+  if (!v)
+    throw new UsageError(`no reserve at ${reservePda(d.owner, c.hl, coinFeed(c.coin)).toBase58()}: run init first`);
   const p = v.account.params;
   const { maxPerRescue = p.maxPerRescue, maxPerHour = p.maxPerHour, maxFeeCap = p.maxFeeCap } = c.caps!;
   return { ...p, maxPerRescue, maxPerHour, maxFeeCap };
@@ -295,7 +303,7 @@ export async function run(argv: string[], d: Deps): Promise<void> {
     if (!c.send) return;
     d.log(`ok ${await d.sign(ixs)}`);
   }
-  await status(d.conn, d.owner, c.hl, d.log);
+  await status(d.conn, d.owner, c.hl, c.coin, d.log);
 }
 
 if (import.meta.main) {

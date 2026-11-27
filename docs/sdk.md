@@ -37,8 +37,8 @@ const stop = onRescue(connection, notify, { hlUser }); // stop() unsubscribes
 
 - If the reserve does not exist yet: `init_reserve` (caps, alarm, keeper, recipient) and `deposit`; `created` is true.
 - If it exists: the owner's `update_alarm` to the new liquidation price, and `deposit`; `created` is false. The caps
-  and keeper are left alone (change those with `updateParamsIx`). It throws if the existing reserve watches another
-  coin or side: one reserve per (owner, hlUser), so protect a second position from a different HyperCore address.
+  and keeper are left alone (change those with `updateParamsIx`). There is one reserve per (owner, hlUser, coin), so
+  a second market on the same account gets its own reserve. It throws if the existing reserve protects the other side.
 
 Throws on a coin without a feed in `PYTH_FEEDS`, and on a `liqPx` or `depositUsdc` that is not positive.
 
@@ -72,25 +72,26 @@ Defaults (`DEFAULTS` in the code, plus the two derived from the deposit):
 | `keeperAlarmMoveBps` | 1000                                             | Keeper may move the alarm at most 10% from its anchor per hour        |
 | `shrinkOptIn`        | false                                            | Shrink is opt-in                                                      |
 
-## `getReserve(conn, owner, hlUser, { programId? })`
+## `getReserve(conn, owner, hlUser, coin, { programId? })`
 
-Returns `{ address, vault, vaultUsdc, account }` or `null` if this owner never protected this address. `account` is
-the decoded on-chain `Reserve` (params, paused flag, rate-limit window, rescue count and total).
+Returns `{ address, vault, vaultUsdc, account }` or `null` if this owner never protected this address and coin.
+`account` is the decoded on-chain `Reserve` (params, paused flag, rate-limit window, rescue count and total).
 
-## `withdraw({ owner, hlUser, amountUsdc, mint?, programId? })`
+## `withdraw({ owner, hlUser, coin, amountUsdc, mint?, programId? })`
 
 One instruction moving USDC from the vault back to the owner's associated token account. Owner only, and it works
 while paused, so pausing never locks the trader's money.
 
-## `setPaused({ owner, hlUser, paused, programId? })`
+## `setPaused({ owner, hlUser, coin, paused, programId? })`
 
 One instruction that stops (or resumes) rescues. Deposits and withdrawals still work.
 
-## `onRescue(conn, cb, { hlUser?, programId? })`
+## `onRescue(conn, cb, { hlUser?, reserve?, programId? })`
 
 Subscribes to the program's logs (`onLogs`, `confirmed`), skips failed transactions, decodes each `RescueSent` event
-and calls `cb` with `{ signature, hlRecipient, amountUsdc, maxFeeUsdc, price, alarmPrice, rescueCount }`. With
-`hlUser` it only reports rescues to that address. Returns a function that removes the subscription.
+and calls `cb` with `{ signature, reserve, hlRecipient, amountUsdc, maxFeeUsdc, price, alarmPrice, rescueCount }`.
+With `hlUser` it only reports rescues to that address, and with `reserve` only that reserve's: one address can have a
+reserve per market, so `reserve` tells a SOL rescue from a BTC one. Returns a function that removes the subscription.
 
 Websocket log subscriptions can drop messages under load. That is fine for a notification, but not for accounting:
 the keeper's event stream ([keeper.md](keeper.md)) and the chain itself are the record.
@@ -106,3 +107,9 @@ throws.
 Hex Pyth feed ids for `SOL`, `BTC` and `ETH`, the markets whose alarm floors are calibrated. Source:
 [pyth.network/developers/price-feed-ids](https://pyth.network/developers/price-feed-ids) (`Crypto.SOL/USD`,
 `Crypto.BTC/USD`, `Crypto.ETH/USD`).
+
+## `coinFeed(coin)` and `reservePda(owner, hlUser, pythFeedId, programId?)`
+
+`coinFeed` returns the 32-byte feed id for a supported coin (any case) and throws for any other. `reservePda` derives
+the reserve's address from `["reserve", owner, hl_recipient, pyth_feed_id]`: one reserve per owner, HyperCore
+address and market, so `reservePda(owner, hlUser, coinFeed("BTC"))` is a different reserve from the SOL one.

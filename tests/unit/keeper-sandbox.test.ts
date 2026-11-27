@@ -8,7 +8,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PublicKey, type TransactionInstruction } from "@solana/web3.js";
 import { decide, floorFor } from "../../sdk/src/alarm.js";
-import { DISC, SIDE_LONG, USDC_MINT_MAINNET, reservePda, type ReserveAccount } from "../../sdk/src/program.js";
+import {
+  DISC,
+  SIDE_LONG,
+  USDC_MINT_MAINNET,
+  coinFeed,
+  reservePda,
+  type ReserveAccount,
+} from "../../sdk/src/program.js";
 import { loadConfig, type SandboxConfig, type WatchConfig } from "../../keeper/src/config.js";
 import { startEvents, type EmitInput } from "../../keeper/src/events.js";
 import {
@@ -22,10 +29,11 @@ import {
 import type { ForwardStatus } from "../../sdk/src/cctp.js";
 import { DEVNET_GENESIS, Sandbox, assertDevnet, mockPriceSource, sandboxRoutes } from "../../keeper/src/sandbox.js";
 import { Watcher } from "../../keeper/src/watch.js";
+import { AccountBook } from "../../keeper/src/book.js";
 
 const OWNER = "11111111111111111111111111111112";
 const HL_USER = "0x5632c831ae74093163f171e122199a244749e78e";
-const RESERVE = reservePda(new PublicKey(OWNER), HL_USER);
+const RESERVE = reservePda(new PublicKey(OWNER), HL_USER, coinFeed("SOL"));
 const LONG: SandboxConfig = { side: "long", liqPx: 60, startPrice: 75 };
 const SHORT: SandboxConfig = { side: "short", liqPx: 90, startPrice: 75 };
 const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
@@ -275,6 +283,7 @@ function sandboxRescue(o: RescueOpts = {}) {
   const emit = (e: EmitInput) => events.push(e);
   const { sb } = sandbox();
   const rescuer = new Rescuer(cfgOf(LONG), {
+    book: new AccountBook(),
     chain: {
       readReserve: async () => reserve,
       vaultBalance: async () => o.vault ?? 200n * USDC,

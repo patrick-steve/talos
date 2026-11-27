@@ -79,7 +79,7 @@ stops the keeper with `config: <field> ...`.
 | `eventsPort`              | `8787`                                | event server port, positive integer                                                                                                                           |
 | `positions[].owner`       | required                              | reserve owner's Solana pubkey                                                                                                                                 |
 | `positions[].hlUser`      | required                              | owner's perps address, `0x` + 40 hex                                                                                                                          |
-| `positions[].coin`        | required                              | market, e.g. `SOL`                                                                                                                                            |
+| `positions[].coin`        | required                              | `SOL`, `BTC` or `ETH`; with `owner` and `hlUser` it picks the reserve (its Pyth feed is a seed)                                                               |
 | `positions[].agentKeyEnv` | none                                  | env var with the trader's agent key (never logged)                                                                                                            |
 | `positions[].sandbox`     | none                                  | `{ side, liqPx, startPrice, size? }`: a simulated position, devnet and `testnetHl` only ([sandbox.md](sandbox.md#keeper-side))                                |
 

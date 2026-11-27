@@ -10,7 +10,7 @@ what is left back to Solana.
 ## How it works
 
 ```
- wallet ──deposit USDC──▶ Talos reserve (Solana program, one PDA per owner + HyperCore address)
+ wallet ──deposit USDC──▶ Talos reserve (Solana program, one PDA per owner + HyperCore address + market)
                                 │
  keeper sees danger ──▶ rescue(): fresh Pyth price crossed the owner's alarm? caps OK?
                                 │  CCTP V2 depositForBurnWithHook (fast), hook built on-chain

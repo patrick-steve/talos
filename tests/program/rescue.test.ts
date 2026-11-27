@@ -54,7 +54,7 @@ function setup() {
     shrinkOptIn: false,
     ...over,
   });
-  const reserve = reservePda(owner.publicKey, HL);
+  const reserve = reservePda(owner.publicKey, HL, Buffer.from(SOL_FEED, "hex"));
   const vault = vaultAta(reserve);
   ok(h.send([initReserveIx({ owner: owner.publicKey, hlRecipient: HL, params: params() })], [owner]));
   ok(h.send([depositIx({ owner: owner.publicKey, reserve, ownerToken: ownerUsdc, amount: USDC(90) })], [owner]));

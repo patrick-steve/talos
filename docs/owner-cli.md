@@ -17,9 +17,9 @@ Copy `.env.example` to `.env` and set:
 | `SOLANA_KEYPAIR_PATH` | The reserve owner's key (a JSON keypair file). Never the keeper's key. |
 | `USDC_MINT`           | Optional mint override for a sandbox build. Default: mainnet USDC.     |
 
-Every command takes `--hl 0x<address>`, the HyperCore address the reserve protects. It is required on every call
-(there is no env fallback), so a stale `.env` value can never pick the wrong reserve. One reserve exists per
-owner key and `--hl` address.
+Every command takes `--hl 0x<address>`, the HyperCore address the reserve protects, and `--coin SOL|BTC|ETH`, the
+market. Both are required on every call (there is no env fallback), so a stale `.env` value can never pick the wrong
+reserve. One reserve exists per owner key, `--hl` address and `--coin` (F-30).
 
 ## Dry run by default
 
@@ -39,16 +39,16 @@ npm run reserve -- init --hl 0x.. --coin SOL --side long --alarm 65 --keeper <ke
 #   optional caps: --per-rescue 50 --per-hour 100 --fee-cap 0.5 --tol-bps 50 --max-age 60 --cooldown 30
 #                  --keeper-move-bps 1000, and --shrink to opt in to the 25% shrink fallback
 
-npm run reserve -- deposit 25 --hl 0x..        # move 25 USDC from the owner's USDC account into the vault
-npm run reserve -- withdraw 25 --hl 0x..       # take 25 USDC back to the owner's USDC account
-npm run reserve -- set-alarm 64.5 --hl 0x..    # move the alarm price
-npm run reserve -- pause --hl 0x..             # stop rescues
-npm run reserve -- unpause --hl 0x..           # resume them
-npm run reserve -- status --hl 0x..            # read only: every init rule, paused, vault balance, rescues
-npm run reserve -- set-shrink on --hl 0x..     # opt in to the 25% cut (off to opt out)
-npm run reserve -- set-caps --per-hour 40 --hl 0x..  # change caps (--per-rescue, --per-hour, --fee-cap); the rest stay
+npm run reserve -- deposit 25 --hl 0x.. --coin SOL        # move 25 USDC from the owner's USDC account into the vault
+npm run reserve -- withdraw 25 --hl 0x.. --coin SOL       # take 25 USDC back to the owner's USDC account
+npm run reserve -- set-alarm 64.5 --hl 0x.. --coin SOL    # move the alarm price
+npm run reserve -- pause --hl 0x.. --coin SOL             # stop rescues
+npm run reserve -- unpause --hl 0x.. --coin SOL           # resume them
+npm run reserve -- status --hl 0x.. --coin SOL            # read only: every init rule, paused, vault balance, rescues
+npm run reserve -- set-shrink on --hl 0x.. --coin SOL     # opt in to the 25% cut (off to opt out)
+npm run reserve -- set-caps --per-hour 40 --hl 0x.. --coin SOL # change caps (--per-rescue, --per-hour, --fee-cap); the rest stay
 
-npm run reserve -- deposit 25 --hl 0x.. --send # the same deposit, signed and sent
+npm run reserve -- deposit 25 --hl 0x.. --coin SOL --send # the same deposit, signed and sent
 ```
 
 `--coin` and `--side` are required, so a short position can't get a long reserve by omission. Defaults: per-rescue

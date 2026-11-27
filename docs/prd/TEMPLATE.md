@@ -24,6 +24,12 @@ What breaks or is missing without it. Who uses it (trader, keeper, wallet integr
 
 Key decisions, data layouts, and the files that will exist after this PR. Link sources for any byte layout.
 
+## Plan
+
+Files to touch, in order, with one line each on what changes.
+
+1. `path/to/file`: ...
+
 ## Done when
 
 - [ ] Testable statements, each mapped to a test in `tests/`.

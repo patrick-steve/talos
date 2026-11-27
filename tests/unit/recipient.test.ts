@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Keypair, PublicKey } from "@solana/web3.js";
-import { HL_MAINNET_INFO, checkRecipient, reservePda } from "../../sdk/src/index.js";
+import { HL_MAINNET_INFO, checkRecipient, coinFeed, reservePda } from "../../sdk/src/index.js";
 import { receivable } from "../../keeper/src/hl.js";
 import type { WatchConfig } from "../../keeper/src/config.js";
 import type { EmitInput } from "../../keeper/src/events.js";
@@ -66,7 +66,7 @@ test("keeper startup drops a testnet position that can't receive, with an error 
   assert.deepEqual(kept, [good]);
   assert.equal(events.length, 1);
   assert.equal(events[0].type, "error");
-  assert.equal(events[0].reserve, reservePda(new PublicKey(bad.owner), bad.hlUser).toBase58());
+  assert.equal(events[0].reserve, reservePda(new PublicKey(bad.owner), bad.hlUser, coinFeed(bad.coin)).toBase58());
   assert.equal(events[0].hlUser, bad.hlUser);
 
   const down = (() => Promise.reject(new Error("ECONNRESET"))) as typeof globalThis.fetch;

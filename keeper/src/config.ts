@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { PublicKey } from "@solana/web3.js";
 import type { Side } from "../../sdk/src/alarm.js";
+import { PYTH_FEEDS } from "../../sdk/src/program.js";
 
 /** Judge sandbox (docs/sandbox.md): a simulated position whose mark is a price the keeper sets. */
 export interface SandboxConfig {
@@ -64,7 +65,9 @@ function watch(i: number, v: unknown): WatchConfig {
   const f = (k: string) => `positions[${i}].${k}`;
   if (typeof p.owner !== "string" || !isPublicKey(p.owner)) fail(f("owner"), `is not a Solana public key: ${p.owner}`);
   if (typeof p.hlUser !== "string" || !EVM_ADDRESS.test(p.hlUser)) fail(f("hlUser"), `is not 0x + 40 hex: ${p.hlUser}`);
-  if (typeof p.coin !== "string" || p.coin === "") fail(f("coin"), "must be a non-empty string");
+  // The coin picks the reserve's address (its Pyth feed is a seed), so only markets with a feed are watchable.
+  if (typeof p.coin !== "string" || !Object.hasOwn(PYTH_FEEDS, p.coin))
+    fail(f("coin"), `must be one of ${Object.keys(PYTH_FEEDS).join(", ")}: ${p.coin}`);
   const agentKeyEnv = optString(f("agentKeyEnv"), p.agentKeyEnv);
   return {
     owner: p.owner,

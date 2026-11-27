@@ -35,6 +35,7 @@ const CONSTRAINT_TOKEN_OWNER = 2015;
 
 const HL = "0x" + "11".repeat(20);
 const SOL_FEED = "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d";
+const BTC_FEED = "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43";
 const USDC = (x: number) => BigInt(Math.round(x * 1e6));
 const E8 = (x: number) => BigInt(Math.round(x * 1e8));
 /** Rent-exempt minimum for an 82-byte SPL mint. */
@@ -75,7 +76,7 @@ function setup({ init = true } = {}) {
     shrinkOptIn: false,
     ...over,
   });
-  const reserve = reservePda(owner.publicKey, HL);
+  const reserve = reservePda(owner.publicKey, HL, Buffer.from(SOL_FEED, "hex"));
   const vault = vaultAta(reserve);
   const init_ = (p = params(), hlRecipient = HL) =>
     h.send([initReserveIx({ owner: owner.publicKey, hlRecipient, params: p })], [owner]);
@@ -200,9 +201,13 @@ test("withdraw: owner only, within the vault, to their own token account, even w
   expectErrorCode(s.move(withdrawIx, s.owner, USDC(1), s.strangerUsdc), CONSTRAINT_TOKEN_OWNER);
 
   // A substituted vault: another reserve's ATA, or a non-ATA token account the reserve owns.
-  const other = vaultAta(reservePda(s.owner.publicKey, "0x" + "22".repeat(20)));
+  const other = vaultAta(reservePda(s.owner.publicKey, "0x" + "22".repeat(20), Buffer.from(SOL_FEED, "hex")));
   const loose = Keypair.generate().publicKey;
-  s.h.setTokenAccount(other, reservePda(s.owner.publicKey, "0x" + "22".repeat(20)), USDC(5));
+  s.h.setTokenAccount(
+    other,
+    reservePda(s.owner.publicKey, "0x" + "22".repeat(20), Buffer.from(SOL_FEED, "hex")),
+    USDC(5),
+  );
   s.h.setTokenAccount(loose, s.reserve, USDC(5));
   for (const [vault, code] of [
     [other, CONSTRAINT_TOKEN_OWNER],
@@ -232,6 +237,9 @@ test("update_params and set_paused: owner only, params validated", () => {
   assert.deepEqual({ ...s.state().params, keeper: null }, { ...next, keeper: null });
   assert.deepEqual(alarmEvents(r.logs), [{ byKeeper: false, old: E8(70), new: E8(60) }]);
   expectErrorCode(update(s.owner, s.params({ priceToleranceBps: 201 })), ERR.InvalidParams);
+  // The feed id is a seed of the reserve's address: changing it would leave the PDA unable to sign.
+  expectErrorCode(update(s.owner, s.params({ pythFeedId: Buffer.from(BTC_FEED, "hex") })), ERR.FeedIdImmutable);
+  assert.deepEqual(Buffer.from(s.state().params.pythFeedId), Buffer.from(SOL_FEED, "hex"));
 
   ok(pause(s.owner, true));
   assert.equal(s.state().paused, true);
@@ -243,6 +251,29 @@ test("update_params and set_paused: owner only, params validated", () => {
     expectErrorCode(pause(signer, true), CONSTRAINT_HAS_ONE);
   }
   assert.equal(s.state().params.maxPerRescue, USDC(20));
+});
+
+test("one reserve per market: the same owner and recipient open a SOL and a BTC reserve, each signs for its vault", () => {
+  const s = setup();
+  const btcFeed = Buffer.from(BTC_FEED, "hex");
+  const btc = reservePda(s.owner.publicKey, HL, btcFeed);
+  assert.ok(!btc.equals(s.reserve), "the feed id is part of the address");
+  ok(s.init(s.params({ pythFeedId: btcFeed, side: SIDE_SHORT, alarmPriceE8: E8(98_000) })));
+  assert.equal(s.init().ok, false, "SOL again: that reserve already exists");
+  ok(s.move(depositIx, s.owner, USDC(10)));
+  const btcMove = (ix: typeof depositIx, amount: bigint) =>
+    s.h.send([ix({ owner: s.owner.publicKey, reserve: btc, ownerToken: s.ownerUsdc, amount })], [s.owner]);
+  ok(btcMove(depositIx, USDC(7)));
+  ok(btcMove(withdrawIx, USDC(3)));
+  assert.equal(s.h.tokenBalance(vaultAta(btc)), USDC(4));
+  assert.equal(s.h.tokenBalance(s.vault), USDC(10));
+  const b = decodeReserve(Buffer.from(s.h.svm.getAccount(btc)!.data));
+  assert.deepEqual([b.params.side, Buffer.from(b.params.pythFeedId)], [SIDE_SHORT, btcFeed]);
+  // The SOL reserve can't empty its BTC sibling's vault: that ATA belongs to the other reserve.
+  const ix = withdrawIx({ owner: s.owner.publicKey, reserve: s.reserve, ownerToken: s.ownerUsdc, amount: USDC(1) });
+  ix.keys[2].pubkey = vaultAta(btc);
+  expectErrorCode(s.h.send([ix], [s.owner]), CONSTRAINT_TOKEN_OWNER);
+  assert.equal(s.h.tokenBalance(vaultAta(btc)), USDC(4));
 });
 
 const alarmer = (s: ReturnType<typeof setup>) => (signer: Keypair, price: number) =>

@@ -47,4 +47,6 @@ pub enum ReserveError {
     SandboxOnly,
     #[msg("maxFee exceeds MAX_FEE_BPS_OF_AMOUNT of the amount")]
     FeeOverAmountShare,
+    #[msg("The Pyth feed is part of the reserve's address and cannot change")]
+    FeedIdImmutable,
 }

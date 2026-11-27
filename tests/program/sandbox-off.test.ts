@@ -47,7 +47,7 @@ test("mainnet build: sandbox_set_price fails SandboxOnly and a MockPrice can't t
     keeperAlarmMoveBps: 1000,
     shrinkOptIn: false,
   };
-  const reserve = reservePda(owner.publicKey, HL);
+  const reserve = reservePda(owner.publicKey, HL, Buffer.from(SOL_FEED, "hex"));
   ok(h.send([initReserveIx({ owner: owner.publicKey, hlRecipient: HL, params })], [owner]));
   ok(h.send([depositIx({ owner: owner.publicKey, reserve, ownerToken: ownerUsdc, amount: USDC(90) })], [owner]));
 

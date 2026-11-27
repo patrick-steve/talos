@@ -17,6 +17,7 @@ import {
   type ReserveAccount,
   type ReserveParams,
 } from "../../sdk/src/program.js";
+import { AccountBook } from "../../keeper/src/book.js";
 import type { WatchConfig } from "../../keeper/src/config.js";
 import type { EmitInput } from "../../keeper/src/events.js";
 import { roundPx, toLedgerRows, type LedgerRow } from "../../keeper/src/hl.js";
@@ -88,6 +89,9 @@ function rig(
     agent?: boolean;
     dryRun?: boolean;
     testnetHl?: boolean;
+    /** Shared with another rig to play two reserves on one HyperCore address; default: this rig's own. */
+    book?: AccountBook;
+    name?: string; // the reserve's address in events
   } = {},
 ) {
   let now = T0;
@@ -150,6 +154,7 @@ function rig(
             },
           },
     emit: (e) => events.push(e),
+    book: o.book ?? new AccountBook(),
     appendLog: (l) => logs.push(l),
     now: () => now,
     sleep: async (ms) => {
@@ -160,7 +165,7 @@ function rig(
   });
   const alarm = (advanceMs = 0) =>
     rescuer.onAlarm({
-      reserve: "R",
+      reserve: o.name ?? "R",
       pos: {
         coin: "SOL",
         side: o.posSide ?? "long",
@@ -488,12 +493,26 @@ test("ledger rows: a send counts only when it arrives at the trader", () => {
   const rows = toLedgerRows(HL_USER, [
     { time: 1, delta: { type: "send", user: STRANGER, destination: HL_USER.toUpperCase(), usdc: "49.9" } },
     { time: 2, delta: { type: "send", user: HL_USER, destination: STRANGER, usdc: "60" } },
-    { time: 3, delta: { type: "cDeposit", amount: "49.8" } },
+    { time: 3, hash: "0xab", delta: { type: "cDeposit", amount: "49.8" } },
   ]);
   assert.deepEqual(rows, [
     { time: 1, type: "send", usdc: 49.9 },
-    { time: 3, type: "cDeposit", usdc: 49.8 },
+    { time: 3, hash: "0xab", type: "cDeposit", usdc: 49.8 },
   ]);
+});
+
+test("account book: a row is claimed once per address; without a hash, time + type + usdc name it", () => {
+  const book = new AccountBook();
+  const row = { time: 5, type: "send", usdc: 9.9 };
+  assert.equal(book.claim(HL_USER, row), true);
+  assert.equal(book.claim(HL_USER.toUpperCase().replace("0X", "0x"), { ...row }), false, "same row, any case");
+  assert.equal(book.claim(HL_USER, { ...row, time: 6 }), true, "another row");
+  assert.equal(book.claim("0x" + "cd".repeat(20), row), true, "another address");
+  assert.equal(book.claim(HL_USER, { ...row, hash: "0x1" }), true);
+  assert.equal(book.claim(HL_USER, { ...row, hash: "0x2" }), true, "equal rows with their own hashes");
+  assert.equal(book.noteRescued(HL_USER, "A", 5n), 5n);
+  assert.equal(book.noteRescued(HL_USER, "B", 7n), 12n);
+  assert.equal(book.noteRescued(HL_USER, "A", 6n), 13n, "a fresh read replaces the reserve's total");
 });
 
 test("Hermes expo to 1e8 (the program's to_e8 vectors) and the order price rounding", () => {
@@ -546,6 +565,74 @@ test("testnet: stops short of Hyperliquid's $1,000 lifetime credit cap per addre
   const main = rig({ reserve: reserveAccount({}, { totalRescued: 5_000n * USDC }) });
   await main.alarm();
   assert.equal(main.sends[0].amount, 50n * USDC);
+});
+
+test("two reserves on one address: each rescue claims its own credit row, never its sibling's", async () => {
+  // SOL and BTC crash together: both rescues watch the same ledger, where two equal credits land.
+  const book = new AccountBook();
+  const both = (_since: number, now: number, sentAt: number): LedgerRow[] =>
+    sentAt && now >= sentAt + 3000
+      ? [
+          { time: sentAt + 3000, hash: "0xaa", type: "send", usdc: 49.9 },
+          { time: sentAt + 3001, hash: "0xbb", type: "send", usdc: 49.9 },
+        ]
+      : [];
+  const [sol, btc] = [rig({ book, name: "SOL", ledger: both }), rig({ book, name: "BTC", ledger: both })];
+  await Promise.all([sol.alarm(), btc.alarm()]);
+  assert.deepEqual(
+    [sol, btc].map((g) => g.of("margin_added").length),
+    [1, 1],
+  );
+  assert.deepEqual(
+    [sol, btc].map((g) => g.agentCalls),
+    [[["add", "SOL", "long", 49.9]], [["add", "SOL", "long", 49.9]]],
+  );
+  const rows = [sol, btc].map((g) => g.of("hl_credited")[0].t! - g.logs[0].t.rescue_sent!);
+  assert.deepEqual([...rows].sort(), [3000, 3001], "each took a different row");
+
+  // Only one credit has landed: one rescue takes it, the other keeps waiting and never tops up with it.
+  const one = new AccountBook();
+  const single = (_since: number, now: number, sentAt: number): LedgerRow[] =>
+    sentAt && now >= sentAt + 3000 ? [{ time: T0 + 3450, hash: "0xcc", type: "send", usdc: 49.9 }] : [];
+  const [a, b] = [rig({ book: one, ledger: single }), rig({ book: one, ledger: single })];
+  await Promise.all([a.alarm(), b.alarm()]);
+  const credited = [a, b].map((g) => g.of("hl_credited").length);
+  assert.deepEqual([...credited].sort(), [0, 1]);
+  const waiting = credited[0] ? b : a;
+  assert.equal(waiting.agentCalls.length, 0);
+  assert.match(waiting.logs[0].error ?? "", /no HyperCore credit within 120 s/);
+});
+
+test("credit watch ignores a row worth more than the rescue: a sibling's bigger credit is not this one", async () => {
+  const g = rig({
+    reserve: reserveAccount({ maxPerRescue: 10n * USDC }),
+    ledger: (_since, now, sentAt) =>
+      sentAt && now >= sentAt + 3000
+        ? [
+            { time: sentAt + 3000, type: "send", usdc: 49.9 }, // the 50 USDC sibling's
+            ...(now >= sentAt + 5000 ? [{ time: sentAt + 5000, type: "send", usdc: 9.9 }] : []),
+          ]
+        : [],
+  });
+  await g.alarm();
+  assert.equal(g.sends[0].amount, 10n * USDC);
+  assert.equal(g.of("hl_credited")[0].usdc, 9.9);
+});
+
+test("testnet: the lifetime cap counts every reserve the keeper has read on the address", async () => {
+  const book = new AccountBook();
+  const sol = rig({ book, name: "SOL", reserve: reserveAccount({}, { totalRescued: 600n * USDC }), testnetHl: true });
+  await sol.rescuer.backup("SOL");
+  assert.equal(sol.of("backup")[0].testnetLifetimeLeft, 350n * USDC);
+  const btc = rig({ book, name: "BTC", reserve: reserveAccount({}, { totalRescued: 330n * USDC }), testnetHl: true });
+  await btc.alarm();
+  assert.deepEqual(
+    btc.sends.map((s) => s.amount),
+    [20n * USDC],
+  ); // 950 - 600 - 330
+  const alone = rig({ reserve: reserveAccount({}, { totalRescued: 330n * USDC }), testnetHl: true });
+  await alone.alarm();
+  assert.equal(alone.sends[0].amount, 50n * USDC, "another book's reserves don't count");
 });
 
 test("backup: the terminal gets the reserve and its limits, once per change", async () => {

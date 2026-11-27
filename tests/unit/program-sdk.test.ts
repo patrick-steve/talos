@@ -21,6 +21,8 @@ import {
   mockPricePda,
   parseRescueSent,
   rescueIx,
+  PYTH_FEEDS,
+  coinFeed,
   reservePda,
   sandboxSetPriceIx,
   setPausedIx,
@@ -36,7 +38,7 @@ const src = (f: string) => readFileSync(new URL(`../../programs/talos/src/${f}`,
 
 const HL = "0x" + "ab".repeat(20);
 const owner = Keypair.generate().publicKey;
-const reserve = reservePda(owner, HL);
+const reserve = reservePda(owner, HL, Buffer.alloc(32, 7)); // the feed id in params below
 const params: ReserveParams = {
   keeper: Keypair.generate().publicKey,
   pythFeedId: Buffer.alloc(32, 7),
@@ -130,12 +132,19 @@ test("decodeReserve round-trips a Reserve account and rejects other discriminato
 });
 
 test("reservePda and vaultAta follow the program's seeds", () => {
+  assert.throws(() => reservePda(owner, HL, Buffer.alloc(20)), /32 bytes/);
+  assert.deepEqual(coinFeed("sol"), Buffer.from(PYTH_FEEDS.SOL, "hex"));
+  for (const coin of ["DOGE", "constructor", "__proto__"]) assert.throws(() => coinFeed(coin), /no price feed/);
+  assert.ok(!reservePda(owner, HL, Buffer.alloc(32, 8)).equals(reserve), "the feed id is a seed");
   const [expected] = PublicKey.findProgramAddressSync(
-    [Buffer.from("reserve"), owner.toBuffer(), Buffer.alloc(20, 0xab)],
+    [Buffer.from("reserve"), owner.toBuffer(), Buffer.alloc(20, 0xab), Buffer.alloc(32, 7)],
     PROGRAM_ID,
   );
   assert.ok(reserve.equals(expected));
-  assert.ok(reservePda(owner, HL.toUpperCase().replace("0X", "0x")).equals(expected), "case-insensitive");
+  assert.ok(
+    reservePda(owner, HL.toUpperCase().replace("0X", "0x"), params.pythFeedId).equals(expected),
+    "case-insensitive",
+  );
   assert.ok(vaultAta(reserve).equals(getAssociatedTokenAddressSync(USDC_MINT_MAINNET, reserve, true)));
   assert.ok(vaultAta(reserve, USDC_MINT_DEVNET).equals(getAssociatedTokenAddressSync(USDC_MINT_DEVNET, reserve, true)));
 });

@@ -3,8 +3,8 @@
 //! owner's alarm and burns USDC over CCTP V2 (fast) to the owner's own HyperCore perps balance.
 //!
 //! Rules enforced here (the keeper can only trigger, never redirect):
-//! - The HyperCore recipient is fixed at init, is part of the reserve's address and is the only destination
-//!   the program can build.
+//! - The HyperCore recipient and the Pyth feed are fixed at init and part of the reserve's address (one reserve
+//!   per owner, recipient and market); the recipient is the only destination the program can build.
 //! - Rescues need a fully verified, fresh Pyth price that has crossed the alarm, within the owner's
 //!   per-rescue, hourly, cooldown and maxFee caps.
 //! - Owner-chosen parameters are checked against hard bounds on every write.
@@ -84,6 +84,7 @@ pub mod talos {
             RESERVE_SEED,
             r.owner.as_ref(),
             r.hl_recipient.as_ref(),
+            r.params.pyth_feed_id.as_ref(),
             &[r.bump],
         ];
         token::transfer(
@@ -103,6 +104,11 @@ pub mod talos {
     pub fn update_params(ctx: Context<OwnerOnly>, params: ReserveParams) -> Result<()> {
         params.validate()?;
         let r = &mut ctx.accounts.reserve;
+        // The feed id is part of the reserve's address, so changing it would orphan the PDA's signer seeds.
+        require!(
+            params.pyth_feed_id == r.params.pyth_feed_id,
+            ReserveError::FeedIdImmutable
+        );
         let old = r.params.alarm_price_e8;
         r.params = params;
         let now = Clock::get()?.unix_timestamp;
@@ -249,8 +255,15 @@ pub mod talos {
         let owner = r.owner;
         let recipient = r.hl_recipient;
         let bump = r.bump;
+        let feed_id = r.params.pyth_feed_id;
         let rescue_count = r.rescue_count;
-        let seeds: &[&[u8]] = &[RESERVE_SEED, owner.as_ref(), recipient.as_ref(), &[bump]];
+        let seeds: &[&[u8]] = &[
+            RESERVE_SEED,
+            owner.as_ref(),
+            recipient.as_ref(),
+            feed_id.as_ref(),
+            &[bump],
+        ];
 
         let a = &ctx.accounts;
         cctp::deposit_for_burn_with_hook(
@@ -295,7 +308,7 @@ pub mod talos {
 }
 
 #[derive(Accounts)]
-#[instruction(hl_recipient: [u8; 20])]
+#[instruction(hl_recipient: [u8; 20], params: ReserveParams)]
 pub struct InitReserve<'info> {
     #[account(mut)]
     pub owner: Signer<'info>,
@@ -303,7 +316,7 @@ pub struct InitReserve<'info> {
         init,
         payer = owner,
         space = 8 + Reserve::INIT_SPACE,
-        seeds = [RESERVE_SEED, owner.key().as_ref(), hl_recipient.as_ref()],
+        seeds = [RESERVE_SEED, owner.key().as_ref(), hl_recipient.as_ref(), params.pyth_feed_id.as_ref()],
         bump
     )]
     pub reserve: Account<'info, Reserve>,

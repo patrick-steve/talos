@@ -81,7 +81,7 @@ token-account owner. HyperCore prepends its own 60 bytes, so the message carries
 
 ```bash
 npm run sweep -- 25                         # dry run: prints the action and destination ATA, sends nothing
-npm run sweep -- 25 --to reserve --hl 0x..  # dry run of a refill into the reserve vault
+npm run sweep -- 25 --to reserve --hl 0x.. --coin SOL  # dry run of a refill into the reserve vault
 npm run verify:receive                      # read-only: rebuild recent mainnet HyperEVM receives
 ```
 

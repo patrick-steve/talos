@@ -63,7 +63,7 @@ await wallet.sendTransaction(new Transaction().add(...instructions), connection)
 const stop = onRescue(connection, notify, { hlUser }); // stop() unsubscribes
 // ---- end of snippet ----
 
-const vaultUsdc = async () => (await getReserve(connection, trader.publicKey, hlUser))?.vaultUsdc;
+const vaultUsdc = async () => (await getReserve(connection, trader.publicKey, hlUser, "SOL"))?.vaultUsdc;
 let rescueLogs: string[] = [];
 
 test("protect: one signature creates the reserve and deposits 50 USDC", async () => {
@@ -77,7 +77,7 @@ test("protect: initial alarm is the SOL floor (1.4%) above liquidation", () => {
 });
 
 test("getReserve: vault 50 USDC, recipient fixed to hlUser, address is the reserve, documented defaults", async () => {
-  const v = await getReserve(connection, trader.publicKey, hlUser);
+  const v = await getReserve(connection, trader.publicKey, hlUser, "SOL");
   assert.ok(v);
   assert.deepEqual([v.vaultUsdc, v.account.hlRecipient, v.address.toBase58()], [50, hlUser, reserve.toBase58()]);
   const { keeper: _k, pythFeedId: _f, side: _s, alarmPriceE8: _a, ...caps } = v.account.params;
@@ -91,7 +91,7 @@ test("getReserve: vault 50 USDC, recipient fixed to hlUser, address is the reser
     keeperAlarmMoveBps: 1000,
     shrinkOptIn: false,
   });
-  assert.equal(await getReserve(connection, Keypair.generate().publicKey, hlUser), null);
+  assert.equal(await getReserve(connection, Keypair.generate().publicKey, hlUser, "SOL"), null);
 });
 
 test("protect again: tops up to 60 and re-aims the alarm instead of re-creating", async () => {
@@ -106,7 +106,7 @@ test("protect again: tops up to 60 and re-aims the alarm instead of re-creating"
   });
   assert.equal(again.created, false);
   await wallet.sendTransaction(new Transaction().add(...again.instructions), connection);
-  const v = await getReserve(connection, trader.publicKey, hlUser);
+  const v = await getReserve(connection, trader.publicKey, hlUser, "SOL");
   assert.equal(v?.vaultUsdc, 60);
   assert.equal(v?.account.params.alarmPriceE8, BigInt(Math.round((58 / 0.986) * 1e8)));
 });
@@ -118,10 +118,16 @@ test("protect rejects an unknown coin and non-positive amounts", async () => {
   await assert.rejects(protect(connection, { ...o, depositUsdc: -1 }), /must be positive/);
 });
 
-test("protect refuses to re-aim an existing reserve at another coin or side", async () => {
+test("protect: another coin on the same account is a new reserve; the other side is refused", async () => {
   const o = { owner: trader.publicKey, hlUser, coin: "SOL", side: "long" as const, liqPx: 60, keeper, depositUsdc: 5 };
-  await assert.rejects(protect(connection, { ...o, coin: "BTC", liqPx: 90000 }), /another coin or side/);
-  await assert.rejects(protect(connection, { ...o, side: "short", liqPx: 70 }), /another coin or side/);
+  const btc = await protect(connection, { ...o, coin: "BTC", side: "short", liqPx: 98_000 });
+  assert.equal(btc.created, true);
+  assert.ok(!btc.reserve.equals(reserve), "one reserve per market");
+  await wallet.sendTransaction(new Transaction().add(...btc.instructions), connection);
+  const v = await getReserve(connection, trader.publicKey, hlUser, "BTC");
+  assert.deepEqual([v?.address.toBase58(), v?.vaultUsdc, v?.account.params.side], [btc.reserve.toBase58(), 5, 1]);
+  assert.equal(await vaultUsdc(), 60, "the SOL reserve is untouched");
+  await assert.rejects(protect(connection, { ...o, side: "short", liqPx: 70 }), /protects the other side/);
 });
 
 test("onRescue: fires once with amount 50 and price 58.5 after a real CCTP V2 rescue", () => {
@@ -146,9 +152,10 @@ test("onRescue: fires once with amount 50 and price 58.5 after a real CCTP V2 re
     [notices[0].amountUsdc, notices[0].price, notices[0].hlRecipient, notices[0].maxFeeUsdc],
     [50, 58.5, hlUser, 0.3],
   );
+  assert.ok(notices[0].reserve.equals(reserve), "names the reserve that paid");
 });
 
-test("onRescue ignores other HyperCore addresses and failed transactions; hlUser case and 0x don't matter", () => {
+test("onRescue ignores other HyperCore addresses, other reserves and failed transactions; hlUser case and 0x don't matter", () => {
   const heard: RescueNotice[] = [];
   const subs: LogsCallback[] = [];
   const fake = { onLogs: (_f: unknown, cb: LogsCallback) => subs.push(cb), removeOnLogsListener: async () => {} };
@@ -161,6 +168,14 @@ test("onRescue ignores other HyperCore addresses and failed transactions; hlUser
   assert.equal(heard.length, 0);
   for (const s of subs.slice(1)) s({ err: null, logs: rescueLogs, signature: "c" }, { slot: 0 });
   assert.equal(heard.length, 3);
+  const byReserve: RescueNotice[] = [];
+  onRescue(fake, (r) => byReserve.push(r), { reserve: Keypair.generate().publicKey });
+  onRescue(fake, (r) => byReserve.push(r), { hlUser, reserve });
+  for (const s of subs.slice(-2)) s({ err: null, logs: rescueLogs, signature: "d" }, { slot: 0 });
+  assert.deepEqual(
+    byReserve.map((r) => r.reserve.toBase58()),
+    [reserve.toBase58()],
+  );
   assert.throws(() => onRescue(fake, () => {}, { hlUser: "0x1234" }), /not an EVM address/);
 });
 
@@ -170,11 +185,17 @@ test("onRescue: the unsubscribe function removes the listener", async () => {
 });
 
 test("setPaused pauses; withdraw takes the last 10 USDC back while paused", async () => {
-  await wallet.sendTransaction(new Transaction().add(setPaused({ owner: trader.publicKey, hlUser, paused: true })), 0);
-  assert.equal((await getReserve(connection, trader.publicKey, hlUser))?.account.paused, true);
-  await wallet.sendTransaction(new Transaction().add(withdraw({ owner: trader.publicKey, hlUser, amountUsdc: 10 })), 0);
+  await wallet.sendTransaction(
+    new Transaction().add(setPaused({ owner: trader.publicKey, hlUser, coin: "SOL", paused: true })),
+    0,
+  );
+  assert.equal((await getReserve(connection, trader.publicKey, hlUser, "SOL"))?.account.paused, true);
+  await wallet.sendTransaction(
+    new Transaction().add(withdraw({ owner: trader.publicKey, hlUser, coin: "SOL", amountUsdc: 10 })),
+    0,
+  );
   assert.equal(await vaultUsdc(), 0);
-  assert.equal(h.tokenBalance(traderUsdc), USDC(150));
+  assert.equal(h.tokenBalance(traderUsdc), USDC(145)); // the BTC reserve still holds its 5
 });
 
 test("README's For wallets block and docs/sdk.md's integration block appear verbatim in this file", () => {

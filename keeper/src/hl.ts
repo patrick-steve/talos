@@ -7,7 +7,7 @@ import { ExchangeClient, HttpTransport, InfoClient } from "@nktkas/hyperliquid";
 import { privateKeyToAccount } from "viem/accounts";
 import { PublicKey } from "@solana/web3.js";
 import type { Side } from "../../sdk/src/alarm.js";
-import { reservePda } from "../../sdk/src/program.js";
+import { coinFeed, reservePda } from "../../sdk/src/program.js";
 import { checkRecipient } from "../../sdk/src/recipient.js";
 import type { WatchConfig } from "./config.js";
 import type { Emit } from "./events.js";
@@ -28,16 +28,17 @@ type LedgerDelta = { type: string; usdc?: string; amount?: string; user?: string
 
 /** Flattens ledger rows for the credit watch. A `send` counts only when it arrives at `user`: an outgoing send of
  *  the trader's own must not pass for the CCTP credit. */
-export function toLedgerRows(user: string, rows: { time: number; delta: unknown }[]): LedgerRow[] {
+export function toLedgerRows(user: string, rows: { time: number; hash?: string; delta: unknown }[]): LedgerRow[] {
   const me = user.toLowerCase();
   return rows
-    .map((u) => ({ time: u.time, d: u.delta as LedgerDelta }))
+    .map((u) => ({ time: u.time, hash: u.hash, d: u.delta as LedgerDelta }))
     .filter(({ d }) => d.type !== "send" || (d.destination?.toLowerCase() === me && d.user?.toLowerCase() !== me))
-    .map(({ time, d }) => ({ time, type: d.type, usdc: Number(d.usdc ?? d.amount ?? 0) }));
+    .map(({ time, hash, d }) => ({ time, ...(hash && { hash }), type: d.type, usdc: Number(d.usdc ?? d.amount ?? 0) }));
 }
 
 export interface LedgerRow {
   time: number; // ms, HyperCore's clock
+  hash?: string; // the row's L1 hash, which tells two equal credits apart (AccountBook.claim)
   type: string;
   usdc: number;
 }
@@ -161,7 +162,7 @@ export async function receivable(
       if (error)
         o.emit({
           type: "error",
-          reserve: reservePda(new PublicKey(p.owner), p.hlUser).toBase58(),
+          reserve: reservePda(new PublicKey(p.owner), p.hlUser, coinFeed(p.coin)).toBase58(),
           hlUser: p.hlUser,
           error,
         });
