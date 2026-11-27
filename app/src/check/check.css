@@ -8,7 +8,7 @@ a.wordmark {
 .check {
   display: grid;
   gap: var(--space-5);
-  max-width: 52rem;
+  max-width: 72rem;
   padding-block: var(--space-6) var(--space-8);
 }
 

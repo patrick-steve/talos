@@ -197,7 +197,7 @@
 @media (min-width: 900px) {
   .story {
     display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
     gap: var(--space-7);
   }
 
