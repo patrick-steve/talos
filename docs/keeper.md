@@ -58,10 +58,14 @@ Rescue events (`keeper/src/rescue.ts`). The four timed ones carry `secondsSinceA
 | `shrunk`           | the opt-in shrink ran                                                                                                               | `fraction` (0.25), `readdedUsdc`; sandbox: `sandbox: true`, `sizeBefore/After`, `liqPx`, `note`; `readdedUsdc` 0                                                          |
 
 `distance` and `alarm` are fractions of the mark (0.014 = 1.4%). The judge sandbox (`keeper/src/sandbox.ts`) adds
-`sandbox_price` (`price`, `dryRun`) each time a button sets the price.
+`sandbox_price` (`price`, `dryRun`) each time a button sets the price. Sign-up ([below](#sign-up)) adds `registered`
+(`hlUser`, `owner`, `agentAddress`, `validUntil`; `reserve` is empty) and `unwatched` (`reason`) when a found reserve is not, or
+no longer, watched.
 
-`startEvents(port, logFile, routes)` also takes POST routes (JSON body up to 10 kB; a throw or bad JSON returns 400 with
-`{ error }`), answers `OPTIONS` with 204 and CORS for any origin. The keeper registers `/crash`, `/reset` and `/price` (body
+`startEvents(port, logFile, routes, gets)` also takes POST routes (JSON body up to 10 kB) and GET routes (no body). Each
+route gets `{ ip }`, the caller's address. A thrown `HttpError` answers with its own status (429 for a rate limit); any
+other throw, or bad JSON, answers 400; both with `{ error }`. `OPTIONS` answers 204, and every response carries CORS
+for any origin, allowing `GET` and `POST` with a `content-type` header. The keeper registers `/crash`, `/reset` and `/price` (body
 `{ price, reserve? }`) for sandbox positions; see [sandbox.md](sandbox.md#keeper-side).
 
 ## Config
@@ -77,11 +81,57 @@ stops the keeper with `config: <field> ...`.
 | `testnetHl`               | `false`                               | read the perps testnet; at startup, drop positions whose `hlUser` has no mainnet state ([sandbox.md](sandbox.md#recipient-must-exist-on-hyperliquid-mainnet)) |
 | `tickMs`                  | `1000`                                | poll interval, positive integer                                                                                                                               |
 | `eventsPort`              | `8787`                                | event server port, positive integer                                                                                                                           |
+| `maxDiscovered`           | `50`                                  | sign-up: the most positions discovery watches ([Sign-up](#sign-up))                                                                                           |
 | `positions[].owner`       | required                              | reserve owner's Solana pubkey                                                                                                                                 |
 | `positions[].hlUser`      | required                              | owner's perps address, `0x` + 40 hex                                                                                                                          |
 | `positions[].coin`        | required                              | `SOL`, `BTC` or `ETH`; with `owner` and `hlUser` it picks the reserve (its Pyth feed is a seed)                                                               |
 | `positions[].agentKeyEnv` | none                                  | env var with the trader's agent key (never logged)                                                                                                            |
 | `positions[].sandbox`     | none                                  | `{ side, liqPx, startPrice, size? }`: a simulated position, devnet and `testnetHl` only ([sandbox.md](sandbox.md#keeper-side))                                |
+
+## Sign-up
+
+With `TALOS_AGENT_STORE_KEY` set (32 bytes as 64 hex; `openssl rand -hex 32`) and the keeper live, a trader signs up
+without a config change, and `positions` may be empty. Code: `keeper/src/{agents,signup,discover}.ts`; PRD:
+[F-31](prd/F-31-keeper-signup.md).
+
+| Route            | Body                            | Answer                                                                       | Errors                                                                                                           |
+| ---------------- | ------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `POST /agent`    | `{ hlUser, owner }`             | `{ agentAddress, agentName, validUntil }`                                    | 400 bad address or owner; 429                                                                                    |
+| `POST /register` | `{ hlUser, owner, validUntil }` | `{ ok: true, agentAddress, validUntil }`                                     | 400 bad input, a `validUntil` `/agent` cannot give, agent not approved, approved with no expiry, or expired; 429 |
+| `GET /config`    | none                            | `{ keeper, programId, cluster, testnetHl, markets: [{ coin, pythFeedId }] }` | 429                                                                                                              |
+
+1. The app posts `/agent` with the trader's HyperCore address and their Solana wallet (`owner`). The keeper answers
+   with an agent for that pair, its expiry `validUntil` (now + 180 days, rounded down to the hour) and the name to
+   sign, `Talos valid_until <validUntil>`; Hyperliquid reads the suffix as the expiry. Nothing is stored: the key is
+   `HMAC-SHA256(store key, "talos-agent" NUL hlUser NUL owner NUL validUntil)` read as a big-endian integer mod the
+   secp256k1 order n (zero refused), so the same inputs in the same hour give the same agent.
+2. The trader signs `approveAgent({ agentAddress, agentName })` with their own wallet.
+3. The app posts `/register` with the same three values. The keeper derives the agent again and reads `extraAgents`
+   for that address on Hyperliquid. It accepts only if that agent is listed with an expiry in the future (an agent
+   approved with no expiry is refused), then stores it with the owner and Hyperliquid's expiry. Only the address's own
+   key can approve an agent, and this agent exists only for this owner, so the approval is the trader's consent for
+   reserves owned by that wallet and no other. A second `/register` for the agent already stored returns at once:
+   no Hyperliquid call, no write, no event. One trader has one agent: a new approval (another owner, or a renewal)
+   replaces the stored one, as Hyperliquid replaces an agent approved again under the same name.
+4. Discovery runs at once after a new approval and every 30 s: `getProgramAccounts` on the program for 264-byte
+   accounts whose `params.keeper` (offset 93) is this keeper. A reserve is watched, under the address it was found
+   at, when its market is supported (`PYTH_FEEDS`: SOL, BTC, ETH), its address has an unexpired stored agent, and
+   **its owner is the owner that agent was approved for**. At most one position per address and market (the reserve
+   that sorts first wins), and `maxDiscovered` (config, default 50) in all; reaching the cap gives one `error` event.
+   A reserve that fails the testnet recipient check is tried again after 10 minutes. A reserve whose agent expired
+   or changed stops being watched, and starts again with the new agent. Each reserve not watched gets one
+   `unwatched` event each time its reason changes.
+5. Revocation: when an agent call fails with an error that may mean the agent is gone (`isAgentError`, for example
+   "User or API Wallet … does not exist"), the keeper reads `extraAgents` again, at most once a minute per trader. If
+   our agent is no longer listed, it drops the stored agent and a scan runs at once, which stops the trader's
+   positions.
+
+The store is `keeper/agents.enc` (or `TALOS_AGENT_STORE`), AES-256-GCM, mode 0600, ignored by git. A write goes to a
+synced temporary file renamed over the store, and memory changes only after it succeeds. A wrong key stops the keeper
+at start. Each caller gets 10 sign-up calls and 60 `/config` calls a minute (the caller is the last `X-Forwarded-For`
+hop, which Caddy sets), and all callers together get 30 `/register` calls a minute that reach Hyperliquid. A dry run
+cannot sign up (it holds no keeper key): setting the store key in a dry run stops the keeper. Security:
+[security-model.md](security-model.md#the-agent-store).
 
 ## Running dry
 
@@ -169,7 +219,8 @@ The public sandbox keeper runs on a VM set up by `scripts/deploy-keeper.sh`; see
 
 `keeper/src/main.ts` builds, per position: a `RescueChain` (the reserve read with `decodeReserve`, the vault balance at
 `vaultAta`, and `postWithRescue` with `rescueIx` and a fresh CCTP event keypair), `hermesPrice(HERMES_URL)`,
-`quoteMaxFee` from Iris, the `HlReader`, an `Agent` from `process.env[agentKeyEnv]`, and the log writer. Live mode needs
+`quoteMaxFee` from Iris, the `HlReader`, an `Agent` from `process.env[agentKeyEnv]` (a discovered position: from the
+agent store), and the log writer. Live mode needs
 `KEEPER_KEYPAIR_PATH`, the keypair set as `keeper` in the reserve params; it refuses to start without it. If public
 Hermes answers `401 unauthorized` (it did from the build machine on 2026-11-26), set `HERMES_URL` to a keyed endpoint,
 or every rescue attempt fails before it sends. A sandbox position ([sandbox.md](sandbox.md)) gets the same executor

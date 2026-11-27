@@ -5,11 +5,9 @@
 // `updateIsolatedMargin`, `order`, https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint
 import { ExchangeClient, HttpTransport, InfoClient } from "@nktkas/hyperliquid";
 import { privateKeyToAccount } from "viem/accounts";
-import { PublicKey } from "@solana/web3.js";
 import type { Side } from "../../sdk/src/alarm.js";
-import { coinFeed, reservePda } from "../../sdk/src/program.js";
 import { checkRecipient } from "../../sdk/src/recipient.js";
-import type { WatchConfig } from "./config.js";
+import { reserveOf, type WatchConfig } from "./config.js";
 import type { Emit } from "./events.js";
 
 // Ledger delta types a forwarder credit has shown up as on the prototype's runs (it varies with the forward path).
@@ -104,20 +102,33 @@ export class HlReader {
     return { asset, szDecimals: this.universe[asset].szDecimals };
   }
 
+  /** The agents (API wallets) `user` has approved, with each one's expiry in ms or null (sign-up check). */
+  async agents(user: `0x${string}`): Promise<{ address: string; validUntil: number | null }[]> {
+    return this.info.extraAgents({ user });
+  }
+
   /** Non-funding ledger rows from `sinceMs`, flattened to the fields the credit watch needs. */
   async ledger(user: `0x${string}`, sinceMs: number): Promise<LedgerRow[]> {
     return toLedgerRows(user, await this.info.userNonFundingLedgerUpdates({ user, startTime: sinceMs }));
   }
 }
 
+/** Venue wording when an agent is not (or no longer) approved, e.g. "User or API Wallet 0x… does not exist." */
+const AGENT_GONE = /does not exist|not authori[sz]ed|unauthori[sz]ed|invalid (agent|signer)/i;
+
+/** True for an error that may mean the trader revoked the agent: worth one `extraAgents` check, not proof. */
+export const isAgentError = (e: unknown) => AGENT_GONE.test(e instanceof Error ? e.message : String(e));
+
 /** The trader's agent key: can trade and move margin, cannot withdraw. */
 export class Agent {
   private readonly ex: ExchangeClient;
 
+  /** `onError` sees every failed venue call before it is rethrown (sign-up uses it to notice a revoked agent). */
   constructor(
     privateKey: `0x${string}`,
     private readonly reader: HlReader,
     testnet = false,
+    private readonly onError?: (e: unknown) => void,
   ) {
     this.ex = new ExchangeClient({
       transport: new HttpTransport({ isTestnet: testnet }),
@@ -130,7 +141,7 @@ export class Agent {
     const ntli = Math.floor(usdc * 1e6);
     if (ntli <= 0) return null;
     const { asset } = await this.reader.assetIndex(coin);
-    return this.ex.updateIsolatedMargin({ asset, isBuy: side === "long", ntli });
+    return this.ex.updateIsolatedMargin({ asset, isBuy: side === "long", ntli }).catch(this.fail);
   }
 
   /** Reduce the position by `fraction` with an aggressive reduce-only IOC. */
@@ -139,11 +150,20 @@ export class Agent {
     const s = (size * fraction).toFixed(szDecimals);
     if (Number(s) <= 0) return null;
     const px = side === "long" ? mark * (1 - SHRINK_SLIPPAGE) : mark * (1 + SHRINK_SLIPPAGE);
-    return this.ex.order({
-      orders: [{ a: asset, b: side === "short", p: roundPx(px, szDecimals), s, r: true, t: { limit: { tif: "Ioc" } } }],
-      grouping: "na",
-    });
+    return this.ex
+      .order({
+        orders: [
+          { a: asset, b: side === "short", p: roundPx(px, szDecimals), s, r: true, t: { limit: { tif: "Ioc" } } },
+        ],
+        grouping: "na",
+      })
+      .catch(this.fail);
   }
+
+  private readonly fail = (e: unknown): never => {
+    this.onError?.(e);
+    throw e;
+  };
 }
 
 /** Testnet only: drops (with an `error` event) each position whose address Circle's testnet forwarder would not
@@ -162,7 +182,7 @@ export async function receivable(
       if (error)
         o.emit({
           type: "error",
-          reserve: reservePda(new PublicKey(p.owner), p.hlUser, coinFeed(p.coin)).toBase58(),
+          reserve: reserveOf(p).toBase58(),
           hlUser: p.hlUser,
           error,
         });

@@ -1,7 +1,7 @@
 // Keeper event stream (B-27): every step with a millisecond timestamp, to a JSONL log and to
 // Server-Sent Events at http://<host>:<port>/events for the app's distance, alarm and latency views.
 import { appendFileSync, mkdirSync } from "node:fs";
-import { createServer, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { dirname } from "node:path";
 
@@ -25,7 +25,10 @@ export type EventType =
   | "shrunk"
   | "backup" // the reserve and its limits, emitted on change (Rescuer.backup)
   // judge sandbox (keeper/src/sandbox.ts)
-  | "sandbox_price";
+  | "sandbox_price"
+  // sign-up (keeper/src/signup.ts, keeper/src/discover.ts)
+  | "registered"
+  | "unwatched";
 
 export interface KeeperEvent {
   type: EventType;
@@ -36,7 +39,23 @@ export interface KeeperEvent {
 
 export type EmitInput = Omit<KeeperEvent, "t"> & { t?: number };
 export type Emit = (e: EmitInput) => void;
-export type Route = (body: unknown) => Promise<unknown>;
+/** `ip` is the caller as Caddy reports it (the last X-Forwarded-For hop), else the socket address. */
+export interface RouteCtx {
+  ip: string;
+}
+export type Route = (body: unknown, ctx: RouteCtx) => Promise<unknown>;
+/** GET routes answer with JSON and take no body. */
+export type GetRoute = (ctx: RouteCtx) => Promise<unknown>;
+
+/** A route error with its own status (for example 429); any other throw is a 400. */
+export class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 export interface Events {
   emit: Emit;
@@ -54,8 +73,24 @@ function json(res: ServerResponse, status: number, body: unknown) {
   res.writeHead(status, { "Content-Type": "application/json" }).end(toJson(body));
 }
 
+const errorStatus = (e: unknown) => (e instanceof HttpError ? e.status : 400);
+const errorBody = (e: unknown) => ({ error: e instanceof Error ? e.message : String(e) });
+
+/** The server binds to loopback, so a remote caller always comes through Caddy, which appends the client address
+ *  to X-Forwarded-For. Only the last hop is Caddy's own; earlier ones are whatever the client sent. */
+export function callerIp(req: IncomingMessage): string {
+  const xff = req.headers["x-forwarded-for"];
+  const hops = (Array.isArray(xff) ? xff.join(",") : (xff ?? "")).split(",").map((h) => h.trim());
+  return hops.filter(Boolean).at(-1) ?? req.socket.remoteAddress ?? "";
+}
+
 /** Resolves once listening, so `port: 0` reports the port actually bound. */
-export function startEvents(port: number, logFile: string, routes: Record<string, Route> = {}): Promise<Events> {
+export function startEvents(
+  port: number,
+  logFile: string,
+  routes: Record<string, Route> = {},
+  gets: Record<string, GetRoute> = {},
+): Promise<Events> {
   const clients = new Set<ServerResponse>();
   const recent: KeeperEvent[] = [];
   /** The latest `backup` per reserve: it is sent only on change, so a long run of refusals could push it out of
@@ -83,6 +118,11 @@ export function startEvents(port: number, logFile: string, routes: Record<string
       req.on("close", () => clients.delete(res));
     } else if (path === "/recent") {
       json(res, 200, recent);
+    } else if (req.method === "GET" && gets[path]) {
+      gets[path]({ ip: callerIp(req) }).then(
+        (out) => json(res, 200, out),
+        (e: unknown) => json(res, errorStatus(e), errorBody(e)),
+      );
     } else if (req.method === "POST" && routes[path]) {
       // JSON only: a text/plain POST skips the browser preflight, so any page could otherwise call a route.
       if (!req.headers["content-type"]?.startsWith("application/json")) {
@@ -98,9 +138,9 @@ export function startEvents(port: number, logFile: string, routes: Record<string
       req.on("end", () => {
         if (tooBig) return json(res, 400, { error: `body over ${BODY_MAX} bytes` });
         Promise.resolve()
-          .then(() => routes[path](body ? JSON.parse(body) : {}))
+          .then(() => routes[path](body ? JSON.parse(body) : {}, { ip: callerIp(req) }))
           .then((out) => json(res, 200, out ?? { ok: true }))
-          .catch((e: unknown) => json(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+          .catch((e: unknown) => json(res, errorStatus(e), errorBody(e)));
       });
     } else {
       res.writeHead(404).end();

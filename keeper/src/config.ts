@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { PublicKey } from "@solana/web3.js";
 import type { Side } from "../../sdk/src/alarm.js";
-import { PYTH_FEEDS } from "../../sdk/src/program.js";
+import { PYTH_FEEDS, coinFeed, reservePda } from "../../sdk/src/program.js";
 
 /** Judge sandbox (docs/sandbox.md): a simulated position whose mark is a price the keeper sets. */
 export interface SandboxConfig {
@@ -19,7 +19,12 @@ export interface WatchConfig {
   coin: string;
   agentKeyEnv?: string; // env var holding the trader's agent key
   sandbox?: SandboxConfig;
+  reserve?: string; // set for reserves found on chain (keeper/src/discover.ts): the account's own address
 }
+
+/** The reserve a position belongs to: the discovered account itself, or the PDA of a configured one. */
+export const reserveOf = (c: WatchConfig) =>
+  c.reserve ? new PublicKey(c.reserve) : reservePda(new PublicKey(c.owner), c.hlUser, coinFeed(c.coin));
 
 export interface KeeperConfig {
   rpc?: string;
@@ -28,6 +33,7 @@ export interface KeeperConfig {
   tickMs: number;
   eventsPort: number;
   rescueLog?: string; // JSONL path for rescue latency lines; default docs/rescue-log.jsonl
+  maxDiscovered: number; // sign-up: at most this many positions found on chain (docs/keeper.md#sign-up)
   positions: WatchConfig[];
 }
 
@@ -94,7 +100,8 @@ function sandbox(field: string, v: unknown): SandboxConfig {
 
 export function loadConfig(path: string | URL = process.env.KEEPER_CONFIG ?? DEFAULT_PATH): KeeperConfig {
   const c = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
-  if (!Array.isArray(c.positions) || c.positions.length === 0) fail("positions", "must be a non-empty array");
+  // Empty is allowed: a keeper with sign-up on (docs/keeper.md#sign-up) finds its reserves on chain.
+  if (!Array.isArray(c.positions)) fail("positions", "must be an array");
   if (c.testnetHl !== undefined && typeof c.testnetHl !== "boolean") fail("testnetHl", "must be a boolean");
   const cluster = c.cluster ?? "mainnet";
   if (cluster !== "mainnet" && cluster !== "devnet") fail("cluster", `must be "mainnet" or "devnet", got ${cluster}`);
@@ -105,6 +112,7 @@ export function loadConfig(path: string | URL = process.env.KEEPER_CONFIG ?? DEF
     tickMs: posInt("tickMs", c.tickMs, 1000),
     eventsPort: posInt("eventsPort", c.eventsPort, 8787),
     rescueLog: optString("rescueLog", c.rescueLog),
+    maxDiscovered: posInt("maxDiscovered", c.maxDiscovered, 50),
     positions: c.positions.map((p, i) => watch(i, p)),
   };
   // The sandbox moves a price the program trusts: it must never run against mainnet.
