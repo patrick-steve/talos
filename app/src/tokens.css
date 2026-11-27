@@ -78,6 +78,7 @@
   --dur-hold: 150ms; /* the held breath before the liquidation */
   --dur-punch: 240ms; /* the liquidation's last second */
   --dur-zoom: 1200ms; /* the x-scale between the night and the days */
+  --dur-beat: 180ms; /* one cut of act 2: the line runs to it, then the lane steps down (--dur-fast) */
   /* Read in TS with their units (motion.ts parseDuration): the minifier writes 1400ms as 1.4s. */
   --ease-out: cubic-bezier(0.25, 1, 0.5, 1); /* quart out */
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1); /* cubic in-out, for the rewind */

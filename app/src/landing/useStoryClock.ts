@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { fitY } from "../chart";
 import { clamp01, inCrash, inOutCubic, lerp, outCubic, outQuart, tokenMs, type Ease } from "../motion";
+import type { Point } from "../chart";
 import { endFrame, type StepState } from "./story";
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
@@ -30,8 +31,10 @@ export type Frame = {
   y: Range;
   /** Opacity of Scene 5's first run under the replay. */
   ghost: number;
-  /** 0..1: the newest liquidation level sliding from the one before. */
+  /** 0..1: the newest liquidation level (or Talos's lane step and the size bar, on a cut) sliding from the one before. */
   glide: number;
+  /** The days view's knee (see kneeScale); none is the plain linear scale. */
+  knee?: Range;
   /** The plot's opacity: a cut between nights fades out and back in. */
   fade: number;
   playhead: boolean;
@@ -43,10 +46,11 @@ const NUM = ["now", "ghost", "glide", "fade"] as const;
 /** The y-domain a step needs at `now`: the line so far, the liq levels and lanes reached, and the entry. */
 export function fitStep(s: StepState, now: number): Range {
   const v = endFrame(s, now);
+  const seen = (ps: Point[]) => ps.filter((p) => p.t >= s.domain[0]).map((p) => p.price); // only what the camera shows
   return fitY([
-    ...v.points.map((p) => p.price),
+    ...seen(v.points),
     ...v.marks.liq.map((p) => p.price),
-    ...v.lanes.flatMap((l) => l.points.map((p) => p.price)),
+    ...v.lanes.flatMap((l) => seen(l.points)),
     ...(s.ghost?.points.map((p) => p.price) ?? []), // the first run stays in frame under the replay
     s.entry.price,
   ]);
@@ -59,6 +63,7 @@ export function endOf(steps: StepState[], i: number): Frame {
     shown: i,
     now: s.now,
     x: s.domain,
+    knee: s.knee,
     y: fitStep(s, s.now),
     ghost: s.ghost ? GHOST : 0,
     glide: 1,
@@ -76,6 +81,7 @@ const dur = () => ({
   punch: tokenMs("--dur-punch", 240),
   zoom: tokenMs("--dur-zoom", 1200),
   rewind: tokenMs("--dur-rewind", 700),
+  beat: tokenMs("--dur-beat", 180),
   slow: tokenMs("--dur-slow", 600),
   fast: tokenMs("--dur-fast", 150),
 });
@@ -88,17 +94,20 @@ export function plan(steps: StepState[], f: Frame, i: number, d = dur()): Phase[
   const from = steps[f.shown];
   const t = steps[i];
   const end = endOf(steps, i);
-  const { now, x, y, ghost } = end;
+  const { now, x, y, ghost, knee } = end;
   if (night(from.series) !== night(t.series))
     // Another night: fade out, cut to the new series' start, draw it on as it fades back in.
     return [
       { dur: d.fast, ease: outQuart, to: { fade: 0 } },
-      { dur: 0, ease: outQuart, to: { shown: i, now: t.from, x, y, ghost: 0, glide: 1 } },
+      { dur: 0, ease: outQuart, to: { shown: i, now: t.from, x, knee, y, ghost: 0, glide: 1 } },
       { dur: d.draw, ease: outCubic, to: { now, fade: 1, ghost } },
     ];
   if (from.series === t.series) {
-    if (now < f.now) return [{ dur: d.rewind, ease: outQuart, playhead: true, to: { shown: i, now, x, y, ghost } }];
-    const to = { shown: i, now, x, y, ghost };
+    if (now < f.now)
+      return [{ dur: d.rewind, ease: outQuart, playhead: true, to: { shown: i, now, x, knee, y, ghost } }];
+    const to = { shown: i, now, x, knee, y, ghost };
+    const cuts = (t.marks.cuts ?? []).filter((c) => c > f.now && c <= now);
+    if (cuts.length > 1) return cutBeats(f, end, cuts, d);
     const e = t.marks.end;
     const slide = revealed(t, now) > revealed(t, f.now) && t.marks.liq.length > 1;
     const draw: Phase[] =
@@ -118,7 +127,7 @@ export function plan(steps: StepState[], f: Frame, i: number, d = dur()): Phase[
   if (t.series === "days")
     // The zoom out: the night's x-scale widens to the days, then the days draw on.
     return [
-      { dur: d.zoom * 0.6, ease: inOutCubic, to: { shown: i, x, y } },
+      { dur: d.zoom * 0.6, ease: inOutCubic, to: { shown: i, x, knee, y } },
       { dur: d.draw, ease: outCubic, to: { now, ghost } },
     ];
   // The rewind: zoom back into the night as the days retract, then a playhead sweeps back over a dimmed first run.
@@ -130,10 +139,38 @@ export function plan(steps: StepState[], f: Frame, i: number, d = dur()): Phase[
   ];
 }
 
+/** Act 2's climax as six beats: draw up to the cuts, close the camera in on them, then for each cut the line runs to it
+ * and Talos's lane and the size bar step down together, one short ease-out each. */
+function cutBeats(f: Frame, end: Frame, cuts: number[], d: ReturnType<typeof dur>): Phase[] {
+  const { shown, x, y, knee, now } = end;
+  const zoomed = x[0] !== f.x[0] || x[1] !== f.x[1];
+  const lead = Math.max(f.now, Math.min(cuts[0] - 30, x[0] + (cuts[0] - x[0]) * 0.6));
+  const out: Phase[] = [];
+  if (lead > f.now) out.push({ dur: d.draw * 0.6, ease: outCubic, to: { shown, now: lead } });
+  if (zoomed) out.push({ dur: d.zoom * 0.6, ease: inOutCubic, to: { shown, x, knee, y } });
+  for (const c of cuts)
+    out.push(
+      { dur: d.beat, ease: outCubic, to: { shown, now: c } },
+      { dur: 0, ease: outQuart, to: { glide: 0 } },
+      { dur: d.fast, ease: outQuart, to: { glide: 1 } },
+    );
+  if (now > cuts[cuts.length - 1]) out.push({ dur: d.slow, ease: outCubic, to: { shown, now, y } });
+  else out.push({ dur: 0, ease: outQuart, to: { shown, now, x, knee, y } });
+  return out;
+}
+
+/** A frame without a knee is linear: the same as a knee at its domain's end. */
+const kneeOf = (x: Range, knee?: Range): Range => knee ?? [x[1], 1];
+
 function mix(a: Frame, p: Phase, k: number): Frame {
   const e = p.ease(k);
   const out: Frame = { ...a, shown: p.to.shown ?? a.shown, playhead: !!p.playhead && k < 1 };
   for (const n of NUM) if (p.to[n] !== undefined) out[n] = lerp(a[n], p.to[n]!, e);
+  if (p.to.x) {
+    const [k0, k1] = [kneeOf(a.x, a.knee), kneeOf(p.to.x, p.to.knee)];
+    const kn: Range = [lerp(k0[0], k1[0], e), lerp(k0[1], k1[1], e)];
+    out.knee = !p.to.knee && k >= 1 ? undefined : kn;
+  }
   if (p.to.x) out.x = [lerp(a.x[0], p.to.x[0], e), lerp(a.x[1], p.to.x[1], e)];
   if (p.to.y) out.y = [lerp(a.y[0], p.to.y[0], e), lerp(a.y[1], p.to.y[1], e)];
   return out;

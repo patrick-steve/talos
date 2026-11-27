@@ -35,6 +35,55 @@ export function linePath(points: Point[], x: Axis, y: Axis): string {
   return points.map((p, i) => `${i ? "L" : "M"}${r1(x(p.t))} ${r1(y(p.price))}`).join("");
 }
 
+/** A time scale with a knee: `[tk, f]` puts time `tk` at fraction `f` of the range, linear on each side. The days view
+ * keeps the night (up to `tk`) at about a sixth of the width instead of a sliver. No knee, or one outside the domain or
+ * at f = 1, is the plain linear scale, so the camera can ease between the two. */
+export function kneeScale(domain: Range, range: Range, knee?: Range): Axis {
+  const [d0, d1] = domain;
+  if (!knee || !(knee[0] > d0 && knee[0] < d1) || !(knee[1] > 0 && knee[1] < 1)) return scale(domain, range);
+  const [tk, f] = knee;
+  const rk = range[0] + f * (range[1] - range[0]);
+  const a = scale([d0, tk], [range[0], rk]);
+  const b = scale([tk, d1], [rk, range[1]]);
+  return (v) => (v <= tk ? a(v) : b(v));
+}
+
+/** The closed areas where the line runs on one side of `level` (`side` 1 above, -1 below), each shut along the level:
+ * the "you're up" band over the entry, the loss band under it. Crossings are interpolated. */
+export function bandPath(points: Point[], level: number, side: 1 | -1, x: Axis, y: Axis): string {
+  let d = "";
+  let run: Point[] = [];
+  const close = () => {
+    if (run.length > 1) {
+      const [a, b] = [run[0], run[run.length - 1]];
+      d += `${linePath(run, x, y)}L${r1(x(b.t))} ${r1(y(level))}L${r1(x(a.t))} ${r1(y(level))}Z`;
+    }
+    run = [];
+  };
+  points.forEach((p, i) => {
+    const inside = side * (p.price - level) > 0;
+    const q = points[i - 1];
+    if (q && inside !== side * (q.price - level) > 0 && p.price !== q.price) {
+      const c = { t: q.t + ((level - q.price) / (p.price - q.price)) * (p.t - q.t), price: level };
+      if (inside) run = [c];
+      else {
+        run.push(c);
+        close();
+      }
+    }
+    if (inside) run.push(p);
+  });
+  close();
+  return d;
+}
+
+/** The part of a line from `t0` on, starting exactly at `t0`: a zoomed camera never piles earlier points on its edge. */
+export function from(points: Point[], t0: number): Point[] {
+  if (!points.length || points[0].t >= t0) return points;
+  const rest = points.filter((p) => p.t > t0);
+  return [{ t: t0, price: priceAt(points, t0) }, ...rest];
+}
+
 /** Holds each level until the next point's time, then steps straight down or up, and runs on to `tEnd`. */
 export function stepPath(points: Point[], x: Axis, y: Axis, tEnd: number): string {
   const held = points.flatMap((p, i) => (i ? [{ t: p.t, price: points[i - 1].price }, p] : [p]));

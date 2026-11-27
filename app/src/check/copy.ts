@@ -24,6 +24,8 @@ const secs = (s: number) => (s < 120 ? `${s} s` : `${Math.round(s / 60)} min`);
 /** Four significant digits, whole dollars from $1,000. */
 export const usd = (p: number) =>
   `$${p >= 1000 ? Math.round(p).toLocaleString("en-US") : p.toPrecision(4).replace(/\.?0+$/, "")}`;
+/** A margin the card can only estimate: cents under $10, whole dollars above ($1.04, $16, $1,250). */
+export const about = (p: number) => `$${p < 10 ? p.toFixed(2) : Math.round(p).toLocaleString("en-US")}`;
 const day = (ms: number) =>
   new Date(ms).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
 
@@ -115,7 +117,14 @@ export function card(r: Replay, sample = false) {
   const { coin, side, time } = r.liq;
   const when = `liquidated ${day(time)}, ${t(Math.floor(time / 1000))} UTC`;
   if (r.outcome === "unknown")
-    return { head: `${coin} ${side} · ${when}`, word: WORD.unknown, story: [UNKNOWN[r.why]], rows: [], caveat: null };
+    return {
+      head: `${coin} ${side} · ${when}`,
+      word: WORD.unknown,
+      story: [UNKNOWN[r.why]],
+      rows: [],
+      same: false,
+      caveat: null,
+    };
   const real = Math.floor(time / 1000);
   const row = (liqAt: number | null, kept = 1) =>
     liqAt !== null ? `liquidated at ${t(liqAt)}` : kept < 1 ? `survived at ${pct(kept)} of size` : "survived";
@@ -135,9 +144,11 @@ export function card(r: Replay, sample = false) {
       ["Backup only", row(r.backupLiq)],
       ["Backup + cuts", cutsRow],
     ] as [string, string][],
+    /** Both replays tell the same story (the backup alone was enough): the outcome word says it once. */
+    same: r.outcome === "saved" && !r.cuts.length,
     caveat: sample
-      ? `Simulation · ${RESERVE_X}x backup in the reserve, lands ${LAND_SECS} s after the alarm`
-      : `Simulation · margin about ${usd(r.margin)} (implied) · ${RESERVE_X}x backup, lands ${LAND_SECS} s after the alarm`,
+      ? `Simulation · ${RESERVE_X}x backup, lands ${LAND_SECS} s after the alarm`
+      : `Simulation · margin about ${about(r.margin)} (implied) · ${RESERVE_X}x backup, lands ${LAND_SECS} s after the alarm`,
   };
 }
 
@@ -152,9 +163,11 @@ function story(r: Checked, real: number): string[] {
         : `Alarm ${t(r.alarm!)}, backup landed ${t(r.landed!)}, ${before}.`;
     return [
       `${sent} Your liquidation price would have moved to ${usd(r.liqAfter)}, and the price never got there.`,
-      k
-        ? `Talos also cut ${times(k)} here; looking back, the backup alone would have been enough. You'd have held ${pct(r.kept)} of size from ${t(r.cuts[0])}.`
-        : "No cut needed: full size.",
+      ...(k
+        ? [
+            `Talos also cut ${times(k)} here; looking back, the backup alone would have been enough. You'd have held ${pct(r.kept)} of size from ${t(r.cuts[0])}.`,
+          ]
+        : []),
     ];
   }
   if (r.outcome === "cut")

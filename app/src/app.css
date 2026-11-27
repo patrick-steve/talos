@@ -598,13 +598,73 @@ main > section > .body {
   stroke: none;
 }
 
-/* The liquidation: the area under the line flushes muted red, the liq line goes solid red, the line after the cross
-   dims, and the cross lands with a ring that spreads once. */
+/* The liquidation: the loss under the entry (from the wick's first minute) flashes muted red and settles to a faint
+   8% tint, the liq line goes solid red, and the cross lands with a ring that spreads once. */
 .chart .area-hit {
   fill: var(--liq);
-  fill-opacity: 0.3;
-  opacity: 0.3;
+  fill-opacity: 0.4;
+  opacity: 0.2;
   animation: chart-hit var(--dur-scene) var(--ease-out) both;
+}
+
+/* The days view's band over the entry: sand fading down to it while you are out ("if you were still in"), a 12% green
+   once the rescued position is up. */
+.chart .area-up {
+  animation: chart-fade var(--dur-slow) var(--ease-out) both;
+}
+
+.chart .area-up-sand {
+  fill-opacity: 1; /* the gradient carries the opacity */
+}
+
+.chart .area-up-open {
+  fill: var(--open);
+  fill-opacity: 0.12;
+}
+
+.chart .up-label {
+  fill: var(--text);
+}
+
+.chart .entry-label,
+.chart .lane-label,
+.chart .up-label {
+  stroke-width: 6px;
+}
+
+/* Act 2: Talos's own liquidation line is blue, because each step of it is Talos acting. */
+.chart-instrument .lane.lane-talos {
+  stroke: var(--stroke-act);
+  stroke-width: var(--stroke-w);
+  opacity: 0.7;
+}
+
+.chart .tag-act rect {
+  stroke: var(--stroke-act);
+}
+
+/* The backup on its way: a blue pulse riding the line until it lands. */
+.chart .backup-head circle {
+  fill: var(--stroke-act);
+}
+
+.chart .backup-head .backup-halo {
+  fill: none;
+  stroke: var(--stroke-act);
+  stroke-width: var(--stroke-w);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: chart-shock var(--dur-slow) var(--ease-out) infinite;
+}
+
+.chart .end-open .shock {
+  stroke: var(--open);
+}
+
+.chart .knee {
+  fill: none;
+  stroke: var(--chart-axis);
+  stroke-width: 1.5px;
 }
 
 .chart .liq-hit {
@@ -614,8 +674,9 @@ main > section > .body {
   animation: chart-flash var(--dur-scene) var(--ease-out) both;
 }
 
+/* After the cross the market goes on without you: the same sand line, the story is that it came back. */
 .chart .price-past {
-  opacity: 0.35;
+  opacity: 1;
 }
 
 .chart-instrument .lane {
@@ -792,6 +853,12 @@ main > section > .body {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .chart .backup-head {
+    display: none;
+  }
+}
+
 /* Field: the Scene 7 address input. A 3:1 boundary, sand focus, an ochre error with a glyph and a word. */
 .field {
   display: grid;
@@ -873,4 +940,10 @@ main > section > .body {
   border-radius: var(--radius);
   margin: 0;
   white-space: nowrap;
+}
+
+/* The size bar's label sits inside the bar, on its fill, so it needs no halo. */
+.chart .size-label {
+  stroke: none;
+  fill: var(--text);
 }

@@ -13,12 +13,12 @@
   background: var(--surface); /* the steps scroll under it on phones */
 }
 
-/* A soft edge where the steps slide under the pinned chart on phones. */
+/* A soft edge where the steps slide under the pinned chart on phones: words fade under it instead of being cut. */
 .story-stage::after {
   content: "";
   position: absolute;
   inset: 100% 0 auto;
-  height: var(--space-5);
+  height: var(--space-6);
   background: linear-gradient(var(--surface), transparent);
   pointer-events: none;
 }
@@ -118,17 +118,44 @@
   padding-bottom: 30svh;
 }
 
-/* On phones a step is about as tall as the visible bottom half, its words at its foot: they rise into view as the step
-   becomes active and reach the chart just as the next one takes over. */
+/* On phones a step is a little shorter than the window under the chart, its words at its foot: they rise into view as
+   the step becomes active and the next takes over before they slide under the chart. */
 .story-step {
-  min-height: 44svh;
+  min-height: 40svh;
   padding-bottom: var(--space-6);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  gap: var(--space-4);
   max-width: var(--measure);
+}
+
+.story-copy {
+  display: grid;
+  gap: var(--space-3);
   transition: opacity var(--dur-scene) var(--ease-out);
+}
+
+/* Every step opens on its time, in mono, with a short rule: the scenes share one rhythm. */
+.story-step .story-kicker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font: var(--step--1) / 1.4 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--text-2);
+}
+
+.story-kicker::before {
+  content: "";
+  flex: none;
+  width: var(--space-6);
+  height: 1px;
+  background: currentColor;
+}
+
+.story-step[aria-current] .story-kicker {
+  color: var(--text);
 }
 
 .story-step:first-child {
@@ -137,19 +164,26 @@
 }
 
 /* Steps dim only once the reader scrolls, so the page never opens on a faded headline. */
-.story[data-scrolled] .story-step:not([aria-current]) {
-  opacity: 0.35;
+.story[data-scrolled] .story-step:not([aria-current]) .story-copy {
+  opacity: 0.3;
 }
 
 .story-step h2 {
   font-size: var(--step-4);
-  margin: 0;
+  line-height: 1.04;
+  margin: 0 0 var(--space-1);
 }
 
 .story-step p {
   font-size: var(--step-1);
   line-height: 1.45;
   text-wrap: pretty;
+  max-width: 34ch;
+}
+
+.story-step .story-kicker,
+.story-step p.caveat {
+  max-width: none;
 }
 
 .story-step p.caveat {
@@ -202,16 +236,28 @@
     padding-bottom: 40svh;
   }
 
+  /* Each step's words stick centred on the plot while its section scrolls through, then move on; the gap under them
+     lets one step's words leave before the next arrive. */
   .story-step,
   .story-step:first-child {
-    min-height: 90svh;
-    padding: 0;
-    justify-content: center;
+    display: block;
+    min-height: 100svh;
+    padding: 0 0 30svh;
+  }
+
+  .story-step .story-kicker {
+    font-size: var(--step-0);
+  }
+
+  .story-copy {
+    position: sticky;
+    top: 50svh;
+    transform: translateY(-50%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .story-step,
+  .story-copy,
   .story-mark,
   .story-mark::after {
     transition: none;

@@ -40,7 +40,12 @@ function Loading({ s }: { s: Extract<State, { kind: "loading" }> }) {
           const state = i + 1 < s.step ? "saved" : i + 1 === s.step ? "acting" : "watching";
           return (
             <li key={text} data-state={state} aria-current={state === "acting" ? "step" : undefined}>
-              <StateGlyph state={state} />
+              {state === "acting" ? (
+                // Working: a turning ring segment, not an arrow (an arrow reads as "upload").
+                <span className="check-busy" aria-hidden="true" />
+              ) : (
+                <StateGlyph state={state} />
+              )}
               {text}
             </li>
           );
@@ -115,8 +120,8 @@ function Next({ summary }: { summary: Summary | null }) {
       <div className="check-next">
         <h3>{copy.NEXT.title}</h3>
         <p className="check-actions">
-          {copy.NEXT.links.map(([text, href]) => (
-            <a key={href} className="check-button" href={href}>
+          {copy.NEXT.links.map(([text, href], i) => (
+            <a key={href} className={i === 0 ? "check-button check-primary" : "check-button"} href={href}>
               {text}
             </a>
           ))}

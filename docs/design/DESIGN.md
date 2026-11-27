@@ -278,6 +278,7 @@ speaks its state word on change (WCAG 4.1.3).
 | `--dur-hold`    | 150ms                            | the held breath before the liquidation      |
 | `--dur-punch`   | 240ms                            | the liquidation's last second               |
 | `--dur-zoom`    | 1200ms                           | the x-scale between the night and the days  |
+| `--dur-beat`    | 180ms                            | one act 2 cut: the line runs to it          |
 | `--ease-out`    | `cubic-bezier(0.25, 1, 0.5, 1)`  | default (quart out)                         |
 | `--ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` | the rewind                                  |
 | `--ease-draw`   | `cubic-bezier(0.33, 1, 0.68, 1)` | draw-on                                     |
@@ -289,13 +290,18 @@ minifier rewrites `1400ms` as `1.4s`; a bare `parseFloat` would make every tween
 
 **The story's beats.** The wick is drawn over `--dur-crash` on an accelerating curve, so the fall speeds up and the
 clock ticks by the second. The liquidation holds for `--dur-hold`, then its last second lands in `--dur-punch`: the
-liq line goes solid muted red, the area under the price flushes red and settles, the cross lands with one spreading
-ring and a 3% punch of the plot, and the line after it dims. The zoom out widens the x-scale over `--dur-zoom` before
-the days draw on; the rewind zooms back in, then a blue playhead sweeps left over `--dur-rewind` while the clock counts
-back and the first run stays at 30% under the replay. The y-domain fits each step's visible data with 8% headroom and
-moves with the same tween. When the backup lands, one blue ring spreads from the landing point and the liq line
-glides to its new level over `--dur-slow`, its tag counting down; each cut is a blue tick and the size bar steps down
-to 18%.
+liq line goes solid muted red, the loss between the entry and the price (from the wick's first minute) flashes red and
+settles to an 8% tint, and the cross lands with one spreading ring and a 3% punch of the plot. The zoom out widens the
+x-scale over `--dur-zoom` before the days draw on, keeping the night at 17% of the width behind a break mark on the
+time axis; the line after the liquidation stays full sand, a sand band rises over the entry and
+"+$62 if you were still in (our arithmetic)" fades in over the last fifth of the draw. The rewind zooms back in, then
+a blue playhead sweeps left over `--dur-rewind` while the clock counts back and the first run stays at 30% under the
+replay. The y-domain fits each step's visible data with 8% headroom and moves with the same tween. While the backup
+travels, a blue pulse rides the line from the alarm; when it lands, one blue ring spreads from the landing point and
+the liq line glides to its new level over `--dur-slow`, its tag counting down. Scene 5's Monday frame tints the price
+above the entry 12% green and the check settles with one green ring. Act 2's climax closes the camera in on the cuts
+(`--dur-zoom`, in-out), then plays them as six beats: the line runs to each cut over `--dur-beat`, and Talos's blue
+liq lane and the size bar step down together over `--dur-fast` (quart out), the size readout counting to 18%.
 
 **Reduced-motion end-frame contract.** Under `prefers-reduced-motion: reduce` every animated element renders its last
 frame and nothing eases: the chart is fully drawn with every marker placed (`PriceChart` forces `progress` to 1), the

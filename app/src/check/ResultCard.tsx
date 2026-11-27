@@ -1,19 +1,22 @@
-// One liquidation's result: a mini chart in the story chart's language (chart.ts), both replay rows, and the outcome
-// as a word and a glyph, never colour alone. The first results show as cards; the rest as compact rows that open in
-// place (no card inside a card). One shared key above them explains the marks, so no chart carries its own legend.
-import type { ReactNode } from "react";
-import { clock, linePath, priceAt, scale, stepPath, type Point } from "../chart";
-import { GLYPH, GLYPH_BOX } from "../gauge";
+// One liquidation's result, outcome first: a big mark and the outcome word, then a mini chart in the story chart's
+// language (chart.ts) drawn at true pixel size with a price tag, a liq tag and, when the backup pushed the liquidation
+// line far away, an arrow off the chart saying where to; then the story, and both replay rows only when they differ.
+// The outcome is a word and a glyph, never colour alone. The first results show as cards; the rest as compact rows
+// that open in place (no card inside a card). One shared key above them explains the marks.
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { clock, linePath, priceAt, priceTicks, scale, stepPath, type Point } from "../chart";
+import { GLYPH, GLYPH_BOX, type GaugeState } from "../gauge";
 import { StateGlyph } from "../ShieldGauge";
 import { SHRINK_FRACTION } from "../../../sdk/src/lanes.js";
 import type { Checked, Replay } from "../../../sdk/src/replay.js";
 import { card, usd } from "./copy.js";
 
-const W = 600; // viewBox units
-const H = 180;
 const PAD = 14;
+const GUTTER = 104; // the right-edge tags, in px: room for "liq → $0.1495"
+const INSET = 16; // the plot ends this far left of the tags, so the end mark never sits on one
 const BAR = 12; // the size bar under the plot
 const END = 9; // the real liquidation's disc, and the open mark at the replay's end
+const TAG_H = 20;
 
 /** A key entry: a sample of the chart's own mark, drawn with the same classes. */
 function Key({ mark, children }: { mark: ReactNode; children: ReactNode }) {
@@ -52,20 +55,45 @@ export function ChartKey() {
   );
 }
 
+/** The element's width in px, so the chart draws at true size: its mono tags never scale. */
+function useWidth(ref: RefObject<HTMLElement | null>) {
+  const [w, setW] = useState(600);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => {
+      const width = Math.round(e.contentRect.width);
+      if (width > 0) setW(width);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
+  return w;
+}
+
 function MiniChart({ r }: { r: Checked }) {
+  const box = useRef<HTMLElement>(null);
+  const W = useWidth(box);
+  const H = W < 480 ? 170 : 210;
   const pts = r.points;
   const [t0, t1] = [pts[0].t, pts[pts.length - 1].t];
   const real = Math.floor(r.liq.time / 1000);
   const moved = r.landed !== null && r.landed < t1;
   const near = [...pts.map((p) => p.price), r.liq.markPx];
   const [lo, hi] = [Math.min(...near), Math.max(...near)];
-  // The line the backup moved is drawn only near the price; far off it would flatten the price (the note says it).
+  // The line the backup moved is drawn only near the price; far off it would flatten the price, so an arrow at the
+  // plot's edge says where it went instead.
   const slid = moved && r.liqAfter > lo - (hi - lo) / 2 && r.liqAfter < hi + (hi - lo) / 2;
+  const off = moved && !slid ? (r.liqAfter < lo ? "down" : "up") : null;
   const liq: Point[] = [{ t: t0, price: r.liq.markPx }, ...(slid ? [{ t: r.landed!, price: r.liqAfter }] : [])];
   const prices = [...near, ...liq.map((p) => p.price)];
-  const bottom = H - PAD - (r.cuts.length ? BAR + PAD : 0);
-  const x = scale([t0, t1], [PAD, W - PAD]);
-  const y = scale([Math.min(...prices), Math.max(...prices)], [bottom, PAD]);
+  const R = W - GUTTER;
+  const bottom = H - PAD - (r.cuts.length ? BAR + PAD : 0) - 4;
+  const x = scale([t0, t1], [PAD, R - INSET]);
+  const [p0, p1] = [Math.min(...prices), Math.max(...prices)];
+  const padY = (p1 - p0) * 0.06;
+  const yd: [number, number] = [p0 - padY, p1 + padY];
+  const y = scale(yd, [bottom, PAD + 6]);
   const at = (t: number) => ({ cx: x(t), cy: y(priceAt(pts, t)) });
   const size = [
     { t: t0, price: 1 },
@@ -84,10 +112,28 @@ function MiniChart({ r }: { r: Checked }) {
   ].join("; ");
   const end = { cx: x(real), cy: y(r.liq.markPx) };
   const open = at(t1);
+  const last = pts[pts.length - 1].price;
+  const liqNow = slid ? r.liqAfter : r.liq.markPx;
+  // Tags at the right edge, kept apart: the price where the replay ends, and the liquidation line it ends with.
+  const priceY = y(last);
+  // Off the chart, the liq tag pins to the edge the line left by, and says where it went.
+  let liqY = off === "down" ? bottom - TAG_H / 2 : off === "up" ? PAD + TAG_H / 2 : y(liqNow);
+  if (Math.abs(priceY - liqY) < TAG_H + 2) liqY = priceY + (liqY >= priceY ? 1 : -1) * (TAG_H + 2);
+  const tagY = [priceY, liqY];
+  const ticks = priceTicks(yd, 3);
+  const arrowX = moved ? x(r.landed!) : R;
+  const arrowY = off === "down" ? bottom - 2 : PAD + 2;
+
   return (
-    <figure className="chart check-chart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
-        <line className="axis" x1={PAD} x2={W - PAD} y1={bottom} y2={bottom} />
+    <figure className="chart check-chart" ref={box}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} style={{ height: H }}>
+        <g aria-hidden="true">
+          {ticks.map((v) => (
+            <line key={v} className="rule" x1={PAD} x2={R} y1={y(v)} y2={y(v)} />
+          ))}
+          <line className="axis" x1={PAD} x2={R} y1={bottom} y2={bottom} />
+          <line className="axis" x1={R} x2={R} y1={PAD} y2={bottom} />
+        </g>
         <g className="draw">
           <g fill="none">
             <path
@@ -105,9 +151,9 @@ function MiniChart({ r }: { r: Checked }) {
           </g>
           {r.cuts.map((t) => {
             const { cx, cy } = at(t);
-            return <line key={t} className="cut" x1={cx} x2={cx} y1={cy - 14} y2={cy + 14} />;
+            return <line key={t} className="cut" x1={cx - 8} x2={cx + 8} y1={cy} y2={cy} />;
           })}
-          {moved && <circle className="landed" r={9} {...at(r.landed!)} />}
+          {moved && <circle className="landed" r={7} {...at(r.landed!)} />}
           {r.alarm !== null && r.alarm >= t0 && <circle className="alarm" r={5} {...at(r.alarm)} />}
           {kept ? (
             // Saved: the real liquidation is only a ring, so the green mark wins the eye.
@@ -121,6 +167,18 @@ function MiniChart({ r }: { r: Checked }) {
               />
             </g>
           )}
+          {off && (
+            // The liquidation line left the chart when the backup landed: an arrow there points the way the tag says.
+            <g className="check-off" aria-hidden="true">
+              <path
+                d={
+                  off === "down"
+                    ? `M${arrowX} ${arrowY - 16}V${arrowY}m-5 -6 5 6 5 -6`
+                    : `M${arrowX} ${arrowY + 16}V${arrowY}m-5 6 5 -6 5 6`
+                }
+              />
+            </g>
+          )}
         </g>
         {kept && (
           <g className="end end-open check-open">
@@ -131,13 +189,40 @@ function MiniChart({ r }: { r: Checked }) {
             />
           </g>
         )}
+        <g aria-hidden="true">
+          {ticks.map((v) =>
+            tagY.some((t) => Math.abs(t - y(v)) < TAG_H) ? null : (
+              <text key={v} className="tick" x={R + 8} y={y(v) + 4}>
+                {usd(v)}
+              </text>
+            ),
+          )}
+          <g className="tag tag-price" transform={`translate(${R + 4} ${priceY - TAG_H / 2})`}>
+            <rect width={GUTTER - 6} height={TAG_H} rx={3} />
+            <text x={6} y={14}>
+              {usd(last)}
+            </text>
+          </g>
+          {
+            <g className="tag tag-liq" transform={`translate(${R + 4} ${liqY - TAG_H / 2})`}>
+              <rect width={GUTTER - 6} height={TAG_H} rx={3} />
+              <text x={6} y={14}>
+                {off ? `liq → ${usd(r.liqAfter)}` : `liq ${usd(liqNow)}`}
+              </text>
+            </g>
+          }
+        </g>
       </svg>
-      {moved && !slid && (
-        <figcaption className="check-note">
-          The backup moved the liquidation line off the chart, to {usd(r.liqAfter)}.
-        </figcaption>
-      )}
     </figure>
+  );
+}
+
+/** The outcome as a mark you can read from across the room: the glyph in a ring of its colour. */
+function Mark({ state }: { state: GaugeState }) {
+  return (
+    <span className="check-mark" aria-hidden="true">
+      <StateGlyph state={state} />
+    </span>
   );
 }
 
@@ -145,14 +230,16 @@ function Body({ r, c }: { r: Replay; c: ReturnType<typeof card> }) {
   return (
     <>
       {r.outcome !== "unknown" && <MiniChart r={r} />}
-      {c.story.map((s) => (
-        <p key={s}>{s}</p>
-      ))}
-      {c.rows.length > 0 && (
+      <div className="check-story">
+        {c.story.map((s) => (
+          <p key={s}>{s}</p>
+        ))}
+      </div>
+      {c.rows.length > 0 && !c.same && (
         <dl className="check-rows">
           {c.rows.map(([k, v]) => (
-            <div key={k}>
-              <dt>{k}:</dt>
+            <div key={k} data-ok={v.startsWith("survived") || v === "not needed" || undefined}>
+              <dt>{k}</dt>
               <dd>{v}</dd>
             </div>
           ))}
@@ -167,12 +254,14 @@ export function ResultCard({ r, sample = false, label }: { r: Replay; sample?: b
   const c = card(r, sample);
   return (
     <article className="check-card" data-state={r.outcome}>
-      {label && <p className="caveat">{label}</p>}
-      <h3 className="check-head">{c.head}</h3>
-      <p className="check-word">
-        <StateGlyph state={r.outcome} />
-        {c.word}
-      </p>
+      {label && <p className="caveat check-sample">{label}</p>}
+      <header className="check-card-head">
+        <Mark state={r.outcome} />
+        <div>
+          <p className="check-word">{c.word}</p>
+          <h3 className="check-head">{c.head}</h3>
+        </div>
+      </header>
       <Body r={r} c={c} />
     </article>
   );
@@ -189,6 +278,7 @@ export function ResultRow({ r }: { r: Replay }) {
           {c.word}
         </span>
         <span className="check-head">{c.head}</span>
+        <span className="check-toggle" aria-hidden="true" />
       </summary>
       <div className="check-item-body">
         <Body r={r} c={c} />

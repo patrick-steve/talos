@@ -53,6 +53,10 @@ function Stamp({ at }: { at: string }) {
 
 type StageProps = { frame: Frame; active: number; reduced: boolean; go: (i: number) => void };
 
+/** 0..1 over the last fifth of a step's draw: the "+$62 if you were still in" label fades in at 80% of the days. */
+const late = (s: (typeof STEPS)[number], now: number) =>
+  Math.min(1, Math.max(0, ((now - s.from) / (s.now - s.from || 1) - 0.8) / 0.2));
+
 function Stage({ frame, active, reduced, go }: StageProps) {
   const plot = useRef<HTMLDivElement>(null);
   const { w, h } = useBox(plot);
@@ -103,7 +107,10 @@ function Stage({ frame, active, reduced, go }: StageProps) {
           now={now}
           xDomain={frame.x}
           yDomain={frame.y}
+          knee={frame.knee}
           entry={s.entry}
+          lossFrom={s.lossFrom}
+          upside={s.upside && { ...s.upside, labelOpacity: reduced ? 1 : late(s, now) }}
           ghost={GHOST && { ...GHOST, opacity: frame.ghost }}
           playhead={frame.playhead}
           glide={frame.glide}
@@ -125,16 +132,18 @@ export function Scenes() {
       <div className="story-steps">
         {STEPS.map((s, i) => (
           <section key={i} className="story-step" data-step={i} aria-current={i === active ? "step" : undefined}>
-            {s.lines.map(([kind, text], j) =>
-              kind === "h" ? (
-                <h2 key={j}>{text}</h2>
-              ) : (
-                <p key={j} className={kind === "n" ? "caveat" : undefined}>
-                  {text}
-                </p>
-              ),
-            )}
-            <p className="sr-status">{stepSummary(s)}</p>
+            <div className="story-copy">
+              {s.lines.map(([kind, text], j) =>
+                kind === "h" ? (
+                  <h2 key={j}>{text}</h2>
+                ) : (
+                  <p key={j} className={kind === "n" ? "caveat" : kind === "k" ? "story-kicker" : undefined}>
+                    {text}
+                  </p>
+                ),
+              )}
+              <p className="sr-status">{stepSummary(s)}</p>
+            </div>
           </section>
         ))}
       </div>
