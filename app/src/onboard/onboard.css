@@ -1,0 +1,231 @@
+/* /app onboarding, on top of the terminal's look (../sandbox/terminal.css: .tm colours, nav pill, cards, buttons).
+   One column, a step bar, one primary (blue) button per step. */
+.ob-wrap {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 40px 16px 64px;
+}
+.ob h1 {
+  font: 700 36px/40px var(--tm-font);
+  font-stretch: 112%;
+  letter-spacing: -0.03em;
+}
+.ob-lede {
+  margin-top: 8px;
+  color: var(--tm-muted);
+  text-wrap: pretty;
+}
+.ob-muted {
+  color: var(--tm-muted);
+}
+.ob code {
+  font: 400 14px/20px var(--tm-mono);
+}
+
+.ob-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 24px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.ob-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--tm-line);
+  font: 500 14px/20px var(--tm-font);
+  color: var(--tm-muted);
+}
+.ob-steps li > span[aria-hidden] {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--tm-line);
+  font: 500 12px/1 var(--tm-mono);
+}
+.ob-steps li[data-s="now"] {
+  border-color: var(--tm-blue);
+  color: var(--tm-ink);
+}
+.ob-steps li[data-s="now"] > span[aria-hidden] {
+  background: var(--tm-blue);
+  color: #fff;
+}
+.ob-steps li[data-s="done"] {
+  color: var(--tm-ink);
+}
+.ob-steps li[data-s="done"] > span[aria-hidden] {
+  background: transparent;
+  border: 1px solid var(--tm-green);
+  color: var(--tm-green);
+}
+
+.ob-card {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
+.ob-card h2 {
+  font: 600 20px/28px var(--tm-font);
+}
+.ob-card > p {
+  max-width: 60ch;
+}
+.ob-copy {
+  padding: 12px 16px;
+  border-left: 2px solid var(--tm-blue);
+  background: var(--tm-bg);
+  border-radius: 0 8px 8px 0;
+}
+.ob-wallets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ob-wallets img {
+  border-radius: 4px;
+}
+/* The one primary action of a step. White on #2a5ff0 is 5.3:1. */
+.ob-primary {
+  background: #2a5ff0;
+  color: #fff;
+  text-decoration: none;
+}
+.ob-primary:hover:not(:disabled) {
+  background: #2453d6;
+}
+.ob-small {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+.ob-busy {
+  font: 400 14px/20px var(--tm-mono);
+  color: var(--tm-blue-2);
+}
+.ob-error {
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--tm-amber);
+  color: var(--tm-amber);
+}
+.ob-wrap > .ob-error {
+  margin-bottom: 16px;
+}
+
+.ob-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+.ob-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 400 14px/20px var(--tm-mono);
+}
+.ob-table th,
+.ob-table td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--tm-line);
+  white-space: nowrap;
+}
+.ob-table thead th {
+  font-weight: 400;
+  color: var(--tm-muted);
+}
+.ob-table tbody th {
+  font-weight: 500;
+}
+.ob-table td:last-child {
+  text-align: right;
+}
+.ob-table tr[data-picked] {
+  background: rgb(76 125 255 / 0.08);
+}
+.ob-table td[data-side="long"] {
+  color: var(--tm-green);
+}
+.ob-table td[data-side="short"] {
+  color: var(--tm-red-2);
+}
+
+.ob-form {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  padding-top: 16px;
+  border-top: 1px solid var(--tm-line);
+}
+.ob-form h3 {
+  margin: 0;
+  font: 500 16px/24px var(--tm-font);
+}
+.ob-form > p {
+  margin: 0;
+  font-size: 14px;
+}
+.ob-field {
+  display: grid;
+  gap: 6px;
+  max-width: 240px;
+  font: 500 14px/20px var(--tm-font);
+}
+.ob-field input {
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--tm-line-2);
+  background: var(--tm-bg);
+  color: var(--tm-ink);
+  font: 400 16px/24px var(--tm-mono);
+}
+.ob-toggle {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+.ob-toggle input {
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  accent-color: var(--tm-blue);
+}
+.ob-toggle small {
+  display: block;
+  font-size: 14px;
+}
+.ob-form .tm-btn {
+  justify-self: start;
+}
+
+.ob-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  margin: 0;
+  font: 400 14px/20px var(--tm-mono);
+}
+.ob-facts dt {
+  color: var(--tm-muted);
+}
+.ob-facts dd {
+  margin: 0;
+}
+.ob-facts a {
+  color: var(--tm-blue-2);
+}
+
+@media (max-width: 639px) {
+  .ob-steps li {
+    padding: 8px;
+    font-size: 12px;
+  }
+}

@@ -1,8 +1,8 @@
 # Public HTTPS for the landing, the app and the keeper; deploy-keeper.sh replaces the site placeholder with the host name.
 # /api/* goes to the keeper with the prefix stripped (/api/events -> /events); flush_interval -1 turns off response
-# buffering so the SSE event stream reaches the browser live. /sandbox is the React app's own route (its index.html);
-# any other path that is a file of the built app (/check.html, its hashed /assets/*) comes from the app; everything else,
-# "/" included, is the static landing in site/.
+# buffering so the SSE event stream reaches the browser live. /sandbox is the React app's own route (its index.html) and
+# /app the onboarding (app.html); any other path that is a file of the built app (/check.html, its hashed /assets/*)
+# comes from the app; everything else, "/" included, is the static landing in site/.
 {{HOST}} {
 	handle_path /api/* {
 		reverse_proxy 127.0.0.1:8787 {
@@ -12,6 +12,12 @@
 	handle /sandbox* {
 		root * /opt/talos/app/app/dist
 		rewrite * /index.html
+		file_server
+	}
+	@onboard path /app /app/*
+	handle @onboard {
+		root * /opt/talos/app/app/dist
+		rewrite * /app.html
 		file_server
 	}
 	@app {

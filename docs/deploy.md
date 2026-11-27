@@ -16,8 +16,8 @@ The keeper binds `127.0.0.1:8787` (`eventsPort`), so only Caddy is reachable fro
 both ([deploy/Caddyfile.template](../deploy/Caddyfile.template)): `/api/*` goes to the keeper with the prefix stripped
 (`/api/events` is the keeper's `/events`, `/api/crash` its `/crash`), with `flush_interval -1` so the SSE event stream
 is not buffered; every other path is the web app built into `/opt/talos/app/app/dist`, and a path that is not a file
-(`/sandbox`) falls back to `index.html`. The app's sandbox page reads `VITE_KEEPER_URL` (default
-`https://52-175-126-142.sslip.io/api`). Caddy also gets a Let's Encrypt certificate on its own ([Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https)).
+(`/sandbox`) falls back to `index.html`; `/app` (the onboarding, [F-33](prd/F-33-hl-onboarding.md)) is `app.html`.
+The sandbox and onboarding pages read `VITE_KEEPER_URL` (default `https://52-175-126-142.sslip.io/api`). Caddy also gets a Let's Encrypt certificate on its own ([Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https)).
 A bare IPv4 HOST becomes `<ip-with-dashes>.sslip.io` ([sslip.io](https://sslip.io)), a name that resolves to that IP;
 pass a domain as HOST to use your own.
 
