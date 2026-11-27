@@ -1,7 +1,7 @@
 # F-27: Landing v3, a static story page at /, with the web deploy and the testnet cap guard
 
 **Task:** F-27 in `tasks/01-implementation.md` (B-40 story, landing) · **Depends on:** F-22 (#24), F-23 (#25), F-24 (#26)
-· **PR:** <filled at ship>
+· **PR:** [#29](https://github.com/patrick-steve/talos/pull/29)
 
 ## What it is
 
