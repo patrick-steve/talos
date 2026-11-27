@@ -318,7 +318,8 @@ function sandboxRescue(o: RescueOpts = {}) {
   return { rescuer, sb, clock, alarm, emit, events, logs, agentCalls, hlPositionCalls, sends };
 }
 
-const types = (events: EmitInput[]) => events.map((e) => e.type);
+/** The steps in order; the backup snapshot that follows every alarm (Rescuer.backup) is the terminal's, not a step. */
+const types = (events: EmitInput[]) => events.filter((e) => e.type !== "backup").map((e) => e.type);
 const MOVE_1 = ["rescue_sent", "solana_confirmed", "hl_credited", "margin_added"];
 
 test("a sandbox rescue tags rescue_sent, margin_added and its log line as sandbox, and never calls an agent", async () => {

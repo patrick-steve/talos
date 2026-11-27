@@ -20,6 +20,8 @@ export const SHRINK_GAP_MS = 60_000;
 /** Hyperliquid testnet credits at most $1,000 of CCTP deposits per address, ever; past it a credit is dropped for good
  *  (Circle and Hyperliquid support, Nov 2026). The keeper stops short, counting this reserve's lifetime total. */
 export const TESTNET_LIFETIME_LIMIT = 950_000_000n;
+/** After an alarm the backup is read again at most this often (Rescuer.backup). */
+export const BACKUP_AFTER_ALARM_MS = 5_000;
 const RESCUE_WINDOW_SECS = 3600n; // programs/talos/src/constants.rs RESCUE_WINDOW_SECS
 const MAX_FEE_BPS_OF_AMOUNT = 500n; // programs/talos/src/constants.rs MAX_FEE_BPS_OF_AMOUNT
 const ERROR_MAX = 300;
@@ -95,9 +97,17 @@ const max = (a: bigint, b: bigint) => (b > a ? b : a);
 const ceilDiv = (a: bigint, b: bigint) => (a + b - 1n) / b;
 export const feedHex = (p: ReserveParams) => "0x" + Buffer.from(p.pythFeedId).toString("hex");
 
+/** What the rescue window still allows this hour: max_per_hour less what the current window spent. */
+const hourlyLeftOf = (r: ReserveAccount, nowS: bigint) =>
+  r.params.maxPerHour - (nowS - r.windowStart < RESCUE_WINDOW_SECS ? r.windowSpent : 0n);
+
 export class Rescuer {
   private inFlight = false;
   private lastShrink = -Infinity;
+  private lastBackup = "";
+  private backupRun: Promise<void> = Promise.resolve();
+  private backupAt = -Infinity;
+  private backupFailing = false;
 
   constructor(
     private readonly c: WatchConfig,
@@ -112,8 +122,44 @@ export class Rescuer {
       await this.run(ctx);
     } finally {
       this.inFlight = false;
+      // The backup may have moved: read it again, at most every BACKUP_AFTER_ALARM_MS (the watcher calls onAlarm on
+      // every crossed tick), and without holding the watcher.
+      if (this.d.now() - this.backupAt >= BACKUP_AFTER_ALARM_MS) void this.backup(ctx.reserve);
     }
   };
+
+  /** The backup as the program holds it, for the terminal: emitted only when it changed, so the log keeps one line per
+   *  change. Reads run one at a time, so a slow read never lands after a newer one. `hourlyLeft` is the program's
+   *  window; a rescue also keeps room for the fee, so a small remainder can still be refused. Never rejects; a failed
+   *  read is said once, and the next call reads again. */
+  backup = (reserve: string) => (this.backupRun = this.backupRun.then(() => this.readBackup(reserve)));
+
+  private async readBackup(reserve: string) {
+    const { chain, emit, now } = this.d;
+    this.backupAt = now();
+    try {
+      const r = await chain.readReserve();
+      const vault = await chain.vaultBalance(r.mint);
+      const e = {
+        type: "backup" as const,
+        vault,
+        maxPerRescue: r.params.maxPerRescue,
+        maxPerHour: r.params.maxPerHour,
+        hourlyLeft: max(0n, hourlyLeftOf(r, BigInt(Math.floor(now() / 1000)))),
+        shrinkOptIn: r.params.shrinkOptIn,
+        paused: r.paused,
+        ...(this.d.testnetHl && { testnetLifetimeLeft: max(0n, TESTNET_LIFETIME_LIMIT - r.totalRescued) }),
+      };
+      const key = JSON.stringify(e, (_, v) => (typeof v === "bigint" ? v.toString() : v));
+      this.backupFailing = false;
+      if (key === this.lastBackup) return;
+      this.lastBackup = key;
+      emit({ ...e, reserve });
+    } catch (err) {
+      if (!this.backupFailing) emit({ type: "error", reserve, error: `backup read failed: ${message(err)}` });
+      this.backupFailing = true;
+    }
+  }
 
   private async run(ctx: AlarmContext) {
     const { chain, emit, now } = this.d;
@@ -127,7 +173,7 @@ export class Rescuer {
     if (r.lastRescueTs > 0n && nowS - r.lastRescueTs < BigInt(r.params.cooldownSecs)) return; // one still landing
 
     const vault = await chain.vaultBalance(r.mint);
-    const hourlyLeft = r.params.maxPerHour - (nowS - r.windowStart < RESCUE_WINDOW_SECS ? r.windowSpent : 0n);
+    const hourlyLeft = hourlyLeftOf(r, nowS);
     // The window counts amount + maxFee, so leave room for the largest fee the program would accept.
     const feeRoom = min(
       r.params.maxFeeCap,

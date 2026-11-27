@@ -3,7 +3,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { end, initial, links, reduce, stops, type Action, type KeeperEvent } from "../../app/src/sandbox/state.js";
+import {
+  describe,
+  end,
+  initial,
+  links,
+  LOG_MAX,
+  PRICES_MAX,
+  reduce,
+  stops,
+  type Action,
+  type KeeperEvent,
+} from "../../app/src/sandbox/state.js";
 
 const EVENTS: KeeperEvent[] = JSON.parse(
   readFileSync(new URL("../fixtures/sandbox-events.json", import.meta.url), "utf8"),
@@ -180,4 +191,76 @@ test("a confirm without a sig keeps the stops honest and links to nothing", () =
   assert.equal(stops(s.moment!).solana, "confirmed");
   assert.equal(s.moment!.sig, undefined);
   assert.equal(links(s.moment!.sig).solana, undefined);
+});
+
+test("terminal: ticks build the price history (capped) and carry the alarm price", () => {
+  const s = upTo("tick");
+  assert.deepEqual(s.marks, [{ t: EVENTS.find((e) => e.type === "tick")!.t, px: 75 }]);
+  const tick = (i: number): Action =>
+    ev({ type: "tick", t: T + i * 1000, mark: 70 + (i % 3), liqPx: 60, distance: 0.1, alarmPrice: 63 });
+  const many = Array.from({ length: PRICES_MAX + 20 }, (_, i) => tick(i)).reduce(reduce, s);
+  assert.equal(many.marks.length, PRICES_MAX);
+  assert.equal(many.marks.at(-1)!.t, T + (PRICES_MAX + 19) * 1000, "the newest is kept, the oldest dropped");
+  assert.equal(many.alarmPrice, 63);
+});
+
+test("terminal: a backup snapshot reads 6-decimal strings as USDC, and only a testnet one has a lifetime field", () => {
+  const b = (extra: object) =>
+    reduce(
+      live(),
+      ev({
+        type: "backup",
+        t: T,
+        reserve: "R",
+        vault: "10480000",
+        maxPerRescue: "10000000",
+        maxPerHour: "10000000",
+        hourlyLeft: "0",
+        shrinkOptIn: true,
+        paused: false,
+        ...extra,
+      }),
+    );
+  assert.deepEqual(b({ testnetLifetimeLeft: "939520000" }).backup, {
+    vault: 10.48,
+    maxPerRescue: 10,
+    maxPerHour: 10,
+    hourlyLeft: 0,
+    shrinkOptIn: true,
+    paused: false,
+    lifetimeLeft: 939.52,
+  });
+  assert.equal(b({}).backup!.lifetimeLeft, undefined);
+  assert.equal(b({}).log.length, 0, "a snapshot is shown in its panel, not logged");
+});
+
+test("terminal: the log tells the rescue in order, timed from the alarm, with the explorer each step points to", () => {
+  const s = upTo();
+  const steps = s.log.filter((l) => l.sinceAlarm !== undefined);
+  const kinds = steps.map((l) => l.k);
+  assert.equal(kinds[0], "alarm");
+  assert.ok(kinds.indexOf("rescue sent") < kinds.indexOf("Solana confirmed"));
+  assert.equal(steps[0].sinceAlarm, 0);
+  assert.equal(s.log.find((l) => l.k === "Solana confirmed")!.link, "solana");
+  assert.equal(s.log.find((l) => l.k === "Solana confirmed")!.href, links(SIG).solana, "its own signature");
+  assert.ok(!s.log.some((l) => l.k === "tick"), "ticks are the chart, not the log");
+  assert.ok(s.log.length <= LOG_MAX);
+});
+
+test("terminal: the lifetime refusal and the credit timeout read as what they are", () => {
+  assert.equal(
+    describe({ type: "refused_cap", t: T, testnetLifetimeLeft: "0" })!.text,
+    "testnet address at its lifetime deposit limit",
+  );
+  assert.equal(describe({ type: "refused_cap", t: T, hourlyLeft: "0" })!.text, "the hour's cap is spent");
+  const pending = describe({ type: "error", t: T, error: "no HyperCore credit within 120 s" })!;
+  assert.deepEqual([pending.k, pending.link], ["credit pending", "circle"]);
+  assert.equal(describe({ type: "tick", t: T }), null);
+});
+
+test("terminal: a refusal repeated every tick is one log line with a count", () => {
+  const refuse = (i: number): Action => ev({ type: "refused_cap", t: T + i * 1000, hourlyLeft: "0" });
+  const s = [0, 1, 2, 3].map(refuse).reduce(reduce, live());
+  assert.equal(s.log.length, 1);
+  assert.deepEqual([s.log[0].n, s.log[0].t], [4, T + 3000]);
 });

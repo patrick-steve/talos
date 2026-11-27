@@ -1,5 +1,6 @@
-// The /sandbox page as a pure reducer over the keeper's event stream (keeper/src/events.ts): the gauge from ticks, and
-// the rescue moment from alarm to the last cut. A stop is reached only by its own event, never by a timer.
+// The Talos terminal (/sandbox) as a pure reducer over the keeper's event stream (keeper/src/events.ts): the position
+// and its recent prices from ticks, the backup from `backup` snapshots, the rescue moment from alarm to the last cut,
+// and a readable log of the steps. A stop is reached only by its own event, never by a timer.
 
 /** One event as the keeper sends it; bigints arrive as strings. */
 export interface KeeperEvent {
@@ -36,12 +37,44 @@ export interface Moment {
 
 export type Connection = "connecting" | "live" | "offline";
 
+/** The reserve and its limits as the program holds them (keeper `backup` event), in USDC. */
+export interface Backup {
+  vault: number;
+  maxPerRescue: number;
+  maxPerHour: number;
+  hourlyLeft: number;
+  shrinkOptIn: boolean;
+  paused: boolean;
+  lifetimeLeft?: number; // testnet only: what Hyperliquid testnet will still credit to this address
+}
+
+export type Tone = "muted" | "alarm" | "talos" | "ok" | "warn" | "cut";
+/** One line of the terminal's log: a keeper step in words, with the explorer it points to. */
+export interface LogItem {
+  t: number; // keeper clock
+  tone: Tone;
+  k: string; // the step, in two or three words
+  text: string;
+  sinceAlarm?: number; // ms, for steps of the open moment
+  link?: "solana" | "circle" | "hl";
+  href?: string; // that explorer's page for this very step (its own signature), so old lines keep their link
+  first?: number; // keeper time of the first of a run of repeats (the line's identity)
+  n?: number; // how many times in a row the keeper said it (a refusal repeats every tick between cuts)
+}
+
+/** A mark price with its time, for the chart. */
+export interface Mark {
+  t: number;
+  px: number;
+}
+
 export interface State {
   connection: Connection;
   /** Alarms before this time (keeper clock) are history from the replay: they update the gauge but open no moment. */
   since: number;
   seen: number; // the latest event time seen, keeper clock
   hlUser?: string;
+  coin?: string;
   price?: number;
   liqPx?: number;
   distance?: number;
@@ -49,7 +82,14 @@ export interface State {
   size: number;
   reserve: number; // the rim: 1, or 0 once the backup could not pay
   moment: Moment | null;
+  marks: Mark[]; // the last PRICES_MAX ticks, oldest first
+  alarmPrice?: number;
+  backup?: Backup;
+  log: LogItem[]; // the last LOG_MAX steps, oldest first
 }
+
+export const PRICES_MAX = 180; // three minutes of one-second ticks
+export const LOG_MAX = 40;
 
 export type Action =
   | { kind: "event"; e: KeeperEvent }
@@ -73,9 +113,12 @@ export const initial = (at = 0): State => ({
   size: 1,
   reserve: 1,
   moment: null,
+  marks: [],
+  log: [],
 });
 
 const num = (v: unknown): number | undefined => (v === undefined || v === null ? undefined : Number(v));
+const usdc6 = (v: unknown) => Number(v) / 1e6; // bigints arrive as strings of 6-decimal units
 
 function open(s: State, t0: number, liqFrom: number, dryRun = false): Moment | null {
   return t0 < s.since ? null : { t0, liqFrom, dryRun, creditPending: false, cuts: [], last: 0 };
@@ -165,7 +208,20 @@ function step(s: State, e: KeeperEvent): State {
 function onEvent(s: State, e: KeeperEvent): State {
   switch (e.type) {
     case "watching":
-      return { ...s, hlUser: String(e.hlUser) };
+      return { ...s, hlUser: String(e.hlUser), coin: typeof e.coin === "string" ? e.coin : s.coin };
+    case "backup":
+      return {
+        ...s,
+        backup: {
+          vault: usdc6(e.vault),
+          maxPerRescue: usdc6(e.maxPerRescue),
+          maxPerHour: usdc6(e.maxPerHour),
+          hourlyLeft: usdc6(e.hourlyLeft),
+          shrinkOptIn: e.shrinkOptIn === true,
+          paused: e.paused === true,
+          lifetimeLeft: e.testnetLifetimeLeft === undefined ? undefined : usdc6(e.testnetLifetimeLeft),
+        },
+      };
     case "tick": {
       const liqPx = Number(e.liqPx);
       const distance = Number(e.distance);
@@ -178,6 +234,8 @@ function onEvent(s: State, e: KeeperEvent): State {
         distance,
         full: Math.max(s.full, distance),
         size: reset ? 1 : s.size,
+        alarmPrice: num(e.alarmPrice) ?? s.alarmPrice,
+        marks: [...s.marks, { t: e.t, px: Number(e.mark) }].slice(-PRICES_MAX),
       };
     }
     case "alarm":
@@ -186,17 +244,93 @@ function onEvent(s: State, e: KeeperEvent): State {
   return step(gauge(s, e), e);
 }
 
+const money = (x: number) => `${x.toFixed(2)} USDC`;
+const usd = (x: unknown) => `$${Number(x).toFixed(2)}`;
+const share = (x: unknown) => `${Math.round(Number(x) * 100)}%`;
+
+/** The log line for an event, or null for the ones the panels already show (ticks, backup snapshots). */
+export function describe(e: KeeperEvent): Omit<LogItem, "t" | "sinceAlarm"> | null {
+  switch (e.type) {
+    case "watching":
+      return { tone: "muted", k: "watching", text: `${String(e.coin)} for ${String(e.hlUser).slice(0, 8)}…` };
+    case "sandbox_price":
+      return { tone: "muted", k: "test price", text: `set to ${usd(e.price)}` };
+    case "alarm":
+      return {
+        tone: "alarm",
+        k: "alarm",
+        text: e.dryRun ? `mark ${usd(e.mark)}; dry run, nothing will be sent` : `mark ${usd(e.mark)} crossed the alarm`,
+      };
+    case "alarm_cleared":
+      return { tone: "muted", k: "alarm cleared", text: "the price moved back" };
+    case "rescue_sent":
+      return { tone: "talos", k: "rescue sent", text: `${money(usdc6(e.amount))} from your Solana reserve` };
+    case "solana_confirmed":
+      return { tone: "talos", k: "Solana confirmed", text: "burned through Circle's CCTP V2", link: "solana" };
+    case "hl_credited":
+      return {
+        tone: "ok",
+        k: "credited",
+        text: `${money(Number(e.usdc ?? 0))} on your Hyperliquid balance`,
+        link: "hl",
+      };
+    case "refused_cap":
+      return {
+        tone: "warn",
+        k: "not sent",
+        text: refusal(e) === "lifetime" ? "testnet address at its lifetime deposit limit" : "the hour's cap is spent",
+      };
+    case "reserve_empty":
+      return { tone: "warn", k: "not sent", text: "the vault is empty" };
+    case "rescue_failed":
+    case "rescue_skipped":
+      return {
+        tone: "warn",
+        k: "not sent",
+        text: e.reason === "fee_share" ? "Circle's fee would be too large a share" : why(e),
+      };
+    case "shrunk":
+      return {
+        tone: "cut",
+        k: "trimmed 25%",
+        text: `size ${share(e.sizeBefore)} → ${share(e.sizeAfter)}, liquidation ${usd(e.liqPx)}`,
+      };
+    case "error":
+      if (CREDIT_TIMEOUT.test(String(e.error)))
+        return { tone: "warn", k: "credit pending", text: "no testnet credit within 120 s", link: "circle" };
+      return { tone: "warn", k: "keeper error", text: String(e.error).slice(0, 120) };
+  }
+  return null;
+}
+
+function logged(s: State, e: KeeperEvent): State {
+  const d = describe(e);
+  if (!d) return s;
+  const m = s.moment;
+  const sig = typeof e.sig === "string" ? e.sig : m?.sig;
+  const href = d.link && links(sig, s.hlUser)[d.link];
+  const own = m && e.t >= m.t0 && (e.type === "alarm" || STEPS.has(e.type)); // a step of the open moment
+  const item: LogItem = { ...d, t: e.t, ...(own && { sinceAlarm: e.t - m.t0 }), ...(href && { href }) };
+  const prev = s.log.at(-1);
+  if (prev && prev.k === item.k && prev.text === item.text)
+    // a repeat: one line with a count, at the latest time
+    return { ...s, log: [...s.log.slice(0, -1), { ...item, first: prev.first ?? prev.t, n: (prev.n ?? 1) + 1 }] };
+  return { ...s, log: [...s.log, item].slice(-LOG_MAX) };
+}
+
 export function reduce(s: State, a: Action): State {
   switch (a.kind) {
     case "event":
-      return onEvent({ ...s, seen: Math.max(s.seen, a.e.t) }, a.e);
+      return logged(onEvent({ ...s, seen: Math.max(s.seen, a.e.t) }, a.e), a.e);
     case "open":
       // The server replays its recent events to every new connection: rebuild from them rather than count twice.
       return { ...initial(a.at), since: Math.max(s.since, a.at - REPLAY_WINDOW_MS), connection: "live" };
     case "offline":
       return { ...s, connection: "offline" };
-    case "reset":
-      return { ...s, since: s.seen + 1, moment: null, size: 1 };
+    case "reset": {
+      const line: LogItem = { t: s.seen, tone: "muted", k: "reset", text: "the test price is back" };
+      return { ...s, since: s.seen + 1, moment: null, size: 1, log: [...s.log, line].slice(-LOG_MAX) };
+    }
   }
 }
 
