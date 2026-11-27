@@ -523,3 +523,26 @@ test("agent-check refuses to start without the testnet key or off testnet", () =
   assert.notEqual(mainnet.status, 0);
   assert.match(mainnet.stderr, /testnet only/);
 });
+
+test("testnet: stops short of Hyperliquid's $1,000 lifetime credit cap per address; mainnet has no such limit", async () => {
+  const near = rig({ reserve: reserveAccount({}, { totalRescued: 930n * USDC }), testnetHl: true });
+  await near.alarm();
+  assert.deepEqual(
+    near.sends.map((s) => s.amount),
+    [20n * USDC],
+  ); // 950 - 930, under the 50 per rescue
+
+  const spent = rig({ reserve: reserveAccount({}, { totalRescued: 950n * USDC }), testnetHl: true });
+  await spent.alarm();
+  assert.equal(spent.sends.length, 0);
+  assert.equal(spent.of("refused_cap")[0].testnetLifetimeLeft, 0n);
+
+  const over = rig({ reserve: reserveAccount({}, { totalRescued: 1_000n * USDC }), testnetHl: true });
+  await over.alarm();
+  assert.equal(over.sends.length, 0);
+  assert.equal(over.of("refused_cap")[0].testnetLifetimeLeft, 0n); // clamped, never negative
+
+  const main = rig({ reserve: reserveAccount({}, { totalRescued: 5_000n * USDC }) });
+  await main.alarm();
+  assert.equal(main.sends[0].amount, 50n * USDC);
+});

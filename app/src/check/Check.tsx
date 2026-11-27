@@ -155,7 +155,8 @@ function status(s: State): string {
 
 export function Check() {
   const [state, dispatch] = useReducer(reduce, IDLE);
-  const [input, setInput] = useState("");
+  // The landing's address box links here as /check.html?address=0x…: the field starts filled and the check runs at once.
+  const [input, setInput] = useState(() => new URLSearchParams(location.search).get("address") ?? "");
   const field = useRef<HTMLInputElement>(null);
   const run = useRef<AbortController | null>(null);
   useEffect(() => () => run.current?.abort(), []);
@@ -171,6 +172,12 @@ export function Check() {
     if (isAddress(input)) start(input.trim().toLowerCase());
     else run.current?.abort();
   };
+  useEffect(() => {
+    if (!input) return;
+    dispatch({ type: "submit", input });
+    if (isAddress(input)) start(input.trim().toLowerCase());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, for the address the page was opened with
+  }, []);
   const retry = () => {
     if (state.kind !== "error") return;
     dispatch({ type: "retry" });

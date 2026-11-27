@@ -1,0 +1,38 @@
+{
+ "palettes": [
+  "teal-on-paper"
+ ],
+ "types": [
+  "geist"
+ ],
+ "dealt": [
+  "geist",
+  "epilogue",
+  "funnel",
+  "mona",
+  "instrument",
+  "manrope"
+ ],
+ "moments": [
+  {
+   "id": "letters-assemble",
+   "at": "2026-11-27T04:00:06.888Z",
+   "seed": "e28757ef"
+  },
+  {
+   "id": "marquee-row",
+   "at": "2026-11-27T04:00:17.285Z",
+   "seed": "7fc75146"
+  },
+  {
+   "id": "counter-rolls",
+   "at": "2026-11-27T07:54:32.361Z",
+   "seed": "533be160"
+  },
+  {
+   "id": "iris-opens",
+   "at": "2026-11-27T07:54:45.978Z",
+   "seed": "3b01cbc5"
+  }
+ ]
+}

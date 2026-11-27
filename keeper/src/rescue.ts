@@ -17,6 +17,9 @@ export const CREDIT_TIMEOUT_MS = 120_000;
 export const CREDIT_LOOKBACK_MS = 5_000; // the venue's clock may trail ours
 export const SHRINK_FRACTION = 0.25;
 export const SHRINK_GAP_MS = 60_000;
+/** Hyperliquid testnet credits at most $1,000 of CCTP deposits per address, ever; past it a credit is dropped for good
+ *  (Circle and Hyperliquid support, Nov 2026). The keeper stops short, counting this reserve's lifetime total. */
+export const TESTNET_LIFETIME_LIMIT = 950_000_000n;
 const RESCUE_WINDOW_SECS = 3600n; // programs/talos/src/constants.rs RESCUE_WINDOW_SECS
 const MAX_FEE_BPS_OF_AMOUNT = 500n; // programs/talos/src/constants.rs MAX_FEE_BPS_OF_AMOUNT
 const ERROR_MAX = 300;
@@ -130,13 +133,20 @@ export class Rescuer {
       r.params.maxFeeCap,
       ceilDiv(hourlyLeft * MAX_FEE_BPS_OF_AMOUNT, 10_000n + MAX_FEE_BPS_OF_AMOUNT),
     );
-    const amount = min(vault, r.params.maxPerRescue, hourlyLeft - feeRoom);
+    const testnetLeft = this.d.testnetHl ? max(0n, TESTNET_LIFETIME_LIMIT - r.totalRescued) : vault;
+    const amount = min(vault, r.params.maxPerRescue, hourlyLeft - feeRoom, testnetLeft);
     if (vault < MIN_RESCUE) {
       emit({ type: "reserve_empty", reserve, vault });
       return this.maybeShrink(ctx, r);
     }
     if (amount < MIN_RESCUE) {
-      emit({ type: "refused_cap", reserve, hourlyLeft, maxPerRescue: r.params.maxPerRescue });
+      emit({
+        type: "refused_cap",
+        reserve,
+        hourlyLeft,
+        maxPerRescue: r.params.maxPerRescue,
+        ...(testnetLeft < MIN_RESCUE && { testnetLifetimeLeft: testnetLeft }),
+      });
       return this.maybeShrink(ctx, r);
     }
 

@@ -1,0 +1,6 @@
+[
+  { "check": "copy-headline", "target": "h1#hero-h", "reason": "the founder chose this hero line word for word (\"Don't lose a right trade.\"); the category, liquidation backup for perps traders, is the first sentence under it" },
+  { "check": "pinned", "target": "div.st-side", "reason": "the brief asks for the story as a pinned, scrubbed film: the monitor holds while the eight beats of the one night scroll past it (the page's own moment, native sticky, no pin script)" },
+  { "check": "section-height", "target": "section#story", "reason": "the founder's story is one night in eight shots, one screen each (problem, liquidation, Monday, rewind, alarm, landing, Monday); it ends exactly on the screen grid at 8 screens" },
+  { "check": "empty-area", "target": "section#story", "reason": "each beat of the film is one screen with its line and the held monitor beside it; the checker measures the held monitor once, so the other seven screens read as empty rows" }
+]

@@ -8,3 +8,5 @@ sim/out/
 sim/jupiter-cpi/data/
 LICENSE
 app/dist/
+site/
+web-dist/
