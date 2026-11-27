@@ -284,6 +284,76 @@
   #demo::before, #moves::before, #proof::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
     background: radial-gradient(60% 55% at 100% 0%, rgb(255 150 80 / .34), rgb(200 80 60 / .1) 45%, transparent 75%); }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ---------------------------------------------------------------- value to Solana */
+  #solana { position: relative; isolation: isolate; }
+  #solana::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(50% 60% at 0% 100%, rgb(153 69 255 / .16), transparent 70%), radial-gradient(60% 55% at 100% 0%, rgb(255 150 80 / .3), rgb(200 80 60 / .08) 45%, transparent 75%); }
+  .flow { position: relative; margin: var(--s-8) 0 var(--s-8); }
+  .flow__rail { position: absolute; left: 12.5%; right: 12.5%; top: 36px; height: 2px; background: linear-gradient(90deg, rgb(153 69 255 / .5), rgb(143 176 255 / .5), rgb(61 220 159 / .5)); overflow: hidden; }
+  .flow__pulse { position: absolute; top: -3px; left: 0; width: 18%; height: 8px; border-radius: 99px; background: linear-gradient(90deg, transparent, #fff, transparent); filter: blur(1px); animation: flowP 3.2s cubic-bezier(.6,0,.4,1) infinite; }
+  .flow__pulse--2 { animation-delay: 1.6s; }
+  @keyframes flowP { from { transform: translateX(-100%); } to { transform: translateX(560%); } }
+  .flow__nodes { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s-5); }
+  .node { display: grid; justify-items: center; text-align: center; gap: var(--s-2); }
+  .node__ic { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 50% 30%, #1a2756, #0a1230); border: 1px solid rgb(143 176 255 / .25); box-shadow: 0 0 40px -6px rgb(47 107 255 / .55); color: var(--ink); margin-bottom: var(--s-3); }
+  .node__ic svg { width: 28px; height: 28px; }
+  .node--talos .node__ic { background: radial-gradient(circle at 50% 30%, #3d74ff, #1b3fb3); box-shadow: 0 0 60px -4px rgb(47 107 255 / .9); }
+  .node__ic--usdc { font: 700 28px/1 var(--font-display); color: #8fb0ff; }
+  .node--end .node__ic { box-shadow: 0 0 50px -6px rgb(61 220 159 / .7); color: var(--green); }
+  .node b { font: 700 20px/26px var(--font-display); color: var(--ink); }
+  .node small { font-size: 15px; line-height: 22px; color: var(--muted); max-width: 22ch; }
+  .vals { row-gap: var(--s-5); }
+  .val { padding-top: var(--s-5); border-top: 1px solid var(--line-strong); }
+  .val__k { margin: 0 0 var(--s-2); font: 700 22px/28px var(--font-display); color: var(--ink); }
+  .val p:not(.val__k) { margin: 0; color: var(--muted); font-size: 17px; line-height: 26px; }
+  @media (max-width: 767px) { .flow__nodes { grid-template-columns: 1fr 1fr; row-gap: var(--s-7); } .flow__rail { display: none; } }
+
+  /* ---------------------------------------------------------------- how we do it */
+  #moves .hw { row-gap: var(--s-6); align-items: stretch; }
+  .hw__card { display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; border: 1px solid rgb(143 176 255 / .16); background: linear-gradient(180deg, rgb(16 28 69 / .65), rgb(7 11 23 / .9)); box-shadow: 0 40px 120px -50px #000; }
+  .hw__viz { position: relative; height: clamp(280px, 46vh, 460px); background: radial-gradient(80% 90% at 30% 100%, rgb(47 107 255 / .22), transparent 70%); border-bottom: 1px solid var(--line); }
+  .hw__card + .hw__card .hw__viz { background: radial-gradient(80% 90% at 70% 100%, rgb(255 176 86 / .18), transparent 70%); }
+  .hw__viz svg { position: absolute; inset: var(--s-7) 0 var(--s-5); width: 100%; height: calc(100% - var(--s-7) - var(--s-5)); overflow: visible; }
+  .hw-grid line { stroke: rgb(143 176 255 / .08); vector-effect: non-scaling-stroke; }
+  .hw-liq { stroke: var(--red); stroke-width: 2; stroke-dasharray: 8 7; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 6px rgb(255 84 104 / .7)); }
+  .hw-line { fill: none; stroke: #eef1f8; stroke-width: 2.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .hw-line--a { stroke: #ffd2a1; }
+  .hw-ring { fill: rgb(47 107 255 / .25); stroke: var(--blue-2); stroke-width: 2; vector-effect: non-scaling-stroke; opacity: 0; transform-box: fill-box; transform-origin: center; }
+  .hw-ring--a { fill: rgb(255 176 86 / .25); stroke: var(--amber); }
+  .hw__hud, .hw__size { position: absolute; top: var(--s-4); left: var(--s-5); right: var(--s-5); display: flex; align-items: center; gap: var(--s-3); font: 500 13px/18px var(--font-mono); color: var(--muted); }
+  .hw__hud b, .hw__size b { font: 700 20px/24px var(--font-mono); color: var(--ink); }
+  .hw__size .hw__bar { flex: 1; height: 10px; border-radius: 99px; background: rgb(255 255 255 / .08); overflow: hidden; }
+  .hw__size .hw__bar i { display: block; height: 100%; width: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--amber), #ffd2a1); }
+  .hw__tag { position: absolute; right: var(--s-5); bottom: var(--s-3); font: 500 12px/16px var(--font-mono); color: var(--red); }
+  .hw__coin { position: absolute; left: var(--s-5); bottom: var(--s-6); padding: var(--s-2) var(--s-4); border-radius: 99px; background: var(--blue); color: #fff; font: 700 14px/20px var(--font-mono); box-shadow: 0 0 40px rgb(47 107 255 / .8); opacity: 0; }
+  .hw__txt { padding: var(--s-6) var(--s-6) var(--s-7); display: grid; grid-template-columns: auto 1fr; column-gap: var(--s-5); }
+  .hw__n { grid-row: span 2; font: 500 14px/36px var(--font-mono); color: var(--blue-2); }
+  .hw__txt h3 { margin: 0 0 var(--s-2); font: 700 clamp(28px, 1.4vw + 14px, 40px)/1.05 var(--font-display); font-stretch: 112%; letter-spacing: -0.03em; }
+  .hw__txt p { margin: 0; font-size: 18px; line-height: 28px; color: var(--muted); max-width: 40ch; }
+
+  /* ---------------------------------------------------------------- watch Talos protect you */
+  .opts { align-items: stretch; row-gap: var(--s-6); }
+  .opt { padding: var(--s-6); border-radius: 16px; border: 1px solid rgb(143 176 255 / .16); background: linear-gradient(180deg, rgb(16 28 69 / .5), rgb(7 11 23 / .8)); display: flex; flex-direction: column; }
+  .opt--demo { background: linear-gradient(180deg, rgb(255 176 86 / .07), rgb(7 11 23 / .8)); }
+  .opt__k { display: flex; align-items: center; gap: var(--s-3); margin: 0 0 var(--s-3); font: 700 24px/30px var(--font-display); color: var(--ink); }
+  .opt__k span { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--blue); font: 500 14px/1 var(--font-mono); color: #fff; }
+  .opt__d { margin: 0 0 var(--s-5); color: var(--muted); font-size: 17px; line-height: 26px; }
+  .opt .own { margin-top: 0; }
+  .opt__list { list-style: none; margin: var(--s-6) 0 0; padding: var(--s-5) 0 0; display: grid; gap: var(--s-3); border-top: 1px solid var(--line); }
+  .opt__list li { display: flex; gap: var(--s-3); align-items: center; font-size: 15px; color: var(--ink); }
+  .opt__list .ph { color: var(--green); width: 20px; height: 20px; }
+  .opt--demo .acct { margin-top: var(--s-2); }
+  @media (max-width: 1023px) { .opts > .opt { grid-column: 1 / -1; } }
+
+  #demo .opts { align-items: stretch; }
+  .opt .own { grid-template-columns: minmax(0, 1fr); }
+  .opt .own .field { grid-column: 1 / -1; }
+  .opt .own, .opt .own .field, .opt .own .row { width: 100%; }
+  .opt .own .row { flex-direction: column; align-items: stretch; }
+  .opt .own input { flex: none; min-width: 0; width: 100%; }
+  .opt .own .row .btn { justify-content: center; }
+  .opt--demo .replay-row .btn { width: 100%; justify-content: center; }
 </style>
 </head>
 <body>
@@ -318,13 +388,14 @@
         <a class="nav__link" href="#story">Story <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
         <div class="nav__menu">
           <div class="wrap grid">
-            <div class="menu-col span-3"><p class="t-label">One night</p><a href="#story">The crash<span>A SOL 10x long on Oct 10, 2025</span></a><a href="#demo">The demo account<span>Three liquidations, replayed</span></a></div>
-            <div class="menu-col span-3"><p class="t-label">How it works</p><a href="#moves">Two moves<span>Backup first, then trims</span></a><a href="#proof">What runs today<span>10 USDC in 8.5 seconds</span></a></div>
+            <div class="menu-col span-3"><p class="t-label">One night</p><a href="#story">The crash<span>A SOL 10x long on Oct 10, 2025</span></a><a href="#demo">Watch Talos protect you<span>Your address, or a demo account</span></a></div>
+            <div class="menu-col span-3"><p class="t-label">How it works</p><a href="#solana">Built on Solana<span>Collateral stays in your wallet</span></a><a href="#moves">How we do it<span>Backup first, then trims</span></a><a href="#proof">What runs today<span>10 USDC in 8.5 seconds</span></a></div>
           </div>
         </div>
       </div>
+      <div class="nav__item"><a class="nav__link" href="#solana">Solana</a></div>
+      <div class="nav__item"><a class="nav__link" href="#moves">How it works</a></div>
       <div class="nav__item"><a class="nav__link" href="#demo">Demo</a></div>
-      <div class="nav__item"><a class="nav__link" href="#moves">Moves</a></div>
       <div class="nav__item"><a class="nav__link" href="#proof">Proof</a></div>
     </nav>
     <div class="nav__actions">
@@ -395,27 +466,98 @@
     </div>
   </section>
 
-  <section class="section ground-surface" id="demo" aria-labelledby="demo-h">
+  <section class="section" id="solana" aria-labelledby="sol-h">
     <div class="wrap">
       <div class="section-head">
-        <h2 id="demo-h">Replay three liquidations on a demo account</h2>
-        <p class="t-lead">A made up account, liquidated three times. Replay each crash second by second with a backup waiting.</p>
+        <h2 id="sol-h">Perps anywhere. Collateral on Solana.</h2>
+        <p class="t-lead">Talos makes your Solana wallet the place your safety money lives, and Solana the rail that moves it when a crash hits.</p>
       </div>
-      <div class="grid">
-        <div class="span-6">
-          <ol class="steps">
-            <li><span>We find every time the account was <b>liquidated</b>.</span></li>
-            <li><span>We rewind to the hour before and replay the <b>real prices</b>.</span></li>
-            <li><span>First with the <b>backup only</b>, then with <b>backup plus trims</b>.</span></li>
-          </ol>
+      <div class="flow" role="img" aria-label="Backup USDC in your Solana wallet goes through the Talos program on Solana, then Circle's native USDC transfer, into your Hyperliquid margin.">
+        <div class="flow__rail" aria-hidden="true"><i class="flow__pulse"></i><i class="flow__pulse flow__pulse--2"></i></div>
+        <div class="flow__nodes" aria-hidden="true">
+          <div class="node"><span class="node__ic"><img src="assets/icons/solana.svg" alt="" width="28" height="28"></span><b>Your Solana wallet</b><small>Backup USDC waits here</small></div>
+          <div class="node node--talos"><span class="node__ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="4.2" fill="currentColor"/></svg></span><b>Talos on Solana</b><small>Checks the price and your limits</small></div>
+          <div class="node"><span class="node__ic node__ic--usdc">$</span><b>Native USDC transfer</b><small>Burned on Solana, minted on Hyperliquid</small></div>
+          <div class="node node--end"><span class="node__ic node__ic--hl"><svg class="ph"><use href="#i-bolt"/></svg></span><b>Your margin</b><small>Lands before the line</small></div>
+        </div>
+      </div>
+      <div class="grid vals">
+        <div class="span-4 val"><p class="val__k">USDC that stays on Solana</p><p>Your backup sits in your own wallet, not parked on a venue. Withdraw it any time.</p></div>
+        <div class="span-4 val"><p class="val__k">One Solana instruction</p><p>Price check, your limits and the transfer happen together, in about 65,000 compute units.</p></div>
+        <div class="span-4 val"><p class="val__k">8.5 seconds on mainnet</p><p>Real USDC, Solana to Hyperliquid, on Circle's own rails. No wrapped tokens.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="moves" aria-labelledby="moves-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="moves-h">How we do it</h2>
+        <p class="t-lead">Set a backup once. Talos watches your position every second and makes one of two moves.</p>
+      </div>
+      <div class="grid hw">
+        <article class="span-6 hw__card">
+          <div class="hw__viz" role="img" aria-label="The price falls toward the liquidation line, the alarm fires, the backup lands, the line drops and the price bounces back above it.">
+            <svg id="hw1" viewBox="0 0 600 340" preserveAspectRatio="none" aria-hidden="true">
+              <defs><linearGradient id="hwg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6bff" stop-opacity=".4"/><stop offset="1" stop-color="#2f6bff" stop-opacity="0"/></linearGradient>
+                <clipPath id="hwc1"><rect class="hw-clip" x="0" y="0" width="0" height="340"/></clipPath></defs>
+              <g class="hw-grid"><line x1="0" x2="600" y1="85" y2="85"/><line x1="0" x2="600" y1="170" y2="170"/><line x1="0" x2="600" y1="255" y2="255"/></g>
+              <line class="hw-liq" x1="0" x2="600" y1="225" y2="225"/>
+              <g clip-path="url(#hwc1)">
+                <path fill="url(#hwg1)" d="M0,70 L60,78 110,72 160,96 210,120 250,170 290,205 320,214 350,196 400,150 450,128 500,104 550,92 600,80 L600,340 L0,340Z"/>
+                <path class="hw-line" d="M0,70 L60,78 110,72 160,96 210,120 250,170 290,205 320,214 350,196 400,150 450,128 500,104 550,92 600,80"/>
+              </g>
+              <circle class="hw-ring" cx="290" cy="205" r="12"/>
+            </svg>
+            <div class="hw__coin">+$1,000 backup</div>
+            <div class="hw__hud"><span>Margin</span><b id="hw1m">$1,000</b></div>
+            <div class="hw__tag">Liquidation line</div>
+          </div>
+          <div class="hw__txt"><span class="hw__n">01</span><h3>Backup first.</h3><p>When a crash runs at your line, your backup USDC lands in your margin and the line drops away.</p></div>
+        </article>
+        <article class="span-6 hw__card">
+          <div class="hw__viz" role="img" aria-label="The crash keeps going past the backup. Each time it reaches the line, Talos trims a quarter of the position and the line moves away. The trade stays open at 56% of its size.">
+            <svg id="hw2" viewBox="0 0 600 340" preserveAspectRatio="none" aria-hidden="true">
+              <defs><linearGradient id="hwg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb056" stop-opacity=".32"/><stop offset="1" stop-color="#ffb056" stop-opacity="0"/></linearGradient>
+                <clipPath id="hwc2"><rect class="hw-clip" x="0" y="0" width="0" height="340"/></clipPath></defs>
+              <g class="hw-grid"><line x1="0" x2="600" y1="85" y2="85"/><line x1="0" x2="600" y1="170" y2="170"/><line x1="0" x2="600" y1="255" y2="255"/></g>
+              <line class="hw-liq" x1="0" x2="600" y1="180" y2="180"/>
+              <g clip-path="url(#hwc2)">
+                <path fill="url(#hwg2)" d="M0,60 L70,80 130,110 190,150 220,172 260,184 300,212 340,236 380,252 420,240 470,200 530,170 600,150 L600,340 L0,340Z"/>
+                <path class="hw-line hw-line--a" d="M0,60 L70,80 130,110 190,150 220,172 260,184 300,212 340,236 380,252 420,240 470,200 530,170 600,150"/>
+              </g>
+              <circle class="hw-ring hw-ring--a" cx="220" cy="172" r="12"/>
+              <circle class="hw-ring hw-ring--a" cx="340" cy="236" r="12"/>
+            </svg>
+            <div class="hw__size"><span>Position size</span><div class="hw__bar"><i id="hw2b"></i></div><b id="hw2s">100%</b></div>
+            <div class="hw__tag">Liquidation line</div>
+          </div>
+          <div class="hw__txt"><span class="hw__n">02</span><h3>Then trim, not die.</h3><p>If the crash outlasts the backup and you opted in, Talos closes a quarter at a time and keeps the rest open.</p></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="demo" aria-labelledby="demo-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="demo-h">Watch Talos protect you</h2>
+        <p class="t-lead">Replay real crashes with a backup waiting. Use your own trades, or a demo account.</p>
+      </div>
+      <div class="grid opts">
+        <div class="span-5 opt">
+          <p class="opt__k"><span>1</span>Check your own Hyperliquid address</p>
+          <p class="opt__d">We find every past liquidation and replay the real prices, first with the backup, then with trims. Read only, nothing to sign.</p>
           <form class="form own" action="/check.html" method="get" novalidate>
-            <div class="field"><label for="addr">Or check your own Hyperliquid address. Read only, nothing to sign.</label>
-              <div class="row"><input id="addr" name="address" type="text" placeholder="0x…" autocomplete="off" spellcheck="false" required pattern="0x[0-9a-fA-F]{40}" aria-describedby="addr-err"><button class="btn btn--secondary" type="submit">Check my address</button></div>
+            <div class="field"><label for="addr" class="sr-only">Your Hyperliquid address</label>
+              <div class="row"><input id="addr" name="address" type="text" placeholder="0x… your address" autocomplete="off" spellcheck="false" required pattern="0x[0-9a-fA-F]{40}" aria-describedby="addr-err"><button class="btn btn--primary" type="submit">Check my address</button></div>
               <p class="field__error" id="addr-err" hidden>Write a Hyperliquid address: 0x and 40 letters or digits.</p></div>
             <p class="form__status" role="status" data-form-status></p>
           </form>
+          <ul class="opt__list"><li><svg class="ph" aria-hidden="true"><use href="#i-check"/></svg>Every liquidation in the last 90 days</li><li><svg class="ph" aria-hidden="true"><use href="#i-check"/></svg>Replayed second by second on real prices</li><li><svg class="ph" aria-hidden="true"><use href="#i-check"/></svg>Saved, trimmed or too fast, told straight</li></ul>
         </div>
-        <div class="span-6 start-7" id="acctWrap">
+        <div class="span-7 start-6 opt opt--demo" id="acctWrap">
+          <p class="opt__k"><span>2</span>Replay these nights with Talos</p>
           <div class="acct ui" id="acct">
             <div class="acct__h"><div class="who"><span class="av" aria-hidden="true"></span><div><b>demo.trader</b>0x7a3f…c91e · perps account</div></div><span class="tag">Demo · simulation</span></div>
             <table>
@@ -430,38 +572,6 @@
           </div>
           <div class="replay-row"><button class="btn btn--primary" id="replay" type="button"><svg class="ph" aria-hidden="true"><use href="#i-play"/></svg><span>Replay these nights with Talos</span></button></div>
         </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section ground-surface" id="moves" aria-labelledby="moves-h">
-    <div class="wrap">
-      <div class="section-head">
-        <h2 id="moves-h">Two moves. Backup first, size second.</h2>
-        <p class="t-lead">You set it up once. Your backup sits in your own Solana wallet, and a keeper watches your position every second.</p>
-      </div>
-      <div class="grid">
-        <article class="card card--row card--open span-6 m-nolift">
-          <h3>Talos sends the backup first</h3>
-          <p>When the price runs at your line, your backup USDC moves into your Hyperliquid margin and the line drops away.</p>
-          <div class="panel" data-m-loop role="img" aria-label="The margin goes from $1,000 to $2,000 and the liquidation price drops from $181.25 to $160.40">
-            <div class="mv" aria-hidden="true">
-              <div class="mv__row"><span>Margin</span><b><span class="mv-a">$1,000</span><span class="mv-b">$2,000</span></b></div>
-              <div class="mv__bar"><i></i></div>
-              <div class="mv__row"><span>Liq. price</span><b><span class="mv-a red">$181.25</span><span class="mv-b green">$160.40</span></b></div>
-            </div>
-          </div>
-        </article>
-        <article class="card card--row card--open span-6 m-nolift">
-          <h3>Trims 25% when the backup runs out</h3>
-          <p>If you opt in and the crash outlasts the backup, Talos closes 25% of the position instead of losing all of it.</p>
-          <div class="panel" role="img" aria-label="Four equal bars, the last one trimmed: 75% of the position kept open">
-            <div class="mv" aria-hidden="true">
-              <div class="mv__cuts"><i></i><i></i><i></i><i class="mv-cut-last"></i></div>
-              <div class="mv__row"><span>Size kept</span><b>75%</b></div>
-            </div>
-          </div>
-        </article>
       </div>
     </div>
   </section>
@@ -744,6 +854,44 @@ else {
   render(); glowSet();
   addEventListener('load', () => ScrollTrigger.refresh());
 }
+
+// ---------- how we do it: two looping moves, played only while on screen
+(() => {
+  const s1 = $('hw1'), s2 = $('hw2'); if (!s1 || !s2) return;
+  const liq1 = s1.querySelector('.hw-liq'), liq2 = s2.querySelector('.hw-liq');
+  const clip1 = s1.querySelector('.hw-clip'), clip2 = s2.querySelector('.hw-clip');
+  const ring1 = s1.querySelector('.hw-ring'), rings2 = s2.querySelectorAll('.hw-ring');
+  const coin = s1.parentNode.querySelector('.hw__coin'), m = $('hw1m'), bar = $('hw2b'), sz = $('hw2s');
+  const ly = (el, y) => ({ attr: { y1: y, y2: y } });
+  if (reduce || !hasGsap) {
+    clip1.setAttribute('width', 600); clip2.setAttribute('width', 600);
+    liq1.setAttribute('y1', 300); liq1.setAttribute('y2', 300); liq2.setAttribute('y1', 300); liq2.setAttribute('y2', 300);
+    m.textContent = '$2,000'; bar.style.width = '56%'; sz.textContent = '56%'; return;
+  }
+  const pulse = r => gsap.fromTo(r, { attr: { r: 10 }, opacity: 1 }, { attr: { r: 40 }, opacity: 0, duration: .8, ease: 'power2.out' });
+  const t1 = gsap.timeline({ repeat: -1, repeatDelay: 1.2, paused: true })
+    .set(clip1, { attr: { width: 0 } }).set(liq1, ly(liq1, 225)).set(coin, { opacity: 0, x: 0, y: 0 }).call(() => { m.textContent = '$1,000'; })
+    .to(clip1, { attr: { width: 290 }, duration: 1.5, ease: 'power1.in' })
+    .add(() => pulse(ring1))
+    .to(coin, { opacity: 1, duration: .2 })
+    .to(coin, { y: () => -(coin.parentNode.clientHeight - 110), duration: .7, ease: 'power3.inOut' })
+    .to(coin, { opacity: 0, duration: .15 })
+    .call(() => { m.textContent = '$2,000'; })
+    .to(liq1, { attr: { y1: 300, y2: 300 }, duration: .7, ease: 'power3.out' }, '<')
+    .to(clip1, { attr: { width: 600 }, duration: 1.6, ease: 'power1.out' });
+  const t2 = gsap.timeline({ repeat: -1, repeatDelay: 1.2, paused: true })
+    .set(clip2, { attr: { width: 0 } }).set(liq2, ly(liq2, 180)).set(bar, { width: '100%' }).call(() => { sz.textContent = '100%'; })
+    .to(clip2, { attr: { width: 220 }, duration: 1.3, ease: 'power1.in' })
+    .add(() => pulse(rings2[0]))
+    .to(bar, { width: '75%', duration: .5, ease: 'power3.out' }).call(() => { sz.textContent = '75%'; }, null, '<')
+    .to(liq2, { attr: { y1: 248, y2: 248 }, duration: .6, ease: 'power3.out' }, '<')
+    .to(clip2, { attr: { width: 340 }, duration: 1, ease: 'power1.in' })
+    .add(() => pulse(rings2[1]))
+    .to(bar, { width: '56%', duration: .5, ease: 'power3.out' }).call(() => { sz.textContent = '56%'; }, null, '<')
+    .to(liq2, { attr: { y1: 300, y2: 300 }, duration: .6, ease: 'power3.out' }, '<')
+    .to(clip2, { attr: { width: 600 }, duration: 1.5, ease: 'power1.out' });
+  ScrollTrigger.create({ trigger: '#moves', start: 'top 70%', end: 'bottom 20%', onToggle: self => [t1, t2].forEach(t => self.isActive ? t.play() : t.pause()) });
+})();
 
 // ---------- the demo account: replay each liquidation with a backup waiting
 const btn = $('replay'), acct = $('acct');
