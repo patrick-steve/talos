@@ -509,7 +509,8 @@
   .why__n { font: 500 14px/28px var(--font-mono); color: var(--blue-2); }
   .why h3 { margin: 0 0 var(--s-1); font: 600 20px/28px var(--font-display); }
   .why p { margin: 0; font-size: 16px; line-height: 24px; color: var(--muted); }
-  .hubd { --m-cycle: 4s; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr); align-items: center; padding: var(--s-5); border-radius: 16px; background: #0b0b0b; border: 1px solid #1f1f1f; isolation: isolate; overflow: hidden; }
+  .hubd { --m-cycle: 4s; --m-still: .95; position: relative; padding: var(--s-5); border-radius: 16px; background: #0b0b0b; border: 1px solid #1f1f1f; isolation: isolate; overflow: hidden; }
+  .hubd__in { display: grid; grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr); align-items: center; }
   .hubd::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(45% 60% at 22% 50%, rgb(76 125 255 / .22), transparent 70%); }
   .vault { padding: var(--s-5); border-radius: 12px; background: #181818; border: 1px solid rgb(76 125 255 / .45); box-shadow: 0 0 64px -16px rgb(76 125 255 / .6); }
   .vault__top { display: flex; align-items: center; gap: var(--s-2); font: 500 14px/20px var(--font-text); color: var(--ink); }
@@ -544,7 +545,7 @@
   @keyframes vAmt { 0%, 30% { opacity: 1; } 31%, 85% { opacity: .45; } 86%, 100% { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { [data-m-loop] .wire-pulse, [data-m-loop] .venue--live, [data-m-loop] .vault__amt { animation: none; } }
   @media (max-width: 767px) {
-    .hubd { grid-template-columns: minmax(0, 1fr); gap: var(--s-5); padding: var(--s-4); }
+    .hubd { padding: var(--s-4); } .hubd__in { grid-template-columns: minmax(0, 1fr); gap: var(--s-5); }
     .wires { display: none; }
     .venues { padding-left: var(--s-4); border-left: 2px solid rgb(76 125 255 / .5); }
   }
@@ -591,7 +592,7 @@
   /* at rest (static rows, phones, reduced motion) each drawn screen keeps its key rows, so it fits its row */
   #start:not(.is-live) .mo-pc__visual.mo-pc__visual--lit { aspect-ratio: auto; padding: var(--s-4); }
   #start:not(.is-live) .pos :is(th, td):nth-child(3) { display: none; }
-  #start:not(.is-live) :is(.win__n, .win__f, .win__h, .wl li:nth-child(n+2), .pos tr:nth-child(3)) { display: none; }
+  #start:not(.is-live) :is(.win__f, .win__h, .wl li:nth-child(n+2), .pos tr:nth-child(3)) { display: none; }
   #start:not(.is-live) .mo-pc__step:nth-child(2) .kv > div:is(:first-child, :nth-child(4)), #start:not(.is-live) .mo-pc__step:nth-child(4) .kv { display: none; }
   #start:not(.is-live) .win__t { margin-bottom: var(--s-2); font-size: 18px; } #start:not(.is-live) .win__b { margin-top: var(--s-3); padding: var(--s-2); }
   @media (max-width: 639px) { .pos th:nth-child(3), .pos td:nth-child(3) { display: none; } .win { padding: var(--s-4); }
@@ -660,7 +661,8 @@
   .tlog--still { min-height: 0; }
   .tlog--still li { animation: none; padding-inline: 0; background: none; border-bottom: 1px solid #272727; border-radius: 0; }
   #try .opts { align-items: stretch; }
-  #try .tc .own .row { flex-direction: column; }
+  #try .tc .own .row { flex-direction: column; gap: var(--s-3); }
+  #try .tc .own input { height: 48px; }
   #try .tc .own .row .btn { justify-content: center; }
   @media (max-width: 1023px) { #try .opts > * { grid-column: 1 / -1; } }
   @media (min-width: 640px) and (max-width: 1023px) { #try { --h: 2; } }
@@ -761,7 +763,7 @@
       <h1 id="hero-h">Never miss a<br> <span class="hl">right</span> trade.</h1>
       <div class="grid hero__foot">
         <div class="span-6">
-          <p class="hero__lead">Talos is liquidation backup for perps traders. Trade anywhere and keep your backup USDC on Solana: it lands in your Hyperliquid margin before a crash reaches your line.</p>
+          <p class="hero__lead">Talos is liquidation backup for perps traders. Trade anywhere and keep your backup USDC on Solana: Talos sends it to your Hyperliquid margin before a crash reaches your line.</p>
           <div class="btn-row"><a class="btn btn--primary" href="/sandbox">Connect and protect<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><a class="btn btn--secondary" href="#story">Watch the crash</a></div>
         </div>
         <dl class="hero__facts hero__facts--col span-6 start-7">
@@ -827,12 +829,12 @@
       <div class="span-6 hub__text">
         <h2 id="hub-h">One reserve on Solana, sent where the crash is</h2>
         <ol class="why">
-          <li><span class="why__n">01</span><div><h3>A Solana home for Hyperliquid traders</h3><p>About 20,000 traders reached Hyperliquid through one Solana wallet in two weeks, and 46% of a sample of 300 were liquidated. Their backup can now stay in USDC on Solana.</p></div></li>
+          <li><span class="why__n">01</span><div><h3>A Solana home for Hyperliquid traders</h3><p>About 20,000 traders reached Hyperliquid through one Solana wallet in two weeks, and 46% of a sample of 300 were liquidated. Their backup can stay in USDC on Solana.</p></div></li>
           <li><span class="why__n">02</span><div><h3>Rules in a Solana program</h3><p>A program decides when money moves: only to your own account, only after a fresh Pyth price crosses your alarm, only within your caps. You can always withdraw.</p></div></li>
-          <li><span class="why__n">03</span><div><h3>One reserve for every perps venue</h3><p>Hyperliquid today. Solana perps venues next, then any venue Circle's CCTP reaches. When the trade closes, what's left comes back to Solana.</p></div></li>
+          <li><span class="why__n">03</span><div><h3>One reserve for every perps venue</h3><p><span class="chip chip--road">Roadmap</span> Hyperliquid today. Solana perps venues next, then any venue Circle's CCTP reaches. Sweeping what's left back to Solana is built; its live run is pending.</p></div></li>
         </ol>
       </div>
-      <div class="span-6 start-7 hubd" data-m-loop role="img" aria-label="Your backup USDC sits in a Talos vault on Solana. When a crash hits, it goes to your Hyperliquid margin and comes back after. Solana perps venues and other CCTP venues are on the roadmap.">
+      <div class="span-6 start-7 hubd" data-m-loop><div class="hubd__in" role="img" aria-label="Your backup USDC sits in a Talos vault on Solana. When a crash hits, it goes to your Hyperliquid margin; what's left can be swept back. Solana perps venues and other CCTP venues are on the roadmap.">
         <div class="vault" aria-hidden="true">
           <div class="vault__top"><span class="vault__ic"><img src="assets/icons/solana.svg" alt="" width="20" height="20"></span><span>Your vault on Solana</span></div>
           <p class="vault__amt mono">250<small> USDC</small></p>
@@ -852,11 +854,11 @@
           <path class="wire-pulse wire-pulse--home" pathLength="100" d="M0,150 C50,150 50,50 100,50"/>
         </svg>
         <ul class="venues" aria-hidden="true">
-          <li class="venue venue--live"><div class="venue__h"><b>Hyperliquid</b><span class="chip"><i></i>Today</span></div><p>Backup credited to your margin. 8.5 s for a real transfer on mainnet.</p></li>
+          <li class="venue venue--live"><div class="venue__h"><b>Hyperliquid</b><span class="chip"><i></i>Today, testnet</span></div><p>Rescues run on Solana devnet. One manual mainnet transfer: 8.5 s.</p></li>
           <li class="venue"><div class="venue__h"><b>Solana perps venues</b><span class="chip chip--road">Next · Roadmap</span></div><p>A program can already act on Jupiter Perps in a local test.</p></li>
           <li class="venue"><div class="venue__h"><b>Any CCTP venue</b><span class="chip chip--road">After · Roadmap</span></div><p>Wherever Circle's native USDC transfer reaches.</p></li>
         </ul>
-      </div>
+      </div></div>
     </div>
   </section>
 
@@ -879,8 +881,8 @@
           </li>
           <li class="mo-pc__step">
             <h3>Connect your Hyperliquid account</h3>
-            <p>Signature one approves a Talos agent for 180 days. It adds margin and trims. It can't withdraw, and you can revoke it.</p>
-            <figure class="mo-pc__visual mo-pc__visual--lit"><div class="win" role="img" aria-label="Signature request: approve the Talos agent to add margin and trim, it cannot withdraw, expires in 180 days">
+            <p>Signature one approves a Talos agent for 180 days. Agents can trade; Talos uses it only to add margin and trim. It can't withdraw, and you can revoke it.</p>
+            <figure class="mo-pc__visual mo-pc__visual--lit"><div class="win" role="img" aria-label="Signature request: approve the Talos agent. Hyperliquid agents can trade; Talos uses it only to add margin and trim. It cannot withdraw. Expires in 180 days">
               <div class="win__h"><span>Signature request · 0x7a…e41c</span><span class="chip">Signature 1 of 2</span></div>
               <p class="win__t">Approve the Talos agent</p>
               <dl class="kv"><div><dt>Action</dt><dd class="mono">approveAgent</dd></div><div><dt>Talos uses it to</dt><dd>Add margin, trim positions</dd></div><div><dt>Can't</dt><dd class="no">Withdraw or send funds</dd></div><div><dt>Expires</dt><dd>180 days, revoke any time</dd></div></dl>
@@ -893,7 +895,8 @@
             <p>Talos reads your open SOL, BTC and ETH positions from Hyperliquid, with side, size and liquidation price.</p>
             <figure class="mo-pc__visual mo-pc__visual--lit"><div class="win" role="img" aria-label="Your open positions: a SOL 10x long is picked to protect">
               <div class="win__h"><span>Your positions · example</span><span class="chip">Step 3 of 4</span></div>
-              <table class="pos"><thead><tr><th>Market</th><th>Side</th><th>Size</th><th>Liq. price</th><th>Protect</th></tr></thead>
+              <p class="win__t">Your positions (example)</p>
+              <table class="pos"><thead><tr><th>Market</th><th>Side</th><th>Margin</th><th>Liq. price</th><th>Protect</th></tr></thead>
                 <tbody><tr class="is-pick"><td><b>SOL</b></td><td class="green">Long 10x</td><td class="mono">$1,000</td><td class="mono">$181.25</td><td><span class="tg on" aria-hidden="true"></span></td></tr>
                 <tr><td><b>ETH</b></td><td class="green">Long 3x</td><td class="mono">$800</td><td class="mono">$2,940</td><td><span class="tg" aria-hidden="true"></span></td></tr>
                 <tr><td><b>BTC</b></td><td class="red">Short 5x</td><td class="mono">$600</td><td class="mono">$118,200</td><td><span class="tg" aria-hidden="true"></span></td></tr></tbody></table>
@@ -923,7 +926,7 @@
         <ol class="flow2" id="flow2">
           <li data-k="a"><span class="f2__d"></span><div><h3>The Pyth price alarm</h3><p>A fresh Pyth price crosses your alarm, which sits above your liquidation line.</p></div></li>
           <li data-k="a"><span class="f2__d"></span><div><h3>The backup leaves your Solana vault</h3><p>The program checks the price and your caps and pays only your account. Confirmed in 1.1 to 1.2 s on devnet.</p></div></li>
-          <li data-k="a"><span class="f2__d"></span><div><h3>USDC lands in your Hyperliquid margin</h3><p>Native USDC over Circle's CCTP, 8.5 s for a real transfer on mainnet. Your line drops away.</p></div></li>
+          <li data-k="a"><span class="f2__d"></span><div><h3>USDC lands in your Hyperliquid margin</h3><p>Native USDC over Circle's CCTP, and your line drops away. One manual mainnet transfer took 8.5 s; rescues run on devnet today.</p></div></li>
           <li data-k="b"><span class="f2__d"></span><div><h3>A 25% trim, only if the backup runs out</h3><p>If the backup is spent and you opted in, Talos closes 25% at a time and keeps the rest open.</p></div></li>
         </ol>
       </div>
@@ -953,7 +956,7 @@
     <div class="wrap">
       <div class="section-head">
         <h2 id="proof-h">Talos, measured on the running system</h2>
-        <p class="t-lead">Program live on Solana devnet, rescue loop against Hyperliquid testnet, mainnet transfer proven on its own.</p>
+        <p class="t-lead">The program runs on Solana devnet. One manual mainnet transfer proved the Solana to Hyperliquid leg; no mainnet rescue has run.</p>
       </div>
       <div class="grid pcs">
         <div class="span-6 lw-card lat" role="img" aria-label="Measured times. A devnet rescue: alarm at 0 s, rescue sent at 0.46 s, confirmed on Solana at 1.21 s; across runs 1.1 to 1.2 s. A mainnet transfer of 10 USDC from Solana into a Hyperliquid account: credited in 8.5 s.">
@@ -985,15 +988,15 @@
       <div class="grid opts">
         <div class="span-6 lw-card tc">
           <div class="tc__h"><span>Talos terminal · live keeper · Solana devnet</span><span class="chip"><i></i>Test USDC</span></div>
-          <div class="tlog-ui" role="img" aria-label="A devnet rescue, step by step: alarm, rescue sent at 0.46 s, confirmed on Solana at 1.21 s, then Circle and the credit"><ol class="tlog tlog--still" aria-hidden="true">
+          <div class="tlog-ui" role="img" aria-label="A devnet rescue, step by step: alarm, rescue sent at 0.46 s, confirmed on Solana at 1.21 s, Circle forwarded to Hyperliquid testnet, credit still pending on testnet"><ol class="tlog tlog--still" aria-hidden="true">
             <li><span>+0.00 s</span><span><b class="al">Alarm</b> the price crossed your alarm</span></li>
             <li><span>+0.46 s</span><span><b class="bl">Rescue sent</b> backup leaves your vault</span></li>
             <li><span>+1.21 s</span><span><b>Confirmed on Solana</b> devnet explorer link</span></li>
-            <li><span>next</span><span><b>Circle</b> native USDC on its way to Hyperliquid testnet</span></li>
-            <li><span>then</span><span><b class="ok">Credited</b> margin added, line moved away</span></li>
+            <li><span>next</span><span><b>Circle</b> forwarded to Hyperliquid testnet</span></li>
+            <li><span>then</span><span><b>Credit</b> pending on testnet; the terminal simulates it, labelled</span></li>
           </ol></div>
           <div class="tbtns"><a class="btn btn--primary" href="/sandbox">Open the crash terminal<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a></div>
-          <p class="tfine">Times from our Nov 27 devnet run. On testnet the last step can stall on Hyperliquid's side; the terminal labels what it simulates.</p>
+          <p class="tfine">Times from our Nov 27 devnet run. The Solana side was measured; the Hyperliquid testnet credit did not arrive, so the terminal simulates that step and says so.</p>
         </div>
         <div class="span-6 start-7 lw-card tc">
           <form class="form own" action="/check.html" method="get" novalidate>
@@ -1030,9 +1033,9 @@
   <section class="section" id="build" aria-labelledby="build-h">
     <div class="wrap grid bld">
       <div class="span-6 bld__text">
-        <h2 id="build-h">Talos for wallets and trading bots</h2>
-        <p class="t-lead">Add a protect toggle with two calls. <code>protect</code> builds the Solana instructions, and <code>onRescue</code> tells your user when a backup moves.</p>
-        <ul class="opt__list"><li><svg class="ph" aria-hidden="true"><use href="#i-check"/></svg>The SDK never signs. Your wallet does.</li><li><svg class="ph" aria-hidden="true"><use href="#i-check"/></svg>Every guard lives in the program</li><li><svg class="ph" aria-hidden="true"><use href="#i-check"/></svg>This snippet runs verbatim through a rescue in LiteSVM</li></ul>
+        <h2 id="build-h">Build Talos protection into your app</h2>
+        <p class="t-lead">For wallets and trading bots: a protect toggle in two calls. <code>protect</code> builds the Solana instructions, and <code>onRescue</code> tells your user when a backup moves.</p>
+        <ul class="opt__list"><li><svg class="ph" aria-hidden="true"><use href="#i-check"/></svg>The SDK never signs. Your wallet does.</li><li><svg class="ph" aria-hidden="true"><use href="#i-check"/></svg>Every guard lives in the program</li><li><svg class="ph" aria-hidden="true"><use href="#i-check"/></svg>The full snippet in the guide runs through a rescue in LiteSVM</li></ul>
         <table class="signs"><thead><tr><th>Signature</th><th>Signed by</th><th>Chain</th></tr></thead><tbody>
           <tr><td>Create the vault and deposit</td><td>The trader</td><td>Solana</td></tr>
           <tr><td>Approve the Talos agent</td><td>The trader</td><td>Hyperliquid</td></tr>
@@ -1342,9 +1345,9 @@ else {
     mv.textContent = k === 'a' ? 'Move 1 · Backup lands' : 'Move 2 · Trim, only if you opted in';
     key.textContent = k === 'a' ? 'Margin' : 'Position size'; };
   const endA = () => { show(A, 'a'); setY(282); val.textContent = '$2,000'; clipR.setAttribute('width', 600); };
-  if (reduce || !hasGsap) { endA(); steps.forEach(li => li.classList.add('is-on')); return; }
+  if (reduce || !hasGsap || innerWidth < 640) { endA(); steps.forEach(li => li.classList.add('is-on')); return; }
   const pulse = (x, y) => gsap.fromTo(ring, { attr: { cx: x, cy: y, r: 10 }, opacity: 1 }, { attr: { r: 40 }, opacity: 0, duration: .8, ease: 'power2.out' });
-  const tl = gsap.timeline({ repeat: -1, paused: true })
+  const tl = gsap.timeline({ repeat: 1, paused: true, onComplete: () => { endA(); steps.forEach(li => li.classList.add('is-on')); } })
     // move 1: the price runs at the line, the alarm rings, the backup lands, the line drops away
     .call(() => { show(A, 'a'); val.textContent = '$1,000'; }).set(clipR, { attr: { width: 0 } }).set(liq, { attr: { y1: 214, y2: 214 } }).set(coin, { opacity: 0, y: 0 })
     .to(clipR, { attr: { width: 290 }, duration: 1.3, ease: 'power1.in' })
@@ -1365,9 +1368,10 @@ else {
     .to(clipR, { attr: { width: 600 }, duration: 1.2, ease: 'power1.out' }, '<')
     .to({}, { duration: .6 });
   endA();
-  ScrollTrigger.create({ trigger: '#rescue', start: 'top 70%', end: 'bottom 20%', onToggle: self => self.isActive ? tl.play() : tl.pause() });
+  const st = ScrollTrigger.create({ trigger: '#rescue', start: 'top 70%', end: 'bottom 20%', onToggle: self => { if (!tl.progress() || tl.progress() < 1) self.isActive ? tl.play() : tl.pause(); } });
+  addEventListener('resize', () => tl.invalidate());
   const viz = svg.parentNode; let t0 = 0;
-  viz.addEventListener('pointerenter', () => { if (performance.now() - t0 > 800) { t0 = performance.now(); tl.restart(); } });
+  viz.addEventListener('pointerenter', () => { if (st.isActive && performance.now() - t0 > 800) { t0 = performance.now(); tl.restart(); } });
 })();
 })();
 </script>

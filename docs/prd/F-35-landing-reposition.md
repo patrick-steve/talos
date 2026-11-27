@@ -24,12 +24,12 @@ product is now an app a trader connects to (doc 10 section 2), so the page must 
   site/.taste-skill/src/data.json`; `site/index.html` is only ever the build output.
 - New sections: Solana statement (`word-highlight`), the reserve hub with the three reasons, "Easy to start"
   (`pinned-chapters`, four drawn UI steps), "How a rescue works" (one looping flow), proof with the six measured
-  facts, "Watch Talos protect you" (terminal + address check), builders (SDK snippet), roadmap band, questions (6),
+  facts, "Watch Talos protect you" (terminal + address check), builders (SDK snippet), roadmap band, questions (8),
   close (connect, crash terminal).
 - Section verdicts: hero kept (lead and facts rewritten); story film kept; "Perps anywhere" rewritten as the spine;
   "How it works" merged into "Easy to start" (card 1) and "How a rescue works" (cards 2 and 3); "Crash it yourself"
   rewritten as "Watch Talos protect you" (the inline simulation is cut, the live terminal and the address check
-  stay); proof rewritten; questions cut from 9 to 6; close kept with two actions.
+  stay); proof rewritten; questions cut to 8 (two added from doc 10: "why not just add margin", "which markets"); close kept with two actions.
 
 **Out (and where it goes instead):**
 
@@ -78,3 +78,16 @@ code outside `site/` changes, so `lint`, `typecheck` and the test suites are una
   public.
 - The story film keeps its eight screens: its timeline is set one unit per screen, so cutting a beat would mean
   re-timing the whole film; its copy is tightened instead.
+- **Story numbers (out of scope, kept from main):** the film shows liquidation $181.25, line $160.40 and +$618, while
+  `07-from-the-build.md` row #24 records $181.4, $141.2 and +$62 for the F-22 replay. Reconcile in a follow-up
+  (either update the facts file to the F-27 film's own arithmetic or re-time the film).
+
+## Review (one adversarial pass)
+
+Fixed: agent "can trade" disclosure kept at every width; terminal log no longer shows a testnet credit (pending,
+simulated in the terminal and labelled); devnet vs the one manual mainnet transfer kept apart in the hub, the rescue
+flow, the proof lead and the hero; reason 03 labelled Roadmap and the sweep marked "live run pending"; the positions
+mock says "example" at every width, column renamed Margin; "verbatim" dropped from the snippet claim; hub loop rests
+on a quiet frame; the loop's pause button sits outside the `role="img"` picture; the rescue loop runs two rounds then
+rests, holds on phones, restarts only while on screen; builders heading drops "for wallets".
+Answered: "Connect and protect" keeps its label as briefed and goes to /sandbox until /app lands (TODO above).
