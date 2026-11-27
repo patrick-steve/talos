@@ -15,5 +15,5 @@ export {
   type SignUpStep,
   type TalosConfig,
 } from "./signup.js";
-export { approveTalos, connectEvm, readPositions, type EvmWallet } from "./venue.js";
+export { approveTalos, approvedAlready, connectEvm, readPositions, type EvmWallet } from "./venue.js";
 export { sweepToSolana, withdrawable } from "./sweep.js";

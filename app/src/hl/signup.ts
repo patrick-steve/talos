@@ -103,6 +103,14 @@ const notListedYet = (e: unknown) => e instanceof KeeperError && /not approved b
 
 /** The keeper refused the offer itself (expired, out of range, approved without expiry): only a new offer, and a new
  *  signature, can fix that. Every other /register failure is retried with the same signed offer. */
+/** True when Hyperliquid already lists this agent for the trader, unexpired: signing it again would fail ("Extra agent
+ *  already used"), so the page skips straight to /register. Happens after a reload, which forgets the signature. */
+export const listsAgent = (
+  agents: readonly { address: string; validUntil: number | null }[],
+  agentAddress: string,
+  now: number,
+) => agents.some((a) => a.address.toLowerCase() === agentAddress.toLowerCase() && (a.validUntil ?? 0) > now);
+
 export const needsNewOffer = (e: unknown) =>
   e instanceof KeeperError && /expired|out of range|call \/agent|without an expiry|validUntil must be/.test(e.message);
 

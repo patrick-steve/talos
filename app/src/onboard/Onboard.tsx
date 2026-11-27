@@ -3,6 +3,7 @@
 // sign one Solana transaction. One primary action per step; the Solana side goes through ./solana-port.
 import { useEffect, useState } from "react";
 import {
+  approvedAlready,
   approveTalos,
   connectEvm,
   needsNewOffer,
@@ -154,8 +155,11 @@ export function Onboard() {
         setSession(s);
       }
       if (!s.signed) {
-        setBusy(SIGN_UP_PROGRESS.approve);
-        await approveTalos(evm.wallet, s.offer, config.testnetHl);
+        // After a reload the page has forgotten the signature, but Hyperliquid has not: don't ask for it twice.
+        if (!(await approvedAlready(evm.address, s.offer.agentAddress, config.testnetHl))) {
+          setBusy(SIGN_UP_PROGRESS.approve);
+          await approveTalos(evm.wallet, s.offer, config.testnetHl);
+        }
         s = { ...s, signed: true };
         setSession(s);
       }

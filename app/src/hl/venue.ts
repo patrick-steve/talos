@@ -12,7 +12,7 @@ import {
 } from "viem";
 import type { Eip1193 } from "./discover.js";
 import { positionRows, type PositionRow } from "./rows.js";
-import type { AgentOffer } from "./signup.js";
+import { listsAgent, type AgentOffer } from "./signup.js";
 
 export type EvmWallet = WalletClient<Transport, Chain | undefined, Account>;
 
@@ -36,6 +36,12 @@ export async function approveTalos(
 ): Promise<void> {
   const ex = new ExchangeClient({ transport: new HttpTransport({ isTestnet: testnet }), wallet });
   await ex.approveAgent({ agentAddress: offer.agentAddress, agentName: offer.agentName });
+}
+
+/** Whether `hlUser` has already approved this agent on Hyperliquid (and it has not expired). */
+export async function approvedAlready(hlUser: `0x${string}`, agentAddress: string, testnet: boolean): Promise<boolean> {
+  const info = new InfoClient({ transport: new HttpTransport({ isTestnet: testnet }) });
+  return listsAgent(await info.extraAgents({ user: hlUser }), agentAddress, Date.now());
 }
 
 /** The address's open perps positions as rows, with `markets` (from /config) marking which are protectable. */
