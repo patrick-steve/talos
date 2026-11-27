@@ -8,6 +8,7 @@
   border: 1px solid var(--text);
   border-radius: var(--radius);
   margin: 0;
+  white-space: nowrap;
 }
 
 .sandbox-mode {
@@ -143,6 +144,10 @@
   padding-block: var(--space-5);
 }
 
+.moment-bar button {
+  white-space: nowrap;
+}
+
 .moment-bar kbd {
   font: var(--step--1) var(--font-mono);
   color: var(--text-2);
@@ -205,10 +210,17 @@
 
 .stop-word {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-2);
   color: var(--text-2);
+}
+
+.stop-word .glyph {
+  flex: none;
+}
+
+.stop-at {
+  white-space: nowrap;
 }
 
 .stop-at,
@@ -298,6 +310,16 @@
 
 .price-mark::before {
   border-left: 3px solid var(--text-2);
+}
+
+.liq-mark::after,
+.price-mark::after {
+  content: attr(data-label);
+  position: absolute;
+  left: var(--space-2);
+  top: 0.25rem;
+  font: var(--step--1) / 1 var(--font-mono);
+  color: var(--text-2);
 }
 
 .size-row {

@@ -18,6 +18,7 @@ export interface Cut {
 export interface Moment {
   t0: number; // the alarm tick, keeper clock
   liqFrom: number;
+  dryRun?: boolean; // the keeper runs DRY_RUN: it alarms but never sends
   /** ms since the alarm for each step reached; absent until its event arrives. */
   sent?: number;
   confirmed?: number;
@@ -55,8 +56,9 @@ export type Action =
   | { kind: "offline" }
   | { kind: "reset" }; // the Reset button: everything seen so far is history, the next alarm opens a moment
 
-/** How far back a replayed alarm still opens the moment: the keeper waits up to 120 s for the credit. */
-export const REPLAY_WINDOW_MS = 150_000;
+/** How far back a replayed alarm still opens the moment: the keeper waits up to 120 s for the credit, and cuts follow
+ *  a minute apart, so one moment spans a few minutes. */
+export const REPLAY_WINDOW_MS = 300_000;
 /** keeper/src/rescue.ts: the error the executor emits when no HyperCore credit arrives (CREDIT_TIMEOUT_MS). */
 const CREDIT_TIMEOUT = /^no HyperCore credit within/;
 
@@ -72,8 +74,8 @@ export const initial = (at = 0): State => ({
 
 const num = (v: unknown): number | undefined => (v === undefined || v === null ? undefined : Number(v));
 
-function open(s: State, t0: number, liqFrom: number): Moment | null {
-  return t0 < s.since ? null : { t0, liqFrom, creditPending: false, cuts: [], last: 0 };
+function open(s: State, t0: number, liqFrom: number, dryRun = false): Moment | null {
+  return t0 < s.since ? null : { t0, liqFrom, dryRun, creditPending: false, cuts: [], last: 0 };
 }
 
 /** Events that start a moment of their own when none is open: a later rescue, or the cap and the cut it leads to. */
@@ -169,7 +171,7 @@ function onEvent(s: State, e: KeeperEvent): State {
       };
     }
     case "alarm":
-      return { ...s, liqPx: Number(e.liqPx), moment: open(s, e.t, Number(e.liqPx)) ?? s.moment };
+      return { ...s, liqPx: Number(e.liqPx), moment: open(s, e.t, Number(e.liqPx), e.dryRun === true) ?? s.moment };
   }
   return step(gauge(s, e), e);
 }

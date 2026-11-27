@@ -1,6 +1,6 @@
 // Scenes 7-12 copy (docs/design/landing-story.md, marketing 09 sections 3-8). Every simulated number says
 // "simulation" within its line, and numbers from the replay are passed in from its data, never typed here.
-import type { Lane, cutCost } from "./race";
+import type { Lane, cutCost } from "./race.js";
 
 type Cost = ReturnType<typeof cutCost>;
 const pct = (x: number) => `${Math.round(x * 100)}%`;

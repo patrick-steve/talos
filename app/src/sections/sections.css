@@ -2,6 +2,7 @@
    Entrances move transform and opacity only, once, as a scene scrolls in ([data-in]); reduced motion shows the end. */
 .scene {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a long line wraps instead of widening the page */
   gap: var(--space-5);
   align-content: start;
 }
@@ -187,6 +188,10 @@
   gap: var(--space-4);
 }
 
+.scene .lane {
+  max-width: none;
+}
+
 .lane {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -271,6 +276,7 @@
 }
 
 .measured dt {
+  white-space: nowrap;
   font: var(--step-4) / 1 var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
@@ -408,7 +414,7 @@
   }
 
   .lane {
-    grid-template-columns: 16rem minmax(0, 1fr) 7rem;
+    grid-template-columns: 16rem minmax(0, 1fr) minmax(8rem, auto);
     grid-template-areas: "label track count";
   }
 
@@ -417,7 +423,7 @@
   }
 
   .measured-row {
-    grid-template-columns: 12rem minmax(0, 1fr);
+    grid-template-columns: 15rem minmax(0, 1fr);
     align-items: baseline;
   }
 

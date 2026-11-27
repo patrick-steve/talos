@@ -36,7 +36,8 @@ function solanaWord(m: M, s: StopState): string {
   if (s === "refused")
     return m.refused === "empty" ? "Not sent: the vault is empty" : "Not sent: the hour's cap is spent";
   if (s === "failed") return `Not sent: ${m.failed}`;
-  const word = s === "confirmed" ? "Confirmed" : s === "sent" ? "Sent" : "Waiting for the keeper";
+  const waiting = m.dryRun ? "Dry run: the keeper sends nothing" : "Waiting for the keeper";
+  const word = s === "confirmed" ? "Confirmed" : s === "sent" ? "Sent" : waiting;
   return m.amount ? `${word}, ${m.amount} USDC` : word;
 }
 
@@ -62,8 +63,10 @@ function Stop(p: {
       <h3>{p.name}</h3>
       <p className="stop-word">
         <StateGlyph state={GLYPH[p.state]} />
-        {p.word}
-        {p.at !== undefined && <span className="stop-at"> +{secs(p.at)}</span>}
+        <span>
+          {p.word}
+          {p.at !== undefined && <span className="stop-at"> +{secs(p.at)}</span>}
+        </span>
       </p>
       {p.children}
       {p.link && (
@@ -86,8 +89,9 @@ export function Moment({ m, hlUser, price, onClose, controls }: Props) {
   const liqs = [m.liqFrom, ...m.cuts.map((c) => c.liqPx)];
   const size = m.cuts.at(-1)?.sizeAfter ?? 1;
   // The liquidation line on a scale from just below its lowest point to the price, so each cut slides it left.
-  const lo = Math.min(...liqs) - (Math.max(price ?? m.liqFrom, m.liqFrom) - Math.min(...liqs)) * 0.6;
-  const hi = Math.max(price ?? m.liqFrom, m.liqFrom);
+  const top = Math.max(price ?? m.liqFrom, m.liqFrom);
+  const span = top - Math.min(...liqs) || 1;
+  const [lo, hi] = [Math.min(...liqs) - span * 0.8, top + span * 0.4];
   const x = (v: number) => (hi > lo ? ((v - lo) / (hi - lo)) * 100 : 0);
 
   useEffect(() => head.current?.focus(), []);
@@ -175,8 +179,10 @@ export function Moment({ m, hlUser, price, onClose, controls }: Props) {
             )}
           </p>
           <div className="liq-track" aria-hidden="true">
-            <span className="liq-mark" style={{ transform: `translateX(${x(liqs.at(-1)!)}%)` }} />
-            {price !== undefined && <span className="price-mark" style={{ transform: `translateX(${x(price)}%)` }} />}
+            <span className="liq-mark" data-label="liq" style={{ transform: `translateX(${x(liqs.at(-1)!)}%)` }} />
+            {price !== undefined && (
+              <span className="price-mark" data-label="price" style={{ transform: `translateX(${x(price)}%)` }} />
+            )}
           </div>
           <div className="size-row">
             <span>

@@ -38,6 +38,7 @@ test("the alarm opens the moment with every stop waiting", () => {
   const m = upTo("alarm").moment!;
   assert.equal(m.t0, T);
   assert.equal(m.liqFrom, 60);
+  assert.equal(m.dryRun, false);
   assert.deepEqual(stops(m), { solana: "waiting", circle: "waiting", hl: "waiting" });
   assert.equal(end(m), null);
 });
