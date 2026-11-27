@@ -1,0 +1,453 @@
+// /dashboard: the trader's protected positions. One card per reserve (the backup and its limits from Solana, the
+// position and the rescue log live from the keeper), the owner's withdraw and pause, and the sweep that brings USDC
+// back from Hyperliquid after a position closes. Every number comes from the chain or the keeper, never made up.
+import { useEffect, useState } from "react";
+import { PublicKey } from "@solana/web3.js";
+import { connectEvm, plainError, safeIcon, sweepToSolana, watchWallets, withdrawable } from "../hl/index.js";
+import type { Discovered, EvmWallet } from "../hl/index.js";
+import { Log } from "../sandbox/Log.js";
+import { Nav } from "../onboard/Nav.js";
+import {
+  ConnectSolana,
+  mintFor,
+  useOwnerActions,
+  useReserves,
+  useSolanaOwner,
+  useTalosConfig,
+  type ReserveView,
+  type TalosConfig,
+} from "../onboard/solana-port.js";
+import { useLive } from "./live.js";
+import {
+  allOf,
+  freshTick,
+  hlExplorer,
+  MAX_STREAM_RESERVES,
+  onlineState,
+  parseSweep,
+  parseUpTo,
+  solscan,
+  sweepBlocked,
+  type Badge,
+  type ReserveLive,
+} from "./model.js";
+
+const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+const usdc = (x: number) => `${x.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDC`;
+const px = (x?: number) => (x === undefined ? "–" : x.toLocaleString("en-US", { maximumSignificantDigits: 6 }));
+const pct = (x?: number) => (x === undefined ? "–" : `${(x * 100).toFixed(2)}%`);
+const units = (x: bigint) => Number(x) / 1e6;
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+// The nav pill's dot colours: green live, red offline, grey otherwise (dry run included: it will not act).
+const DOT: Record<Badge, string> = { online: "live", offline: "offline", dry: "connecting", waiting: "connecting" };
+
+function Alert({ text }: { text: string | null }) {
+  return text ? (
+    <p className="ob-error" role="alert">
+      {text}
+    </p>
+  ) : null;
+}
+
+export function Dashboard() {
+  const { config, error: configError } = useTalosConfig();
+  const { owner } = useSolanaOwner();
+  const { reserves, loading, error, refresh } = useReserves(owner ?? undefined);
+  const addresses = reserves.map((r) => r.address.toBase58());
+  const { live, health, reconnecting, now } = useLive(addresses, config);
+
+  // A `backup` event with a new vault means a rescue or a deposit moved it: read the chain again.
+  const vaults = addresses.map((a) => live[a]?.backup?.vault ?? "").join(",");
+  useEffect(() => {
+    if (vaults.replace(/,/g, "")) void refresh();
+  }, [vaults, refresh]);
+
+  return (
+    <div className="tm ob">
+      <Nav at="/dashboard" config={config} error={configError} />
+      <main className="ob-wrap db-wrap">
+        <h1>Your protected positions</h1>
+        <p className="ob-lede">The backup on Solana, what the keeper sees, and every rescue step as it happens.</p>
+        <Alert text={configError && `Can't load the keeper's settings: ${configError}`} />
+
+        {!owner ? (
+          <section className="tm-card ob-card" aria-labelledby="db-connect">
+            <h2 id="db-connect">Connect your Solana wallet</h2>
+            <p>The wallet that owns your backup reserves. Connecting asks for no signature.</p>
+            <ConnectSolana />
+          </section>
+        ) : error ? (
+          <Alert text={`Can't read your reserves: ${error}`} />
+        ) : !config || (loading && !reserves.length) ? (
+          <p className="ob-muted">Reading your reserves…</p>
+        ) : !reserves.length ? (
+          <section className="tm-card ob-card" aria-labelledby="db-none">
+            <h2 id="db-none">No protected positions yet</h2>
+            <p>This wallet holds no Talos reserve. Protect a Hyperliquid position in two signatures.</p>
+            <a className="tm-btn ob-primary" href="/app">
+              Protect a position
+            </a>
+          </section>
+        ) : (
+          <>
+            {reconnecting && (
+              <p className="ob-muted" role="status">
+                Live stream reconnecting…
+              </p>
+            )}
+            {reserves.map((r, i) => {
+              const a = r.address.toBase58();
+              const on = onlineState(health, a, live[a], now, i < MAX_STREAM_RESERVES);
+              const tick = freshTick(live[a], health, now);
+              return (
+                <ReserveCard key={a} r={r} live={live[a]} on={on} tick={tick} config={config} onChanged={refresh} />
+              );
+            })}
+            <SweepCard key={owner} owner={owner} config={config} />
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function ReserveCard(p: {
+  r: ReserveView;
+  live: ReserveLive | undefined;
+  on: ReturnType<typeof onlineState>;
+  tick: ReturnType<typeof freshTick>;
+  config: TalosConfig;
+  onChanged: () => Promise<void>;
+}) {
+  const { r, live, on, config } = p;
+  const a = r.address.toBase58();
+  const prm = r.account.params;
+  const side = prm.side === 1 ? "short" : "long";
+  const coin = r.coin ?? "Unknown market";
+  const t = p.tick; // only while fresh: a stale tick shows "–", never an old price
+  const { withdraw, setPaused } = useOwnerActions();
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<{ text: string; sig: string } | null>(null);
+  const parsed = parseUpTo(amount, r.vaultUsdc);
+  const h = `db-${a}`;
+
+  async function act(label: string, fn: () => Promise<string>, ok: string, clearAmount = false) {
+    setError(null);
+    setDone(null);
+    setBusy(label);
+    try {
+      const sig = await fn();
+      setDone({ text: ok, sig });
+      if (clearAmount) setAmount("");
+      await p.onChanged();
+    } catch (e) {
+      // The Solana layer already words its errors.
+      setError(message(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section className="tm-card db-card" aria-labelledby={h}>
+      <div className="db-head">
+        <h2 id={h}>
+          {coin} <span data-side={side}>{side}</span>
+        </h2>
+        {r.account.paused && <span className="db-badge">Paused</span>}
+        <span className="tm-conn db-online" data-c={DOT[on.badge]} aria-live="polite">
+          <i aria-hidden="true" />
+          {on.text}
+        </span>
+      </div>
+      {on.note && <p className="ob-muted db-note">{on.note}</p>}
+
+      <div className="tm-stats">
+        <div>
+          Mark<b>{px(t?.mark)}</b>
+        </div>
+        <div>
+          Liquidation<b className="tm-red">{px(t?.liqPx)}</b>
+        </div>
+        <div>
+          To liquidation<b>{pct(t?.distance)}</b>
+        </div>
+        <div>
+          Keeper's alarm<b>{px(t?.alarmPrice)}</b>
+        </div>
+      </div>
+
+      <dl className="ob-facts db-facts">
+        <dt>Backup</dt>
+        <dd>{usdc(r.vaultUsdc)}</dd>
+        <dt>Alarm on Solana</dt>
+        <dd>{px(Number(prm.alarmPriceE8) / 1e8)}</dd>
+        <dt>Per rescue</dt>
+        <dd>at most {usdc(units(prm.maxPerRescue))}</dd>
+        <dt>Per hour</dt>
+        <dd>
+          at most {usdc(units(prm.maxPerHour))}
+          {live?.backup && <span className="ob-muted"> · {usdc(live.backup.hourlyLeft)} left</span>}
+        </dd>
+        <dt>Trims</dt>
+        <dd>{prm.shrinkOptIn ? "on: 25% reduce-only when the backup can't cover it" : "off"}</dd>
+        <dt>Hyperliquid</dt>
+        <dd>
+          <a href={hlExplorer(r.account.hlRecipient, config.testnetHl)} target="_blank" rel="noreferrer">
+            {short(r.account.hlRecipient)}
+          </a>
+        </dd>
+        <dt>Reserve</dt>
+        <dd>
+          <a href={solscan("account", a, config.cluster)} target="_blank" rel="noreferrer">
+            {short(a)}
+          </a>
+        </dd>
+      </dl>
+
+      <h3 className="db-sub">Rescue log</h3>
+      <Log log={live?.log ?? []} empty="No rescue yet. Each step the keeper takes appears here as it happens." />
+
+      <form
+        className="ob-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (parsed.ok)
+            void act(
+              "Approve the withdrawal in your Solana wallet…",
+              () => withdraw(r.address, parsed.usdc),
+              `Withdrew ${parsed.text} USDC to your wallet.`,
+              true,
+            );
+        }}
+      >
+        <h3>Your backup</h3>
+        <div className="db-row">
+          <label className="ob-field">
+            <span>Withdraw (USDC)</span>
+            <input
+              inputMode="decimal"
+              placeholder={allOf(r.vaultUsdc)}
+              value={amount}
+              onChange={(e) => setAmount(e.target.value.trim())}
+              aria-describedby={`${h}-hint`}
+            />
+          </label>
+          <button
+            type="button"
+            className="tm-btn tm-btn--ghost ob-small"
+            disabled={busy !== null || r.vaultUsdc <= 0}
+            onClick={() => setAmount(allOf(r.vaultUsdc))}
+          >
+            Withdraw all
+          </button>
+        </div>
+        <p id={`${h}-hint`} className="ob-muted">
+          Back to this wallet. Withdrawals work while the reserve is paused.
+          {amount && !parsed.ok && ` ${parsed.why}`}
+        </p>
+        <div className="db-row">
+          <button type="submit" className="tm-btn ob-primary" disabled={busy !== null || !parsed.ok}>
+            Withdraw
+          </button>
+          <button
+            type="button"
+            className="tm-btn tm-btn--ghost"
+            disabled={busy !== null}
+            onClick={() =>
+              void act(
+                r.account.paused ? "Approve resuming in your Solana wallet…" : "Approve pausing in your Solana wallet…",
+                () => setPaused(r.address, !r.account.paused),
+                r.account.paused
+                  ? "Resumed: the keeper may rescue again."
+                  : "Paused: the keeper won't send this backup.",
+              )
+            }
+          >
+            {r.account.paused ? "Resume rescues" : "Pause rescues"}
+          </button>
+          <a className="tm-btn tm-btn--ghost" href="/app">
+            Add backup
+          </a>
+        </div>
+        {busy && <p className="ob-busy">{busy}</p>}
+        {done && (
+          <p className="db-ok" role="status">
+            {done.text}{" "}
+            <a href={solscan("tx", done.sig, config.cluster)} target="_blank" rel="noreferrer">
+              Transaction ↗
+            </a>
+          </p>
+        )}
+        <Alert text={error} />
+      </form>
+    </section>
+  );
+}
+
+interface Evm {
+  wallet: EvmWallet;
+  address: `0x${string}`;
+  name: string;
+}
+
+/** After closing a position: the trader's own wallet signs the withdrawal from Hyperliquid back to Solana. */
+function SweepCard({ owner, config }: { owner: string; config: TalosConfig }) {
+  const venue = config.testnetHl ? "testnet" : "mainnet";
+  const [wallets, setWallets] = useState<Discovered[] | null>(null);
+  const [evm, setEvm] = useState<Evm | null>(null);
+  const [free, setFree] = useState<number | null>(null);
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<{ amount: string; account: string } | null>(null);
+  const parsed = parseSweep(amount, free ?? 0);
+  const blocked = sweepBlocked(config);
+
+  useEffect(() => watchWallets(setWallets), []);
+
+  async function run(label: string, fn: () => Promise<void>) {
+    setError(null);
+    setBusy(label);
+    try {
+      await fn();
+    } catch (e) {
+      setError(plainError(e, venue));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const read = (address: `0x${string}`) =>
+    run("Reading your Hyperliquid balance…", async () => setFree(await withdrawable(address, config.testnetHl)));
+
+  const connect = (d: Discovered) =>
+    run(`Connecting ${d.info.name}…`, async () => {
+      const c = await connectEvm(d.provider);
+      setEvm({ ...c, name: d.info.name });
+      setFree(await withdrawable(c.address, config.testnetHl));
+    });
+
+  const sweep = () => {
+    if (!evm || !parsed.ok || blocked) return;
+    const text = parsed.text; // canonical: what the trader signs is exactly what the page shows
+    return run(`Approve the withdrawal in ${evm.name}…`, async () => {
+      const account = await sweepToSolana(
+        evm.wallet,
+        { owner: new PublicKey(owner), amount: text, mint: mintFor(config) },
+        config.testnetHl,
+      );
+      setSent({ amount: text, account: account.toBase58() });
+      setAmount("");
+      setFree(await withdrawable(evm.address, config.testnetHl));
+    });
+  };
+
+  return (
+    <section className="tm-card ob-card" aria-labelledby="db-sweep">
+      <h2 id="db-sweep">Bring USDC back to Solana</h2>
+      <p>
+        After you close a position, move what is left on Hyperliquid {venue} to this Solana wallet. You sign it on
+        Hyperliquid yourself: Talos's key can add margin, but it can't withdraw. Circle's relayer usually completes it
+        on Solana in about a minute.
+      </p>
+      {blocked ? (
+        <p className="ob-warn">{blocked}</p>
+      ) : !evm ? (
+        wallets === null ? (
+          <p className="ob-muted">Looking for wallets…</p>
+        ) : wallets.length === 0 ? (
+          <p className="ob-muted">
+            No EVM wallet found in this browser. Install MetaMask, Rabby or Phantom, then reload.
+          </p>
+        ) : (
+          <div className="ob-wallets">
+            {wallets.map((w) => (
+              <button
+                key={w.info.uuid}
+                type="button"
+                className={`tm-btn ${wallets.length === 1 ? "ob-primary" : "tm-btn--ghost"}`}
+                disabled={busy !== null}
+                onClick={() => connect(w)}
+              >
+                {safeIcon(w.info.icon) && (
+                  <img src={safeIcon(w.info.icon) ?? undefined} alt="" width={20} height={20} />
+                )}
+                Connect {w.info.name}
+              </button>
+            ))}
+          </div>
+        )
+      ) : (
+        <form
+          className="ob-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void sweep();
+          }}
+        >
+          <dl className="ob-facts">
+            <dt>From</dt>
+            <dd>
+              {evm.name} <code>{short(evm.address)}</code>
+            </dd>
+            <dt>Withdrawable</dt>
+            <dd>{free === null ? "–" : usdc(free)}</dd>
+            <dt>To</dt>
+            <dd>
+              your Solana wallet <code>{short(owner)}</code>
+            </dd>
+          </dl>
+          <div className="db-row">
+            <label className="ob-field">
+              <span>Amount (USDC)</span>
+              <input
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value.trim())}
+                aria-describedby="db-sweep-hint"
+              />
+            </label>
+            <button
+              type="button"
+              className="tm-btn tm-btn--ghost ob-small"
+              disabled={busy !== null || !free}
+              onClick={() => free && setAmount(allOf(free))}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              className="tm-btn tm-btn--ghost ob-small"
+              disabled={busy !== null}
+              onClick={() => read(evm.address)}
+            >
+              Refresh
+            </button>
+          </div>
+          <p id="db-sweep-hint" className="ob-muted">
+            Circle keeps a small fee (0.5 USDC on the withdrawals we checked) and Hyperliquid its own.
+            {config.testnetHl && " On testnet Talos has not run this path end to end."}
+            {amount && !parsed.ok && ` ${parsed.why}`}
+          </p>
+          <button type="submit" className="tm-btn ob-primary" disabled={busy !== null || !parsed.ok}>
+            Sign in {evm.name}
+          </button>
+        </form>
+      )}
+      {busy && <p className="ob-busy">{busy}</p>}
+      {sent && (
+        <p className="db-ok" role="status">
+          Hyperliquid accepted {sent.amount} USDC. It lands in{" "}
+          <a href={solscan("account", sent.account, config.cluster)} target="_blank" rel="noreferrer">
+            your USDC account ↗
+          </a>{" "}
+          once Circle's relayer completes it, usually in about a minute.
+        </p>
+      )}
+      <Alert text={error} />
+    </section>
+  );
+}

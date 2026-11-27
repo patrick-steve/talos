@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the public site into web-dist/ for a static host (Vercel): the landing (site/) at /, the React app's
-# /check.html, /app.html (the onboarding, served at /app) and the hashed /assets/*, and the app's own index.html as
-# sandbox.html, which vercel.json serves at /sandbox.
+# /check.html, /app.html (the onboarding, served at /app), /dashboard.html (served at /dashboard) and the hashed
+# /assets/*, and the app's own index.html as sandbox.html, which vercel.json serves at /sandbox.
 # The keeper stays on its own server; the app reaches it at VITE_KEEPER_URL (default: the Azure box's /api).
 set -euo pipefail
 cd "$(dirname "$0")/.."

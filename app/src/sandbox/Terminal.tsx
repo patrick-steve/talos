@@ -5,6 +5,7 @@
 // stream; when it is offline the page says so and shows nothing made up.
 import { useEffect, useReducer, useState } from "react";
 import { connect, KEEPER_URL, press } from "./keeper";
+import { Log } from "./Log";
 import {
   end,
   initial,
@@ -13,7 +14,6 @@ import {
   stops,
   type Backup,
   type End,
-  type LogItem,
   type Moment,
   type State,
   type StopState,
@@ -27,7 +27,6 @@ const usd = (x?: number) => (x === undefined ? "–" : `$${x.toFixed(2)}`);
 const usdc = (x: number) => `${x.toFixed(2)} USDC`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const secs = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
-const clock = (t: number) => new Date(t).toTimeString().slice(0, 8);
 
 const REFUSED = {
   empty: "the vault is empty",
@@ -264,35 +263,6 @@ function BackupCard({ b }: { b?: Backup }) {
         </div>
       )}
     </section>
-  );
-}
-
-function Log({ log }: { log: LogItem[] }) {
-  if (!log.length)
-    return <p className="tm-empty">The keeper's steps appear here as they happen. Press Crash to start one.</p>;
-  return (
-    <ol className="tm-log">
-      {[...log].reverse().map((i) => {
-        const href = i.href;
-        return (
-          <li key={`${i.first ?? i.t}-${i.k}-${i.text}`} data-tone={i.tone}>
-            <span>{clock(i.t)}</span>
-            <span className="tm-dt">{i.sinceAlarm !== undefined ? secs(i.sinceAlarm) : ""}</span>
-            <span>
-              <b>{i.k}</b> {i.text}
-              {i.n && i.n > 1 && <span className="tm-n"> ×{i.n}</span>}
-            </span>
-            {href ? (
-              <a href={href} target="_blank" rel="noreferrer">
-                {i.link === "solana" ? "Solana" : i.link === "circle" ? "Iris" : "Hyperliquid"} ↗
-              </a>
-            ) : (
-              <span />
-            )}
-          </li>
-        );
-      })}
-    </ol>
   );
 }
 
@@ -548,7 +518,7 @@ export function Terminal() {
               happens.
             </p>
           )}
-          <Log log={s.log} />
+          <Log log={s.log} empty="The keeper's steps appear here as they happen. Press Crash to start one." />
         </section>
         <Proven />
       </main>
