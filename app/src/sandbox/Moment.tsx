@@ -87,12 +87,13 @@ export function Moment({ m, hlUser, price, onClose, controls }: Props) {
   const st = stops(m);
   const l = links(m.sig, hlUser);
   const liqs = [m.liqFrom, ...m.cuts.map((c) => c.liqPx)];
-  const size = m.cuts.at(-1)?.sizeAfter ?? 1;
+  const cut = m.cuts.at(-1);
+  const size = cut?.sizeAfter ?? 1;
   // The liquidation line on a scale from just below its lowest point to the price, so each cut slides it left.
   const top = Math.max(price ?? m.liqFrom, m.liqFrom);
   const span = top - Math.min(...liqs) || 1;
   const [lo, hi] = [Math.min(...liqs) - span * 0.8, top + span * 0.4];
-  const x = (v: number) => (hi > lo ? ((v - lo) / (hi - lo)) * 100 : 0);
+  const x = (v: number) => ((v - lo) / (hi - lo)) * 100;
 
   useEffect(() => head.current?.focus(), []);
   useEffect(() => {
@@ -105,11 +106,12 @@ export function Moment({ m, hlUser, price, onClose, controls }: Props) {
     solana: solanaWord(m, st.solana),
     circle: st.circle === "burned" ? "Burned for a fast transfer" : "Waiting for the burn",
     hl:
-      { credited: `Credited${m.usdc ? `, ${m.usdc.toFixed(2)} USDC` : ""}`, pending: "Pending (testnet issue)" }[
-        st.hl as "credited" | "pending"
-      ] ?? "Waiting for the credit",
+      st.hl === "credited"
+        ? `Credited${m.usdc ? `, ${m.usdc.toFixed(2)} USDC` : ""}`
+        : st.hl === "pending"
+          ? "Pending (testnet issue)"
+          : "Waiting for the credit",
   };
-  const cut = m.cuts.at(-1);
   // One line for screen readers: the furthest step reached.
   const latest = cut
     ? `Cut 25%, size ${pct(cut.sizeAfter)}`
