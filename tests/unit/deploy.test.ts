@@ -64,3 +64,18 @@ test("/ is the static landing, /sandbox and the app's own files the built app, b
   assert.ok(ci > 0 && build > ci, "npm ci, then the build, for app/");
   assert.ok(build < script.indexOf("mv /opt/talos/app.new /opt/talos/app"), "built before the swap-in");
 });
+
+test("/app is the onboarding page on both hosts: Caddy rewrites to app.html, Vercel too, and vite builds it", () => {
+  assert.match(
+    caddy,
+    /@onboard path \/app \/app\/\*\s+handle @onboard \{\s+root \* \/opt\/talos\/app\/app\/dist\s+rewrite \* \/app\.html/,
+  );
+  const vercel = JSON.parse(read("deploy/vercel.json")) as { rewrites: { source: string; destination: string }[] };
+  const to = Object.fromEntries(vercel.rewrites.map((r) => [r.source, r.destination]));
+  assert.equal(to["/app"], "/app.html");
+  assert.equal(to["/app/:path*"], "/app.html", "deep links, as Caddy's /app/*");
+  assert.equal(to["/sandbox"], "/sandbox.html");
+  const web = read("scripts/build-web.sh");
+  assert.match(web, /cp app\/dist\/index\.html web-dist\/sandbox\.html/, "index.html no longer takes app.html's name");
+  assert.match(read("app/vite.config.ts"), /input: \[[^\]]*"app\.html"/);
+});

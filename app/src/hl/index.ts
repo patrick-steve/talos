@@ -1,0 +1,17 @@
+// The Hyperliquid side of onboarding: EVM wallet discovery and connect, the agent approval, positions, sign-up.
+export { addDiscovered, safeIcon, watchWallets, type Discovered, type Eip1193, type WalletInfo } from "./discover.js";
+export { plainError } from "./errors.js";
+export { positionRows, type PositionRow } from "./rows.js";
+export {
+  getConfig,
+  KeeperError,
+  needsNewOffer,
+  register,
+  requestOffer,
+  signUp,
+  type AgentOffer,
+  type Registered,
+  type SignUpStep,
+  type TalosConfig,
+} from "./signup.js";
+export { approveTalos, connectEvm, readPositions, type EvmWallet } from "./venue.js";

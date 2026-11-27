@@ -63,6 +63,7 @@ it exists and how it was checked.
 - [F-31](prd/F-31-keeper-signup.md): keeper sign-up: an agent per trader in an encrypted store, the approval checked on Hyperliquid, reserves found on chain.
 - [F-34](prd/F-34-keeper-dashboard.md): keeper side of the dashboard: the event stream filtered per reserve, a bounded history per reserve, and `GET /health`.
 - [F-32](prd/F-32-solana-wallet.md): the app's Solana side: wallet connect, the keeper's config, protect in one transaction, the owner's reserves, withdraw and pause.
+- [F-33](prd/F-33-hl-onboarding.md): onboarding at /app: connect both wallets, approve the Talos agent, pick a position and fund its backup.
 - [F-25](prd/F-25-design-system-v2.md): design system v2: chart layer, gauge outcomes and size, form tokens, bounded motion, small logo.
 - [F-23](prd/F-23-address-check.md): "Would Talos have saved you?" check, replaying an address's real liquidations.
 - [F-24](prd/F-24-landing-rest-sandbox.md): landing scenes 7-12, the /sandbox rescue moment, and the app served from the server.
