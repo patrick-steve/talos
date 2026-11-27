@@ -9,7 +9,8 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ComputeBudgetProgram, Connection, Keypair, PublicKey, Transaction, type Signer } from "@solana/web3.js";
-import { quoteMaxFee } from "../../sdk/src/cctp.js";
+import { forwardStatus, quoteMaxFee } from "../../sdk/src/cctp.js";
+import { IRIS_TESTNET } from "../../sdk/src/sweep.js";
 import { PROGRAM_ID, decodeReserve, mockPricePda, rescueIx, reservePda, vaultAta } from "../../sdk/src/program.js";
 import { loadConfig } from "./config.js";
 import { startEvents } from "./events.js";
@@ -144,6 +145,8 @@ const watchers = positions.map((p) => {
     dryRun,
     sandbox: !!sb,
     simCut: sb?.cut,
+    simCredit:
+      sb && cfg.testnetHl ? { forward: (sig) => forwardStatus(sig, IRIS_TESTNET), topUp: sb.topUp } : undefined,
     testnetHl: cfg.testnetHl,
   });
   // The terminal shows the backup and its limits: read once now, then every BACKUP_MS (emitted only on change).

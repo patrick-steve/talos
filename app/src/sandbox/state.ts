@@ -26,6 +26,8 @@ export interface Moment {
   credited?: number;
   amount?: number; // USDC sent
   usdc?: number; // USDC credited
+  simulated?: boolean; // the sandbox credit: Circle's forward is real, the HyperCore credit is simulated (F-29)
+  forwardTx?: string; // Circle's HyperEVM forward tx
   sig?: string;
   creditPending: boolean; // the keeper gave up waiting for the testnet credit
   refused?: "cap" | "empty" | "lifetime"; // the backup could not pay: hourly cap spent, vault empty, or the testnet
@@ -147,6 +149,9 @@ function gauge(s: State, e: KeeperEvent): State {
       return { ...s, reserve: 0 };
     case "shrunk":
       return { ...s, size: Number(e.sizeAfter), liqPx: Number(e.liqPx) };
+    case "hl_credited":
+      // A simulated credit moves the test position's line; the next tick then agrees, so it is not read as a reset.
+      return e.liqPx === undefined ? s : { ...s, liqPx: Number(e.liqPx), reserve: 1 };
   }
   return s;
 }
@@ -183,7 +188,16 @@ function step(s: State, e: KeeperEvent): State {
     case "solana_confirmed":
       return { ...s, moment: { ...n, confirmed: at, sig: typeof e.sig === "string" ? e.sig : m.sig } };
     case "hl_credited":
-      return { ...s, moment: { ...n, credited: at, usdc: num(e.usdc) } };
+      return {
+        ...s,
+        moment: {
+          ...n,
+          credited: at,
+          usdc: num(e.usdc),
+          simulated: e.simulated === true,
+          forwardTx: typeof e.forwardTxHash === "string" ? e.forwardTxHash : undefined,
+        },
+      };
     case "refused_cap":
     case "reserve_empty":
       if (m.refused) return s; // it repeats on every tick between cuts: the first one is the step
@@ -273,12 +287,14 @@ export function describe(e: KeeperEvent): Omit<LogItem, "t" | "sinceAlarm"> | nu
     case "solana_confirmed":
       return { tone: "talos", k: "Solana confirmed", text: "burned through Circle's CCTP V2", link: "solana" };
     case "hl_credited":
-      return {
-        tone: "ok",
-        k: "credited",
-        text: `${money(Number(e.usdc ?? 0))} on your Hyperliquid balance`,
-        link: "hl",
-      };
+      return e.simulated === true
+        ? {
+            tone: "ok",
+            k: "credited (simulated)",
+            text: `${money(Number(e.usdc ?? 0))} added to the test position; Circle's forward is real`,
+            link: "circle",
+          }
+        : { tone: "ok", k: "credited", text: `${money(Number(e.usdc ?? 0))} on your Hyperliquid balance`, link: "hl" };
     case "refused_cap":
       return {
         tone: "warn",

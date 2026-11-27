@@ -98,6 +98,17 @@ export class Sandbox {
     return { sizeBefore, sizeAfter: this.size, liqPx: this.liqPx };
   };
 
+  /** A simulated credit of `usdc` added to the position's margin: the liquidation price moves away by usdc / size in
+   *  coin, where the position holds marginUsdc between its start price and its configured liqPx. Ignores
+   *  maintenance margin and fees, like the cut. */
+  topUp = (usdc: number) => {
+    const { side, startPrice, liqPx: liq0, marginUsdc = 10 } = this.s;
+    const coin = (marginUsdc / Math.abs(startPrice - liq0)) * this.size; // the position in coin units
+    const move = usdc / coin;
+    this.liqPx = Number((side === "long" ? this.liqPx - move : this.liqPx + move).toFixed(4));
+    return { liqPx: this.liqPx };
+  };
+
   /** Just inside the alarm: half the coin's floor away from the current liquidation price, on the danger side. */
   crash() {
     const d = floorFor(this.c.coin) / 2;

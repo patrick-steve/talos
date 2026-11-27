@@ -1,7 +1,7 @@
 // Rescue executor, the Watcher's onAlarm hook: sizes the rescue, sends it with a fresh Pyth price (one in flight),
 // waits for the HyperCore credit, tops up isolated margin and, opt-in, shrinks. Every side effect goes through deps.
 import type { PublicKey } from "@solana/web3.js";
-import { fastFeeFor, type FeeQuote } from "../../sdk/src/cctp.js";
+import { fastFeeFor, type FeeQuote, type ForwardStatus } from "../../sdk/src/cctp.js";
 import { SIDE_LONG, type ReserveAccount, type ReserveParams } from "../../sdk/src/program.js";
 import type { WatchConfig } from "./config.js";
 import type { Emit } from "./events.js";
@@ -62,9 +62,17 @@ export interface RescuerDeps {
   /** Sandbox only: cuts the simulated position (Sandbox.cut) in place of the agent's reduce-only order. */
   simCut?: (fraction: number, mark: number) => { sizeBefore: number; sizeAfter: number; liqPx: number } | null;
   testnetHl?: boolean; // a missing credit then gets TESTNET_CREDIT_HINT
+  /** Sandbox only: Hyperliquid testnet does not credit CCTP deposits (hyperliquid-dex/node#177), so once Iris says
+   *  Circle's forward is COMPLETE the credit is simulated on the position (Sandbox.topUp) instead of awaited. */
+  simCredit?: {
+    forward: (sig: string) => Promise<ForwardStatus | null>;
+    topUp: (usdc: number) => { liqPx: number };
+  };
 }
 
 export const SANDBOX_NOTE = "simulated position; the credit is real on Hyperliquid testnet";
+export const SIM_CREDIT_NOTE =
+  "simulated credit: Circle's forward to HyperCore is real and COMPLETE; Hyperliquid testnet drops CCTP credits (hyperliquid-dex/node#177)";
 export const SIM_CUT_NOTE = "simulated cut: no venue order; liqPx ignores maintenance margin and fees";
 /** Circle's testnet forwarder silently drops credits to addresses with no mainnet state (docs/sandbox.md). */
 export const TESTNET_CREDIT_HINT = "on testnet the address may lack Hyperliquid mainnet state, see docs/sandbox.md";
@@ -317,6 +325,8 @@ export class Rescuer {
       return emit({ type: "rescue_failed", reserve, error: lastError, attempts: MAX_ATTEMPTS });
     }
 
+    if (this.d.simCredit) return this.simulateCredit(line, amount, stamp);
+
     const credit = await this.waitForCredit(firstT1 - CREDIT_LOOKBACK_MS, amount - worstFee);
     if (!credit) {
       line.error = `no HyperCore credit within ${CREDIT_TIMEOUT_MS / 1000} s`;
@@ -340,6 +350,37 @@ export class Rescuer {
       line.margin = "none";
       line.error = "isolated position but no agent key: the credit sits in the free balance";
       emit({ type: "error", reserve, error: line.error });
+    }
+  }
+
+  /** Sandbox: waits for Circle's forward (real), then credits the simulated position with what Circle delivered. */
+  private async simulateCredit(
+    line: RescueLogLine,
+    amount: bigint,
+    stamp: (type: Step, t: number, extra?: Record<string, unknown>) => void,
+  ) {
+    const { simCredit, now, sleep, emit } = this.d;
+    const deadline = now() + CREDIT_TIMEOUT_MS;
+    for (;;) {
+      const f = await simCredit!.forward(line.sig!).catch(() => null);
+      if (f?.state === "COMPLETE" && f.txHash) {
+        const usdc = Number(amount - (f.feeExecuted ?? 0n)) / 1e6;
+        const { liqPx } = simCredit!.topUp(usdc);
+        line.credited = usdc;
+        line.margin = "none";
+        const extra = { usdc, simulated: true, forwardTxHash: f.txHash, liqPx, note: SIM_CREDIT_NOTE };
+        stamp("hl_credited", now(), extra);
+        stamp("margin_added", now(), { ...extra, sandbox: true });
+        return;
+      }
+      if (f?.state === "FAILED" || now() >= deadline) {
+        line.error =
+          f?.state === "FAILED"
+            ? "Circle's forward to HyperCore FAILED"
+            : `no Circle forward within ${CREDIT_TIMEOUT_MS / 1000} s`;
+        return emit({ type: "error", reserve: line.reserve, error: line.error, sig: line.sig });
+      }
+      await sleep(CREDIT_POLL_MS);
     }
   }
 

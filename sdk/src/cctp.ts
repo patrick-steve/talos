@@ -119,6 +119,29 @@ export function maxFeeFor(amount: bigint, bps: number, forwardFeeHigh: bigint): 
   return (fastFeeFor(amount, bps, forwardFeeHigh) * 12n + 9n) / 10n;
 }
 
+/** Iris's view of one Solana burn: whether Circle forwarded it to HyperCore, its HyperEVM forward tx and its fee. */
+export interface ForwardStatus {
+  state?: string; // forwardState: PENDING, COMPLETE, FAILED
+  txHash?: string;
+  feeExecuted?: bigint;
+}
+
+interface IrisMessage {
+  forwardState?: string;
+  forwardTxHash?: string;
+  decodedMessage?: { decodedMessageBody?: { feeExecuted?: string } };
+}
+
+/** Polls nothing: one read of `/v2/messages` for a Solana burn. Null until Iris has seen it (or on a failed read). */
+export async function forwardStatus(sig: string, iris = IRIS_MAINNET): Promise<ForwardStatus | null> {
+  const res = await fetch(`${iris}/v2/messages/${SOLANA_DOMAIN}?transactionHash=${sig}`).catch(() => null);
+  if (!res?.ok) return null;
+  const m = ((await res.json()) as { messages?: IrisMessage[] }).messages?.[0];
+  if (!m) return null;
+  const fee = m.decodedMessage?.decodedMessageBody?.feeExecuted;
+  return { state: m.forwardState, txHash: m.forwardTxHash, feeExecuted: fee === undefined ? undefined : BigInt(fee) };
+}
+
 /** One row of Iris `/v2/burn/USDC/fees`; `forwardFee` is `{low, med, high}` today, a number in older responses. */
 interface IrisFeeRow {
   finalityThreshold: number;

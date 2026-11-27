@@ -147,6 +147,18 @@ move, not the venue's exact number. No cut has run live on Hyperliquid.
 | The trigger (the `MockPrice` a button sets)   | The CCTP V2 burn, the attestation and the testnet perps credit    |
 | No venue order: the agent key is never loaded | The `shrinkOptIn` flag the keeper reads from the on-chain reserve |
 
+## The credit is simulated (F-29)
+
+Hyperliquid testnet does not credit CCTP deposits right now, even to a recipient that meets Circle's documented
+conditions: Iris reports the message complete and the HyperEVM forward succeeds, but HyperCore never credits it
+([hyperliquid-dex/node#177](https://github.com/hyperliquid-dex/node/issues/177), open, no maintainer reply; see also
+[#138](https://github.com/hyperliquid-dex/node/issues/138)). So in sandbox mode on testnet the keeper does not wait on
+the Hyperliquid ledger. It polls Iris for the burn until `forwardState` is `COMPLETE` (real), then adds the amount
+Circle delivered (amount less `feeExecuted`) to the simulated position's margin (`Sandbox.topUp`, which moves `liqPx`
+by `usdc / coin held`) and emits `hl_credited` with `simulated: true`, `forwardTxHash` and the new `liqPx`. The
+terminal says "Credited (simulated)" and links Circle's record of the forward. A `FAILED` forward, or none within
+120 s, is an `error` and nothing is credited. The mainnet path is unchanged: it waits for the real ledger credit.
+
 ## Recipient must exist on Hyperliquid mainnet
 
 Circle's [CCTP on HyperCore](https://developers.circle.com/cctp/concepts/cctp-on-hypercore) page, "Testnet recipient
