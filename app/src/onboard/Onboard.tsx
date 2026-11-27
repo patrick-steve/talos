@@ -15,12 +15,19 @@ import {
   type Discovered,
   type EvmWallet,
   type PositionRow,
-  type TalosConfig,
 } from "../hl/index.js";
 import { KEEPER_URL } from "../sandbox/keeper.js";
 import { APPROVAL_COPY, MIN_BACKUP_USDC, SIGN_UP_PROGRESS, STEPS } from "./copy.js";
 import { nextAction, parseAmount, sessionFor, stepOf, type Session } from "./flow.js";
-import { ConnectSolana, useProtect, useSolanaOwner, useTalosConfig, type ProtectResult } from "./solana-port.js";
+import {
+  ConnectSolana,
+  previewAlarm,
+  useProtect,
+  useSolanaOwner,
+  useTalosConfig,
+  type ProtectResult,
+  type TalosConfig,
+} from "./solana-port.js";
 
 interface Evm {
   wallet: EvmWallet;
@@ -29,6 +36,7 @@ interface Evm {
 }
 
 interface Done extends ProtectResult {
+  owner: string; // the Solana wallet that signed it: another wallet never sees this screen
   row: PositionRow;
   amount: number;
   shrink: boolean;
@@ -82,12 +90,13 @@ export function Onboard() {
   const [pick, setPick] = useState<PositionRow | null>(null);
   const [amount, setAmount] = useState("");
   const [shrink, setShrink] = useState(true);
-  const [done, setDone] = useState<Done | null>(null);
+  const [doneAny, setDone] = useState<Done | null>(null);
 
   useEffect(() => watchWallets(setWallets), []);
 
   // A sign-up counts only for the wallets it was made with: another Solana owner starts the Hyperliquid step again.
   const session = sessionFor(stored, owner, evm?.address ?? null);
+  const done = doneAny && doneAny.owner === owner ? doneAny : null;
   const step = stepOf(owner, session, done !== null);
 
   // Name the agent as soon as both wallets are known, so its address and expiry show before the wallet prompt.
@@ -104,13 +113,17 @@ export function Onboard() {
   }, [evm, owner, session, venue]);
 
   /** Runs one wallet or network action with a progress line; any failure lands in the step's alert, in plain words. */
-  async function run(label: string, fn: () => Promise<void>) {
+  async function run(
+    label: string,
+    fn: () => Promise<void>,
+    explain: (e: unknown) => string = (e) => plainError(e, venue),
+  ) {
     setError(null);
     setBusy(label);
     try {
       await fn();
     } catch (e) {
-      setError(plainError(e, venue));
+      setError(explain(e));
     } finally {
       setBusy(null);
     }
@@ -170,18 +183,23 @@ export function Onboard() {
     const row = pick;
     const liqPx = pick.liqPx;
     const usdc = parsed.usdc;
-    return run("Approve the transaction in your Solana wallet…", async () => {
-      const r = await protect({
-        coin: row.coin,
-        side: row.side,
-        hlUser: evm.address.toLowerCase() as `0x${string}`,
-        liqPx,
-        mark: row.mark,
-        amountUsdc: usdc,
-        shrink,
-      });
-      setDone({ ...r, row, amount: usdc, shrink });
-    });
+    return run(
+      "Approve the transaction in your Solana wallet…",
+      async () => {
+        const r = await protect({
+          coin: row.coin,
+          side: row.side,
+          hlUser: evm.address.toLowerCase() as `0x${string}`,
+          liqPx,
+          mark: row.mark,
+          amountUsdc: usdc,
+          shrink,
+        });
+        setDone({ ...r, owner: session.owner, row, amount: usdc, shrink });
+        // The Solana layer already words its errors; the Hyperliquid mapper would misread some of them.
+      },
+      (e) => (e instanceof Error ? e.message : String(e)),
+    );
   };
 
   return (
@@ -395,6 +413,14 @@ export function Onboard() {
                     </small>
                   </span>
                 </label>
+                {pick.liqPx !== null &&
+                  previewAlarm({ coin: pick.coin, side: pick.side, liqPx: pick.liqPx, mark: pick.mark })
+                    .alarmCrossed && (
+                    <p className="ob-warn" role="alert">
+                      For a new reserve, this position is already inside the alarm zone, so the keeper will send the
+                      backup as soon as the reserve opens.
+                    </p>
+                  )}
                 <button type="submit" className="tm-btn ob-primary" disabled={busy !== null || pending || !parsed.ok}>
                   Fund the backup on Solana
                 </button>
@@ -410,8 +436,14 @@ export function Onboard() {
           <section className="tm-card ob-card" aria-labelledby="ob-done">
             <h2 id="ob-done">Protected</h2>
             <p>
-              Your {done.row.coin} {done.row.side} has a {done.amount} USDC backup
-              {done.shrink ? ", with trims on" : ""}. The keeper picks it up within a minute.
+              {done.created
+                ? `Your ${done.row.coin} ${done.row.side} has a ${done.amount} USDC backup${done.shrink ? ", with trims on" : ""}.`
+                : `Added ${done.amount} USDC to your ${done.row.coin} ${done.row.side} backup (its trim setting is unchanged).`}
+              {done.unpaused && " The reserve was paused; this resumed it."}
+              {done.alarmMoved && " Its alarm moved closer to the price."}{" "}
+              {done.alarmCrossed
+                ? "The position is already inside the alarm zone, so the keeper may send the backup now."
+                : "The keeper picks it up within a minute."}
             </p>
             <dl className="ob-facts">
               <dt>Reserve</dt>

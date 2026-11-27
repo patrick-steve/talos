@@ -19,6 +19,10 @@
 .ob-muted {
   color: var(--tm-muted);
 }
+/* Amber is the alarm line: the position is already past it. */
+.ob-warn {
+  color: var(--tm-amber);
+}
 .ob code {
   font: 400 14px/20px var(--tm-mono);
 }
@@ -228,4 +232,21 @@
     padding: 8px;
     font-size: 12px;
   }
+}
+/* The wallet layer's connect button is step 1's one primary action: give it the primary look and the modal our font. */
+.ob .solana-button {
+  height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #2a5ff0;
+  color: #fff;
+  font: 600 16px/24px var(--tm-font);
+}
+.ob .solana-button:hover:not(:disabled) {
+  background: #2453d6;
+}
+.wallet-adapter-modal,
+.wallet-adapter-modal * {
+  font-family: var(--tm-font);
 }

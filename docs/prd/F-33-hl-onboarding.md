@@ -26,7 +26,7 @@ this page nobody outside the team can be protected. Users: traders, and judges t
   plain words. Testnet or mainnet from `/api/config` `testnetHl`.
 - `app/app.html` + `app/src/onboard/`: the page, a step bar (1 Solana, 2 Hyperliquid, 3 Protect), one primary action
   per step, the trim toggle (default on) passed as `shrink`.
-- `app/src/onboard/solana-port.ts`: the only line to F-32's `app/src/solana/`, with a stand-in until it merges.
+- `app/src/onboard/solana-port.ts`: the only line to F-32's `app/src/solana/` (a re-export since F-36).
 - Routing: a Caddy `/app` route, the Vercel rewrite, `build-web.sh` (the sandbox page is now `sandbox.html` there, so
   `app.html` is free), the vite input.
 
