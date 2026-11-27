@@ -30,6 +30,41 @@ each new client and listed at `GET /recent`. Non-tick events are also appended t
 by git), one JSON object per line. Every event has `type`, `t` (ms since epoch) and `reserve` (the reserve PDA, base58);
 bigints are sent as strings.
 
+| Route                          | Answer                                                                                                                                                                      |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /events`                  | SSE of every event; replays the latest `watching` and `backup` of each reserve not already in the history, then the last 500 non-tick events                                |
+| `GET /events?reserve=<base58>` | SSE of only that reserve's events, `tick` included; replays its latest `watching` and `backup` (when no longer in its history), then its last 100 non-tick events           |
+| `GET /recent`                  | the last 500 non-tick events, JSON array                                                                                                                                    |
+| `GET /recent?reserve=<base58>` | that reserve's replay, exactly as `/events?reserve=` sends it, JSON array                                                                                                   |
+| `GET /health`                  | `{ ok: true, now, uptimeSecs, tickMs, positions: [{ reserve, coin, hlUser, lastTickMs, lastTickAgeSecs, warm, dryRun, sandbox }] }`; `?reserve=` keeps only those positions |
+
+The `reserve` filter: repeat the parameter for several reserves (`?reserve=A&reserve=B`, at most 20; a comma list is
+not accepted). Their histories are merged in emission order, each reserve's sticky events first. Each value must be a
+base58 public key (32 bytes); anything else, or an empty value, is a 400 with `{ error }`. A valid reserve the keeper
+has never heard from gives an empty replay (`/health`: no position), not an error. Events with an empty `reserve`
+(discovery errors, `registered`) appear only on the unfiltered stream.
+
+**History bound.** The unfiltered history is the last 500 events across all reserves. Each reserve also keeps its
+own last 100 non-tick events, so a noisy reserve never evicts another's. Every event, `tick` included, marks its reserve as
+heard from; once more than 256 reserves have a history, the unwatched one heard from longest ago is dropped. A watched position's history is never dropped (the keeper pins every reserve in
+its live map), ticking or not, so reserves made to name the keeper (one `unwatched` each) cannot push it out. The
+latest `watching` and `backup` per reserve are kept apart from that bound and dropped only when the keeper stops
+watching the position (`events.forget`); only watched positions emit them, so they number at most two per watched
+position. Events with an empty `reserve` keep no per-reserve history. Worst case 100 events per reserve for 256 reserves
+(more only if more than 256 positions are watched), shared with the global history where they overlap.
+
+The unfiltered replay is the sticky events not already in the last 500 (grouped per reserve, reserves in the order
+their first `watching` or `backup` arrived, `watching` before `backup`), then the last 500. Before F-34 the sticky
+events came in the order each was first stored, and a stopped position's stayed for good.
+
+**Liveness.** `/health` is for the dashboard's "keeper online": `lastTickMs` is the last tick whose read of the
+position and mark succeeded (with or without an open position, and whether or not it emitted a `tick` event), and
+`lastTickAgeSecs` is `(now - lastTickMs) / 1000`, both `null` before the first good read. Ticks run every `tickMs`
+(1000 ms by default, in the answer); a read slower than a tick skips that tick, and a failed read leaves `lastTickMs`
+alone, so the age grows when the keeper is down or the venue unreachable. The threshold is the UI's (for example
+online while the age is under 10 s). It tracks one number per watcher and adds nothing to the log or the replay.
+Everything in it is already public in the `watching` event; no agent address or key appears.
+
 | Type              | When                                           | Payload                                                             |
 | ----------------- | ---------------------------------------------- | ------------------------------------------------------------------- |
 | `watching`        | keeper start, once per position                | `hlUser`, `coin`, `dryRun`                                          |
@@ -63,7 +98,8 @@ Rescue events (`keeper/src/rescue.ts`). The four timed ones carry `secondsSinceA
 no longer, watched.
 
 `startEvents(port, logFile, routes, gets)` also takes POST routes (JSON body up to 10 kB) and GET routes (no body). Each
-route gets `{ ip }`, the caller's address. A thrown `HttpError` answers with its own status (429 for a rate limit); any
+route gets `{ ip, query }`, the caller's address and the URL's search parameters (`reserveFilter(query)` reads and
+validates `?reserve=`). A thrown `HttpError` answers with its own status (429 for a rate limit); any
 other throw, or bad JSON, answers 400; both with `{ error }`. `OPTIONS` answers 204, and every response carries CORS
 for any origin, allowing `GET` and `POST` with a `content-type` header. The keeper registers `/crash`, `/reset` and `/price` (body
 `{ price, reserve? }`) for sandbox positions; see [sandbox.md](sandbox.md#keeper-side).

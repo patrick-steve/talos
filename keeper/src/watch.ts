@@ -23,8 +23,20 @@ export interface WatcherDeps {
   sandbox?: boolean; // the mark is a price we set, so its volatility means nothing: floor only, no warm-up
 }
 
+/** What `GET /health` shows of one watcher: all of it already public in its `watching` event, plus liveness. */
+export interface WatcherStatus {
+  reserve: string;
+  coin: string;
+  hlUser: string;
+  lastTickMs: number | null; // the last tick whose read succeeded, whether or not it emitted a `tick` event
+  warm: boolean;
+  dryRun: boolean;
+  sandbox: boolean;
+}
+
 export class Watcher {
   readonly reserve: string;
+  private lastTickMs: number | null = null;
   private readonly vol = new EwmaVol();
   private hadPosition = false;
   private inAlarm = false;
@@ -39,6 +51,19 @@ export class Watcher {
     deps.emit({ type: "watching", reserve: this.reserve, hlUser: c.hlUser, coin: c.coin, dryRun: deps.dryRun });
   }
 
+  status(): WatcherStatus {
+    const { c, deps } = this;
+    return {
+      reserve: this.reserve,
+      coin: c.coin,
+      hlUser: c.hlUser,
+      lastTickMs: this.lastTickMs,
+      warm: this.vol.warm,
+      dryRun: deps.dryRun,
+      sandbox: !!deps.sandbox,
+    };
+  }
+
   /** Never rejects: a bad read or a bad mark becomes an `error` event and the next tick runs as usual. */
   async tick(nowMs = Date.now()) {
     const { emit, dryRun, onAlarm } = this.deps;
@@ -48,6 +73,7 @@ export class Watcher {
     try {
       this.reading = true;
       const { pos, mark } = await this.deps.read().finally(() => (this.reading = false));
+      this.lastTickMs = nowMs; // one number per watcher: liveness without logging the per-second ticks
       this.vol.update(mark, nowMs);
       if (!pos) {
         if (this.hadPosition) emit({ type: "position_closed", reserve, t: nowMs });
