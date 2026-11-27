@@ -7,7 +7,6 @@ import { createHash } from "node:crypto";
 import { PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import {
-  HOOK_MAGIC,
   HYPEREVM_DOMAIN,
   IRIS_MAINNET,
   MESSAGE_TRANSMITTER_V2,
@@ -17,6 +16,9 @@ import {
   cctpPdas,
   pda,
 } from "./cctp.js";
+import { SWEEP_HOOK_LEN, solanaAtaHook } from "./sweep-action.js";
+
+export { SWEEP_HOOK_LEN, solanaAtaHook, sweepActionParams } from "./sweep-action.js";
 
 /** Circle's sandbox attestation API: https://developers.circle.com/cctp/references/cctp-api */
 export const IRIS_TESTNET = "https://iris-api-sandbox.circle.com";
@@ -36,9 +38,6 @@ export const DEPOSIT_FOR_BURN_TOPIC = "0x0c8c1cbdc5190613ebd485511d4e2812cfa45ee
 export const RECEIVE_MESSAGE_DISC = createHash("sha256").update("global:receive_message").digest().subarray(0, 8);
 /** TokenMessenger.fee_recipient: disc 8 | denylister, owner, pending_owner 32·3 | version u32 | bump u8. */
 export const TOKEN_MESSENGER_FEE_RECIPIENT_OFFSET = 8 + 32 * 3 + 4 + 1;
-/** The part of the hook the trader signs: magic 24 | 0x01 (create ATA) | token-account owner 32. */
-export const SWEEP_HOOK_LEN = 24 + 1 + 32;
-const CREATE_ATA_FLAG = 1;
 
 /** CCTP V2 message offsets (BE), src/messages/v2/MessageV2.sol. */
 export const MSG = {
@@ -149,45 +148,12 @@ export function buildReceiveMessage(p: {
   return new TransactionInstruction({ programId: mt, keys, data });
 }
 
-/** The createATA hook the trader signs; HyperCore prepends its own 60 bytes in the message. */
-export function solanaAtaHook(owner: PublicKey): `0x${string}` {
-  const b = Buffer.alloc(SWEEP_HOOK_LEN);
-  b.write(HOOK_MAGIC, 0, "ascii");
-  b[24] = CREATE_ATA_FLAG;
-  owner.toBuffer().copy(b, 25);
-  return `0x${b.toString("hex")}`;
-}
-
 /** The token-account owner a message's createATA hook names, or null when it carries no such hook. */
 export function hookAtaOwner(hook: Buffer): PublicKey | null {
   const user = hook.subarray(hook.length - SWEEP_HOOK_LEN);
   if (user.length !== SWEEP_HOOK_LEN || `0x${user.toString("hex")}` !== solanaAtaHook(new PublicKey(user.subarray(25))))
     return null;
   return new PublicKey(user.subarray(25));
-}
-
-/**
- * Parameters for the user-signed `sendToEvmWithData` action. The USDC lands in `owner`'s USDC ATA:
- * pass a wallet to withdraw, or the reserve PDA to refill the Talos vault.
- */
-export function sweepActionParams(p: {
-  owner: PublicKey;
-  amountUsdc: number | string;
-  fromSpot?: boolean;
-  mint?: PublicKey;
-}) {
-  const ata = getAssociatedTokenAddressSync(p.mint ?? USDC_MINT_MAINNET, p.owner, true);
-  return {
-    token: "USDC",
-    amount: String(p.amountUsdc),
-    sourceDex: p.fromSpot ? "spot" : "",
-    destinationRecipient: ata.toBase58(),
-    addressEncoding: "base58" as const,
-    destinationChainId: SOLANA_DOMAIN,
-    gasLimit: 200_000,
-    data: solanaAtaHook(p.owner),
-    recipientTokenAccount: ata,
-  };
 }
 
 export interface IrisMessage {

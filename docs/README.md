@@ -66,6 +66,7 @@ it exists and how it was checked.
 - [F-33](prd/F-33-hl-onboarding.md): onboarding at /app: connect both wallets, approve the Talos agent, pick a position and fund its backup.
 - [F-35](prd/F-35-landing-reposition.md): the landing repositioned around "Trade anywhere. Keep your money on Solana."
 - [F-36](prd/F-36-onboarding-wiring.md): the onboarding wired to the Solana wallet layer, with an alarm-zone warning.
+- [F-37](prd/F-37-dashboard.md): the trader dashboard at /dashboard: each reserve live, the rescue log, withdraw, pause, the sweep back.
 - [F-25](prd/F-25-design-system-v2.md): design system v2: chart layer, gauge outcomes and size, form tokens, bounded motion, small logo.
 - [F-23](prd/F-23-address-check.md): "Would Talos have saved you?" check, replaying an address's real liquidations.
 - [F-24](prd/F-24-landing-rest-sandbox.md): landing scenes 7-12, the /sandbox rescue moment, and the app served from the server.

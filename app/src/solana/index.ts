@@ -5,6 +5,6 @@ import "./buffer";
 export { SolanaProvider } from "./SolanaProvider";
 export { ConnectSolana } from "./ConnectSolana";
 export { useTalosConfig, useProtect, useReserves, useOwnerActions, type ProtectArgs } from "./hooks";
-export type { ProtectResult, ReserveView } from "./chain";
+export { mintFor, type ProtectResult, type ReserveView } from "./chain";
 export { previewAlarm } from "./params";
 export type { TalosConfig, Cluster } from "./config";

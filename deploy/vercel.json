@@ -6,7 +6,10 @@
     { "source": "/sandbox/", "destination": "/sandbox.html" },
     { "source": "/app", "destination": "/app.html" },
     { "source": "/app/", "destination": "/app.html" },
-    { "source": "/app/:path*", "destination": "/app.html" }
+    { "source": "/app/:path*", "destination": "/app.html" },
+    { "source": "/dashboard", "destination": "/dashboard.html" },
+    { "source": "/dashboard/", "destination": "/dashboard.html" },
+    { "source": "/dashboard/:path*", "destination": "/dashboard.html" }
   ],
   "headers": [
     {

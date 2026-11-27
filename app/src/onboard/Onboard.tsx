@@ -19,6 +19,7 @@ import {
 import { KEEPER_URL } from "../sandbox/keeper.js";
 import { APPROVAL_COPY, MIN_BACKUP_USDC, SIGN_UP_PROGRESS, STEPS } from "./copy.js";
 import { nextAction, parseAmount, sessionFor, stepOf, type Session } from "./flow.js";
+import { Nav } from "./Nav.js";
 import {
   ConnectSolana,
   previewAlarm,
@@ -204,32 +205,7 @@ export function Onboard() {
 
   return (
     <div className="tm ob">
-      <header className="tm-nav">
-        <div className="tm-pill">
-          <a className="tm-logo" href="/">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" strokeWidth="2.4" />
-              <circle cx="12" cy="12" r="4.2" fill="currentColor" />
-            </svg>
-            Talos
-          </a>
-          <nav aria-label="Main">
-            <a href="/#moves">How it works</a>
-            <a href="/sandbox">Terminal</a>
-            <a href="/app" aria-current="page">
-              Protect
-            </a>
-          </nav>
-          <span className="tm-conn" data-c={config ? "live" : configError ? "offline" : "connecting"}>
-            <i aria-hidden="true" />
-            {config
-              ? `Hyperliquid ${venue} · Solana ${config.cluster}`
-              : configError
-                ? "Keeper offline"
-                : "Connecting…"}
-          </span>
-        </div>
-      </header>
+      <Nav at="/app" config={config} error={configError} />
 
       <main className="ob-wrap">
         <h1>Protect a position</h1>
@@ -459,8 +435,8 @@ export function Onboard() {
                 </a>
               </dd>
             </dl>
-            <a className="tm-btn ob-primary" href="/sandbox">
-              Open the terminal
+            <a className="tm-btn ob-primary" href="/dashboard">
+              Open your dashboard
             </a>
           </section>
         )}

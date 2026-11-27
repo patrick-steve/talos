@@ -19,6 +19,8 @@ import {
   TOKEN_MESSENGER_FEE_RECIPIENT_OFFSET,
   usedNoncePda,
 } from "../../sdk/src/sweep.js";
+import * as browser from "../../sdk/src/sweep-action.js";
+import { USDC_MINT_DEVNET } from "../../sdk/src/program.js";
 
 interface Receive {
   signature: string;
@@ -111,6 +113,31 @@ test("sweep destination is the owner's USDC ATA, the real mint recipient", () =>
   assert.equal(p.sourceDex, "");
   assert.equal(p.data, solanaAtaHook(OWNER));
   assert.equal(sweepActionParams({ owner: OWNER, amountUsdc: 1, fromSpot: true }).sourceDex, "spot");
+});
+
+// F-37: the web app builds the action from sdk/src/sweep-action.ts, which must stay free of node:crypto.
+test("the browser-safe sweep-action module is what sweep.ts exports, with the whole action pinned", () => {
+  assert.equal(sweepActionParams, browser.sweepActionParams);
+  assert.equal(solanaAtaHook, browser.solanaAtaHook);
+  assert.equal(SWEEP_HOOK_LEN, browser.SWEEP_HOOK_LEN);
+  const { recipientTokenAccount, ...action } = browser.sweepActionParams({
+    owner: OWNER,
+    amountUsdc: "25.5",
+    mint: USDC_MINT_DEVNET,
+  });
+  assert.deepEqual(action, {
+    token: "USDC",
+    amount: "25.5",
+    sourceDex: "",
+    destinationRecipient: "BqHsZJKeTEXw5PYQxt8uWb33483VwrRaSH1TxKhoEgp2",
+    addressEncoding: "base58",
+    destinationChainId: 5,
+    gasLimit: 200_000,
+    data: `0x${REAL_HOOK.slice(HYPERCORE_PREFIX_LEN * 2)}`,
+  });
+  assert.equal(recipientTokenAccount.toBase58(), action.destinationRecipient);
+  const src = readFileSync(new URL("../../sdk/src/sweep-action.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /from "node:/);
 });
 
 for (const r of receives) {

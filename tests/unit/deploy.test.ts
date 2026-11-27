@@ -79,3 +79,22 @@ test("/app is the onboarding page on both hosts: Caddy rewrites to app.html, Ver
   assert.match(web, /cp app\/dist\/index\.html web-dist\/sandbox\.html/, "index.html no longer takes app.html's name");
   assert.match(read("app/vite.config.ts"), /input: \[[^\]]*"app\.html"/);
 });
+
+test("/dashboard is the dashboard page on both hosts, built by vite and copied by build-web.sh", () => {
+  assert.match(
+    caddy,
+    /@dashboard path \/dashboard \/dashboard\/\*\s+handle @dashboard \{\s+root \* \/opt\/talos\/app\/app\/dist\s+rewrite \* \/dashboard\.html/,
+  );
+  // Its handle comes before the catch-all file and landing handles, so /dashboard never falls through to site/.
+  assert.ok(caddy.indexOf("handle @dashboard") < caddy.indexOf("handle @app"));
+  const vercel = JSON.parse(read("deploy/vercel.json")) as { rewrites: { source: string; destination: string }[] };
+  const to = Object.fromEntries(vercel.rewrites.map((r) => [r.source, r.destination]));
+  for (const src of ["/dashboard", "/dashboard/", "/dashboard/:path*"]) assert.equal(to[src], "/dashboard.html", src);
+  assert.match(read("app/vite.config.ts"), /input: \[[^\]]*"dashboard\.html"/);
+  assert.match(read("app/dashboard.html"), /src="\/src\/dashboard\/main\.tsx"/);
+  // build-web.sh copies every built file but index.html and favicon.svg, so dashboard.html reaches web-dist/.
+  assert.match(
+    read("scripts/build-web.sh"),
+    /find \. -type f ! -name index\.html ! -name favicon\.svg -exec cp --parents/,
+  );
+});

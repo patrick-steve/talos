@@ -1,13 +1,17 @@
-// The onboarding's only line to the Solana wallet layer (app/src/solana, F-32). It re-exports what the page uses and
-// adds useSolanaOwner, the connected wallet's public key, which /api/agent binds the agent to.
+// The onboarding's and the dashboard's only line to the Solana wallet layer (app/src/solana, F-32). It re-exports what
+// the pages use and adds useSolanaOwner, the connected wallet's public key, which /api/agent binds the agent to.
 import { useWallet } from "@solana/wallet-adapter-react";
 
 export {
   ConnectSolana,
   SolanaProvider,
+  mintFor,
   previewAlarm,
+  useOwnerActions,
   useProtect,
+  useReserves,
   useTalosConfig,
+  type ReserveView,
   type ProtectArgs as ProtectInput,
   type ProtectResult,
   type TalosConfig,

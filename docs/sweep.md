@@ -1,8 +1,10 @@
 # Sweep back: HyperCore to Solana
 
 When the trader closes the position, what is left in their HyperCore perps balance goes back to Solana: to their
-wallet, or into their Talos vault to refill the reserve. Code: [`sdk/src/sweep.ts`](../sdk/src/sweep.ts) and
-[`scripts/src/sweep.ts`](../scripts/src/sweep.ts). Tests: [`tests/unit/sweep.test.ts`](../tests/unit/sweep.test.ts),
+wallet, or into their Talos vault to refill the reserve. Code: [`sdk/src/sweep.ts`](../sdk/src/sweep.ts) (the action
+builder is in [`sdk/src/sweep-action.ts`](../sdk/src/sweep-action.ts), browser-safe),
+[`scripts/src/sweep.ts`](../scripts/src/sweep.ts), and [`/dashboard`](prd/F-37-dashboard.md) (`app/src/hl/sweep.ts`),
+where the trader signs it in their own wallet. Tests: [`tests/unit/sweep.test.ts`](../tests/unit/sweep.test.ts),
 pinned against real mainnet receives in
 [`tests/fixtures/cctp/mainnet-receives.json`](../tests/fixtures/cctp/mainnet-receives.json), and
 [`tests/program/sweep-receive.test.ts`](../tests/program/sweep-receive.test.ts), which runs our relay through

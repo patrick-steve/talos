@@ -230,18 +230,7 @@ function onEvent(s: State, e: KeeperEvent): State {
       // Reset on the keeper: the same as pressing it here, so a reload's replay does not reopen the old moment.
       return e.reset === true ? { ...s, since: e.t + 1, moment: null, size: 1 } : s;
     case "backup":
-      return {
-        ...s,
-        backup: {
-          vault: usdc6(e.vault),
-          maxPerRescue: usdc6(e.maxPerRescue),
-          maxPerHour: usdc6(e.maxPerHour),
-          hourlyLeft: usdc6(e.hourlyLeft),
-          shrinkOptIn: e.shrinkOptIn === true,
-          paused: e.paused === true,
-          lifetimeLeft: e.testnetLifetimeLeft === undefined ? undefined : usdc6(e.testnetLifetimeLeft),
-        },
-      };
+      return { ...s, backup: parseBackup(e) };
     case "tick": {
       const liqPx = Number(e.liqPx);
       const distance = Number(e.distance);
@@ -263,6 +252,17 @@ function onEvent(s: State, e: KeeperEvent): State {
   }
   return step(gauge(s, e), e);
 }
+
+/** A `backup` event in USDC (shared with /dashboard). */
+export const parseBackup = (e: KeeperEvent): Backup => ({
+  vault: usdc6(e.vault),
+  maxPerRescue: usdc6(e.maxPerRescue),
+  maxPerHour: usdc6(e.maxPerHour),
+  hourlyLeft: usdc6(e.hourlyLeft),
+  shrinkOptIn: e.shrinkOptIn === true,
+  paused: e.paused === true,
+  lifetimeLeft: e.testnetLifetimeLeft === undefined ? undefined : usdc6(e.testnetLifetimeLeft),
+});
 
 const money = (x: number) => `${x.toFixed(2)} USDC`;
 const usd = (x: unknown) => `$${Number(x).toFixed(2)}`;
@@ -335,11 +335,15 @@ function logged(s: State, e: KeeperEvent): State {
   const href = d.link && links(sig, s.hlUser)[d.link];
   const own = m && e.t >= m.t0 && (e.type === "alarm" || STEPS.has(e.type)); // a step of the open moment
   const item: LogItem = { ...d, t: e.t, ...(own && { sinceAlarm: e.t - m.t0 }), ...(href && { href }) };
-  const prev = s.log.at(-1);
+  return { ...s, log: appendLog(s.log, item) };
+}
+
+/** Adds a line, folding a repeat of the last one into a count at the latest time; keeps the last LOG_MAX. */
+export function appendLog(log: LogItem[], item: LogItem): LogItem[] {
+  const prev = log.at(-1);
   if (prev && prev.k === item.k && prev.text === item.text)
-    // a repeat: one line with a count, at the latest time
-    return { ...s, log: [...s.log.slice(0, -1), { ...item, first: prev.first ?? prev.t, n: (prev.n ?? 1) + 1 }] };
-  return { ...s, log: [...s.log, item].slice(-LOG_MAX) };
+    return [...log.slice(0, -1), { ...item, first: prev.first ?? prev.t, n: (prev.n ?? 1) + 1 }];
+  return [...log, item].slice(-LOG_MAX);
 }
 
 export function reduce(s: State, a: Action): State {
