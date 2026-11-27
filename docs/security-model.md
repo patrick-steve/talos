@@ -37,7 +37,7 @@ constraint. Instructions are in [`lib.rs`](../programs/talos/src/lib.rs). Tests 
 | Stranger                | read the reserve; submit someone's already-attested Circle receive (it can only mint to the named account) | deposit, withdraw, rescue, move the alarm, change anything                                              | `has_one = owner`, `NotKeeper`, `NotOwnerOrKeeper`                                                                                                           | owner.test.ts: "deposit moves USDC into the vault; zero and strangers are refused"; rescue.test.ts: "rescue refuses a stranger and a replaced keeper"                                                                           |
 | Circle (CCTP V2)        | burn on Solana, attest, forward the USDC to HyperCore                                                      | be swapped for another program by the keeper                                                            | both Circle program ids pinned in `Rescue` accounts: `WrongProgram`; Circle validates its own PDAs                                                           | rescue.test.ts: "rescue rejects a substituted CCTP program", "a valid rescue burns through Circle's real CCTP V2 to the forwarder with the on-chain hook"                                                                       |
 | Pyth                    | supply the price that unlocks a rescue                                                                     | unlock it with a stale, wrong-feed or partially verified update; be faked by another account owner      | [`pyth.rs`](../programs/talos/src/pyth.rs): owner = Pyth receiver, discriminator, `PriceNotFullyVerified`, `WrongPriceFeed`, `StalePrice`, `AlarmNotCrossed` | rescue.test.ts: "rescue rejects stale, wrong-feed, partially verified and fake price accounts", "rescue refuses a price above the alarm plus tolerance"                                                                         |
-| Agent key (Hyperliquid) | trade the account (shrink) and add isolated margin                                                         | withdraw or send funds away (documented Hyperliquid behaviour, see below)                               | Hyperliquid's agent rules, not this program                                                                                                                  | not run yet: `npm run agent-check` ([keeper.md](keeper.md#agent-check))                                                                                                                                                         |
+| Agent key (Hyperliquid) | trade the account (shrink) and add isolated margin                                                         | withdraw or send funds away (documented Hyperliquid behaviour, see below)                               | Hyperliquid's agent rules, not this program                                                                                                                  | tested on testnet, Nov 27: adds isolated margin (liquidation 66.81 → 60.23), cannot withdraw, usdSend or agentSendAsset away ([keeper.md](keeper.md#first-run-nov-27-2026))                                                     |
 
 ## The destination is fixed on-chain
 
@@ -107,9 +107,10 @@ move margin but can't sign user-signed actions such as withdrawals and transfers
 margin and, only with `shrink_opt_in`, to shrink the position by 25% ([keeper.md](keeper.md)). A stolen agent key
 could trade the account badly: that is the trust ask. `shrink_opt_in` only limits what the keeper's own code does
 (`keeper/src/rescue.ts`); it does not stop a stolen agent key from trading. Hyperliquid documents that the trader can
-revoke an agent at any time and that an agent approval expires after at most 180 days. This rests on Hyperliquid's
-documentation: `npm run agent-check` tests it on the testnet but has not been run yet (it needs the trader's testnet
-key).
+revoke an agent at any time and that an agent approval expires after at most 180 days. `npm run agent-check` ran on the
+testnet on Nov 27, 2026: the agent added 1 USDC of isolated margin and Hyperliquid moved the liquidation price from
+66.81 to 60.23, and its `withdraw3`, `usdSend` and `agentSendAsset` to a stranger were all refused
+([keeper.md](keeper.md#first-run-nov-27-2026)).
 
 ## Judge sandbox (devnet only)
 
