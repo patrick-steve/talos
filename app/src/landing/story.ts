@@ -128,12 +128,18 @@ const LONG = { weekday: "long", month: "short", day: "numeric" } as const;
 
 const usd = (n: number, dp = 0) =>
   `$${n.toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp })}`;
+/** "9:00:53 to 9:25:16 p.m.": the half of the day said once when both ends share it. */
+function span(a: number, b: number): string {
+  const [x, y] = [hm(a), hm(b)];
+  return x.slice(-4) === y.slice(-4) ? `${x.slice(0, -5)} to ${y}` : `${x} to ${y}`;
+}
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const word = (n: number) => WORDS[n] ?? String(n);
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
-/** A line of a step's text: "h" the scene's heading, "p" a sentence, "n" a number with its caveat, in mono. */
-export type Line = ["h" | "p" | "n", string];
+/** A line of a step's text: "k" the step's mono time kicker, "h" its display line, "p" a sentence, "n" a number with
+ * its caveat, in mono. Every step opens on a kicker and carries one display line, so the six scenes share one rhythm. */
+export type Line = ["k" | "h" | "p" | "n", string];
 export type Series = "act1" | "days" | "act2";
 export type StepState = {
   scene: number;
@@ -146,7 +152,21 @@ export type StepState = {
   from: number;
   lines: Line[];
   caveat: string;
+  /** The series' time span (the chart's x-domain) and the position's entry, drawn as a faint line with its tag. */
+  domain: [number, number];
+  entry: { price: number; label: string };
+  /** Scene 5 replays the night over its first run, kept dim: the line and where it was liquidated. */
+  ghost?: { points: Point[]; end: End };
+  /** The days view's knee: the night (up to `knee[0]`) keeps `knee[1]` of the width, so the wick never collapses. */
+  knee?: [number, number];
+  /** The days view's band over the entry from `from` on: sand for "if you were still in", green once you are. */
+  upside?: { from: number; tone: "sand" | "open"; label?: string };
+  /** Where the loss band under the entry starts: the minute the wick starts. */
+  lossFrom: number;
 };
+
+/** The share of the days view's width the night keeps. */
+export const NIGHT_SHARE = 0.17;
 
 /** The steps of scenes 1-6, in order: the only place scene logic lives. */
 export function buildStory(d: StoryData, daily: Daily, zone: string): StepState[] {
@@ -204,10 +224,19 @@ export function buildStory(d: StoryData, daily: Daily, zone: string): StepState[
     backup: { from: f.act2.alarm, to: f.act2.landed },
     cuts: f.act2.cuts,
   };
+  // Act 2's climax: the camera closes in on the half hour of cuts, so each one gets room.
+  const zoomAt = f.act2.cuts[0] - 60;
+  const zoom: [number, number] = [f.act2.cuts[0] - 6 * 60, end2 + 60];
   const step = (scene: number, series: Series, marks: Marks, now: number, lines: Line[], extra = {}): StepState => {
     const points = series === "act1" ? a1 : series === "days" ? days : a2;
     const caveat = series === "act2" ? sim2 : series === "days" ? `${sim1}; daily closes` : sim1;
+    const act = series === "act2" ? act2 : act1;
     return {
+      domain: series === "act2" && now > zoomAt ? zoom : [points[0].t, points[points.length - 1].t],
+      knee: series === "days" ? [end1, NIGHT_SHARE] : undefined,
+      lossFrom: brk,
+      entry: { price: act.entryPrice, label: `you, ${act.lev}x long` },
+      ghost: scene === 5 ? { points: a1, end: { t: f.liquidated, kind: "liquidated" } } : undefined,
       scene,
       series,
       points,
@@ -223,19 +252,21 @@ export function buildStory(d: StoryData, daily: Daily, zone: string): StepState[
   const pct = `${sim.shrinkFraction * 100}%`;
   const slide = `liq ${usd(f.liqBefore, 1)} → ${usd(f.liqAfter, 1)}`;
   const up = `+${usd(f.pnl)} on ${usd(sim.notional)} at the ${date(f.monday.t, { month: "short", day: "numeric" })} close`;
+  const above = f.monday.close > act1.entryPrice;
   const rescued = talos({ t: f.liquidated, kind: "open", note: "full size" });
   return [
     step(1, "act1", bare, brk, [
+      ["k", `${date(act1.entry, { ...LONG, year: "numeric" })}, ${timeLabel(act1.entry, zone)}`],
       ["h", "Imagine you were right about a trade."],
-      ["p", `${date(act1.entry, { ...LONG, year: "numeric" })}, ${timeLabel(act1.entry, zone)}.`],
       ["p", `You go long SOL. ${act1.lev}x. ${usd(sim.notional)}.`],
     ]),
     step(2, "act1", bare, f.liquidated - 1, [
-      ["p", `${hm(brk)} Something breaks.`],
+      ["k", hm(brk)],
+      ["p", "Something breaks."],
       ["h", "SOL falls $20 in minutes, but you're asleep."],
     ]),
     step(3, "act1", bare, f.liquidated, [
-      ["p", hm(f.liquidated)],
+      ["k", hm(f.liquidated)],
       ["h", `Liquidated. Your ${usd(f.margin)} is gone.`],
     ]),
     step(
@@ -244,46 +275,72 @@ export function buildStory(d: StoryData, daily: Daily, zone: string): StepState[
       bare,
       f.monday.t,
       [
-        ["p", `${date(f.monday.t, LONG)}. SOL closes at ${usd(f.monday.close, 2)}.`],
-        ["p", f.monday.close > act1.entryPrice ? "Above your entry." : "Below your entry."],
+        ["k", `${date(f.monday.t, LONG)}, daily close`],
+        ["p", `SOL closes at ${usd(f.monday.close, 2)}. ${above ? "Above your entry." : "Below your entry."}`],
         ["h", "You were right, but it didn't matter."],
       ],
-      { from: f.liquidated },
+      {
+        from: f.liquidated,
+        upside: { from: end1, tone: "sand" }, // unlabelled: the $62 is Scene 5's payoff, qualified there
+      },
     ),
-    step(5, "act1", rescued, brk, [["h", "Let's run it back, but now with Talos."]], {
-      from: end1,
-    }),
-    step(5, "act1", rescued, f.alarm, [["p", `${hm(f.alarm)} Price nears your liquidation.`]]),
+    step(
+      5,
+      "act1",
+      rescued,
+      brk,
+      [
+        ["k", `Rewind to ${hm(brk)}`],
+        ["h", "Let's run it back, but now with Talos."],
+      ],
+      { from: end1 },
+    ),
+    step(5, "act1", rescued, f.alarm, [
+      ["k", hm(f.alarm)],
+      ["h", "Price nears your liquidation."],
+    ]),
     step(5, "act1", rescued, f.landed, [
-      ["p", `${hm(f.landed)} Backup lands from your own Solana wallet. Liquidation line drops.`],
+      ["k", hm(f.landed)],
+      ["h", "Backup lands from your own Solana wallet."],
+      ["p", "Liquidation line drops."],
       ["n", `${slide} (our arithmetic)`],
     ]),
     // The time is when you'd have been liquidated; the frame runs to the night's end, past its low.
-    step(5, "act1", rescued, end1, [["p", `${hm(f.liquidated)} The wick passes.`]]),
+    step(5, "act1", rescued, end1, [
+      ["k", hm(f.liquidated)],
+      ["h", "The wick passes."],
+    ]),
     step(
       5,
       "days",
       talos({ t: f.monday.t, kind: "open", note: `up ${usd(f.pnl)}` }),
       f.monday.t,
       [
-        ["p", `${date(f.monday.t, { weekday: "long" })}: you're up about ${usd(f.pnl)}.`],
+        ["k", `${date(f.monday.t, LONG)}, daily close`],
+        ["h", `${date(f.monday.t, { weekday: "long" })}: you're up about ${usd(f.pnl)}.`],
         ["n", `${up}: our arithmetic, before fees and funding`],
       ],
-      { from: end1 },
+      { from: end1, upside: { from: end1, tone: "open" } },
     ),
     step(6, "act2", act2Marks, f.act2.alarm - 60, [
+      ["k", hm(act2.entry)],
       ["h", "Some nights, money isn't enough."],
-      ["p", `${hm(act2.entry)}, ${act2.lev}x long, the full crash.`],
+      ["p", `${act2.lev}x long, the full crash.`],
     ]),
-    step(6, "act2", act2Marks, f.act2.noneAt, [["p", `Backup lands ${hm(f.act2.landed)} Price keeps going.`]]),
+    step(6, "act2", act2Marks, f.act2.noneAt, [
+      ["k", hm(f.act2.landed)],
+      ["h", "Backup lands. Price keeps going."],
+    ]),
     step(6, "act2", act2Marks, f.act2.cuts[f.act2.cuts.length - 1], [
-      ["p", `Talos cuts ${pct}. Then again. ${cap(word(f.act2.cuts.length))} times.`],
+      ["k", span(f.act2.cuts[0], f.act2.cuts[f.act2.cuts.length - 1])],
+      ["h", `Talos cuts ${pct}. Then again. ${cap(word(f.act2.cuts.length))} times.`],
       [
         "p",
         `Parked margin dies ${f.act2.parkedAt - f.act2.cuts[f.act2.cutsBeforeParked - 1]} s after cut ${word(f.act2.cutsBeforeParked)}.`,
       ],
     ]),
     step(6, "act2", act2Marks, end2, [
+      ["k", hm(end2)],
       ["p", `Talos: still open. ${leftPct}% of the size.`],
       ["h", "Smaller, not zero."],
     ]),
@@ -293,8 +350,12 @@ export function buildStory(d: StoryData, daily: Daily, zone: string): StepState[
 /** What a step's end frame shows, cut at `now`: lanes and the backup path end there too. Reduced motion draws this. */
 export function endFrame(s: StepState, now = s.now) {
   const v = reveal(now, s.points, s.marks, s.lanes);
-  const upTo = (ps: Point[]) =>
-    ps[ps.length - 1].t > now ? [...ps.filter((p) => p.t < now), { t: now, price: priceAt(ps, now) }] : ps;
+  // A step at exactly `now` is kept: the frame that lands on a cut shows Talos's lane at its new level.
+  const upTo = (ps: Point[]) => {
+    if (ps[ps.length - 1].t <= now) return ps;
+    const kept = ps.filter((p) => p.t <= now);
+    return kept.length && kept[kept.length - 1].t === now ? kept : [...kept, { t: now, price: priceAt(ps, now) }];
+  };
   const b = s.marks.backup;
   return {
     points: v.points,

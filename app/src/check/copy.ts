@@ -24,6 +24,8 @@ const secs = (s: number) => (s < 120 ? `${s} s` : `${Math.round(s / 60)} min`);
 /** Four significant digits, whole dollars from $1,000. */
 export const usd = (p: number) =>
   `$${p >= 1000 ? Math.round(p).toLocaleString("en-US") : p.toPrecision(4).replace(/\.?0+$/, "")}`;
+/** A margin the card can only estimate: cents under $10, whole dollars above ($1.04, $16, $1,250). */
+export const about = (p: number) => `$${p < 10 ? p.toFixed(2) : Math.round(p).toLocaleString("en-US")}`;
 const day = (ms: number) =>
   new Date(ms).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
 
@@ -69,17 +71,19 @@ export const SAMPLE_LABEL = "Sample: Oct 10, 2025 crash, simulation, not your ad
 export function summary(s: Summary, shown: number, foundTotal: number, since: number | null = null) {
   const kept = s.saved + s.cut;
   const avg = s.avgKept === null ? "" : `, at ${pct(s.avgKept)} of size on average`;
-  const parts = [
+  const buckets = [
     `${s.saved} by the backup alone, at full size`,
     `${s.cut} only with the cuts${avg}`,
     `${s.tooFast} too fast for either`,
-    ...(s.unknown ? [`${s.unknown} couldn't check`] : []),
   ];
+  // When all checked land in one bucket the headline and the glyphs already say it: no breakdown under them.
+  const one = [s.saved, s.cut, s.tooFast].filter((n) => n === 0).length >= 2;
+  const parts = [...(one ? [] : buckets), ...(s.unknown ? [`${s.unknown} couldn't check`] : [])];
   return {
     headline: s.checked
       ? `Talos would have kept ${kept} of your ${plural(s.checked, "liquidated position")} open.`
       : `We couldn't check ${shown === 1 ? "this liquidation" : `any of these ${shown} liquidations`}.`,
-    sub: parts.join(" · "),
+    sub: parts.length ? parts.join(" · ") : null,
     caveat: `Simulation · backup assumed ${RESERVE_X}x each position's margin`,
     cap:
       foundTotal > shown
@@ -115,7 +119,14 @@ export function card(r: Replay, sample = false) {
   const { coin, side, time } = r.liq;
   const when = `liquidated ${day(time)}, ${t(Math.floor(time / 1000))} UTC`;
   if (r.outcome === "unknown")
-    return { head: `${coin} ${side} · ${when}`, word: WORD.unknown, story: [UNKNOWN[r.why]], rows: [], caveat: null };
+    return {
+      head: `${coin} ${side} · ${when}`,
+      word: WORD.unknown,
+      story: [UNKNOWN[r.why]],
+      rows: [],
+      same: false,
+      caveat: null,
+    };
   const real = Math.floor(time / 1000);
   const row = (liqAt: number | null, kept = 1) =>
     liqAt !== null ? `liquidated at ${t(liqAt)}` : kept < 1 ? `survived at ${pct(kept)} of size` : "survived";
@@ -135,9 +146,11 @@ export function card(r: Replay, sample = false) {
       ["Backup only", row(r.backupLiq)],
       ["Backup + cuts", cutsRow],
     ] as [string, string][],
+    /** Both replays tell the same story (the backup alone was enough): the outcome word says it once. */
+    same: r.outcome === "saved" && !r.cuts.length,
     caveat: sample
-      ? `Simulation · ${RESERVE_X}x backup in the reserve, landing ${LAND_SECS} s after the keeper's alarm`
-      : `Simulation · margin about ${usd(r.margin)}, implied from the liquidation · backup ${RESERVE_X}x that, landing ${LAND_SECS} s after the keeper's alarm`,
+      ? `Simulation · ${RESERVE_X}x backup at alarm + ${LAND_SECS} s`
+      : `Simulation · margin about ${about(r.margin)} · ${RESERVE_X}x backup at alarm + ${LAND_SECS} s`,
   };
 }
 
@@ -152,9 +165,11 @@ function story(r: Checked, real: number): string[] {
         : `Alarm ${t(r.alarm!)}, backup landed ${t(r.landed!)}, ${before}.`;
     return [
       `${sent} Your liquidation price would have moved to ${usd(r.liqAfter)}, and the price never got there.`,
-      k
-        ? `Talos also cut ${times(k)} here; looking back, the backup alone would have been enough. You'd have held ${pct(r.kept)} of size from ${t(r.cuts[0])}.`
-        : "No cut needed: full size.",
+      ...(k
+        ? [
+            `Talos also cut ${times(k)} here; looking back, the backup alone would have been enough. You'd have held ${pct(r.kept)} of size from ${t(r.cuts[0])}.`,
+          ]
+        : []),
     ];
   }
   if (r.outcome === "cut")

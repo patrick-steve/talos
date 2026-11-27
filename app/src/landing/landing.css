@@ -1,89 +1,188 @@
-/* The landing story: the chart pinned (right on desktop, top half on phones) while the steps scroll past. Tokens only. */
+/* The landing story: the chart pinned (right on desktop, top half on phones) while the steps scroll past. Tokens only.
+   The stage has fixed rows (head, plot, caveat), so nothing in it moves when a step changes but the chart itself. */
 .story-stage {
   position: sticky;
   top: 0;
   z-index: 1;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 2.75rem minmax(0, 1fr) 2.5rem;
+  gap: var(--space-2);
   height: 56svh;
-  padding-block: var(--space-3);
+  padding-block: var(--space-3) var(--space-2);
   background: var(--surface); /* the steps scroll under it on phones */
+}
+
+/* A soft edge where the steps slide under the pinned chart on phones: words fade under it instead of being cut. */
+.story-stage::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: var(--space-6);
+  background: linear-gradient(var(--surface), transparent);
+  pointer-events: none;
 }
 
 .story-head {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: start;
+  align-items: center;
   gap: var(--space-4);
-  font: var(--step--1) / 1.5 var(--font-mono);
+  font: var(--step--1) / 1.3 var(--font-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.story-liq,
-.story-clock span {
-  color: var(--text-2);
-}
-
 .story-clock {
-  margin-left: auto;
   display: grid;
   justify-items: end;
   text-align: right;
 }
 
-/* The stage draws its own head: the clock in UTC and the visitor's zone, and the liq line only once it is reached. */
-.story-stage .chart-head {
+.story-clock time {
+  font-size: var(--step-0);
+  color: var(--text);
+}
+
+.story-clock > span {
+  color: var(--text-2);
+}
+
+.story-clock .story-day {
   display: none;
 }
 
-.story-stage .chart {
-  min-height: 0;
-  grid-template-rows: minmax(0, 1fr) auto;
+/* The scene rail: six numbered marks, the current one in sand with a full bar, seen ones with a longer bar than the
+   ones ahead. Each jumps to its scene. */
+.story-rail {
+  display: flex;
+  flex: 0 1 14rem;
+  min-width: 0;
+  gap: var(--space-1);
 }
 
-.story-stage .chart > svg {
-  height: 100%;
+.story-mark {
+  font: inherit;
+  flex: 1 1 0;
+  color: var(--text-2); /* 4.5:1 on the ground; past and next differ by their bar, now by colour and a full bar */
+  background: none;
+  border: 0;
+  min-width: 1.5rem;
+  max-width: 2.25rem;
+  min-height: 2rem;
+  padding: var(--space-1) 0 0;
+  cursor: pointer;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.story-mark::after {
+  content: "";
+  width: 100%;
+  height: 2px;
+  background: currentColor;
+  transform-origin: left;
+  transform: scaleX(0.35);
+  transition: transform var(--dur-slow) var(--ease-out);
+}
+
+.story-mark[data-state="past"]::after {
+  transform: scaleX(0.7);
+}
+
+.story-mark[data-state="now"] {
+  color: var(--text);
+}
+
+.story-mark[data-state="now"]::after {
+  transform: scaleX(1);
+}
+
+.story-mark:hover {
+  color: var(--text);
+}
+
+.story-plot {
   min-height: 0;
+  min-width: 0;
+}
+
+.story-stage > .caveat {
+  align-self: start; /* the base .caveat: --step-0 in --text, never fine print */
 }
 
 .story-steps {
   padding-bottom: 30svh;
 }
 
-/* On phones a step is about as tall as the visible bottom half, its words at its foot: they rise into view as the step
-   becomes active and reach the chart just as the next one takes over. */
+/* On phones a step is as tall as the band under the pinned chart (56svh), its words centred in it: one step's words fill
+   the band at a time, and the step whose words sit in the band's middle is the one the chart shows. */
 .story-step {
   min-height: 44svh;
-  padding-bottom: var(--space-6);
+  padding-block: var(--space-4);
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
-  gap: var(--space-4);
+  justify-content: center;
   max-width: var(--measure);
-  opacity: 0.4;
+}
+
+.story-copy {
+  display: grid;
+  gap: var(--space-3);
   transition: opacity var(--dur-scene) var(--ease-out);
+}
+
+/* Every step opens on its time, in mono, with a short rule: the scenes share one rhythm. */
+.story-step .story-kicker {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font: var(--step--1) / 1.4 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--text-2);
+}
+
+.story-kicker::before {
+  content: "";
+  flex: none;
+  width: var(--space-6);
+  height: 1px;
+  background: currentColor;
+}
+
+.story-step[aria-current] .story-kicker {
+  color: var(--text);
 }
 
 .story-step:first-child {
   min-height: 0; /* the page opens on Scene 1's words, right under the chart */
+  padding-top: var(--space-5);
 }
 
-.story-step[aria-current="step"] {
-  opacity: 1;
+/* Steps dim only once the reader scrolls, so the page never opens on a faded headline. */
+.story[data-scrolled] .story-step:not([aria-current]) .story-copy {
+  opacity: 0.4;
 }
 
 .story-step h2 {
-  font-size: var(--step-4);
-  margin: 0;
+  font-size: var(--step-3); /* phones: a block that fits the band under the chart; step-4 from 900px */
+  line-height: 1.04;
+  margin: 0 0 var(--space-1);
 }
 
 .story-step p {
   font-size: var(--step-1);
   line-height: 1.45;
   text-wrap: pretty;
+  max-width: 34ch;
+}
+
+.story-step .story-kicker,
+.story-step p.caveat {
+  max-width: none;
 }
 
 .story-step p.caveat {
@@ -99,20 +198,30 @@
   .story {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: var(--space-8);
+    gap: var(--space-7);
   }
 
   .story-stage {
     grid-column: 2;
     grid-row: 1;
-    height: 100svh;
-    align-content: center;
-    grid-template-rows: auto auto auto;
-    padding-block: var(--space-7);
+    top: var(--space-5);
+    height: calc(100svh - var(--space-8) - var(--space-4));
+    grid-template-rows: 4.25rem minmax(0, 1fr) 2.75rem;
+    gap: var(--space-4);
+    padding-block: var(--space-2) 0;
   }
 
-  .story-stage .chart > svg {
-    height: auto;
+  .story-stage::after {
+    display: none;
+  }
+
+  .story-clock time {
+    font-size: var(--step-2);
+    line-height: 1.15;
+  }
+
+  .story-clock .story-day {
+    display: inline;
   }
 
   .story-steps {
@@ -121,20 +230,34 @@
     padding-bottom: 40svh;
   }
 
-  .story-head {
+  /* Each step's words stick centred on the plot while its section scrolls through, then move on; the gap under them
+     lets one step's words leave before the next arrive. */
+  .story-step,
+  .story-step:first-child {
+    display: block;
+    min-height: 100svh;
+    padding: 0 0 30svh;
+  }
+
+  .story-step h2 {
+    font-size: var(--step-4);
+  }
+
+  .story-step .story-kicker {
     font-size: var(--step-0);
   }
 
-  .story-step,
-  .story-step:first-child {
-    min-height: 90svh;
-    padding-bottom: 0;
-    justify-content: center;
+  .story-copy {
+    position: sticky;
+    top: 50svh;
+    transform: translateY(-50%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .story-step {
+  .story-copy,
+  .story-mark,
+  .story-mark::after {
     transition: none;
   }
 }

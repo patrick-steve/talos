@@ -125,7 +125,7 @@ a.wordmark {
 
 .check-card {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-4);
   background: var(--raised);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -142,19 +142,48 @@ a.wordmark {
   --state: var(--fast);
 }
 
-.check-head {
-  font-family: var(--font-mono);
-  font-weight: 400;
+.check .check-head {
+  font: 400 var(--step--1) / 1.4 var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--text-2);
 }
 
-.check-word {
-  display: flex;
+/* Outcome first: a ringed glyph in the outcome's colour, the word in display type, the position under it. */
+.check-card-head {
+  display: grid;
+  grid-template-columns: auto 1fr;
   align-items: center;
-  gap: var(--space-2);
-  font: var(--step-1) / 1.2 var(--font-display);
+  gap: var(--space-4);
+}
+
+.check-mark {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 50%;
+  border: 2px solid var(--state);
   color: var(--state);
+  animation: check-land var(--dur-slow) var(--ease-out) both;
+}
+
+.check-mark .glyph {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.check-card[data-state="saved"] .check-mark,
+.check-card[data-state="cut"] .check-mark {
+  background: color-mix(in oklch, var(--open) 14%, transparent);
+}
+
+.check-word {
+  font: var(--step-2) / 1.15 var(--font-display);
+  color: var(--state);
+}
+
+.check-sample {
+  color: var(--text-2);
 }
 
 .check-card .glyph {
@@ -162,7 +191,33 @@ a.wordmark {
 }
 
 .check-chart svg {
-  aspect-ratio: 600 / 180;
+  display: block;
+}
+
+.check-chart text {
+  font-size: 11px;
+}
+
+.check-chart .tag text {
+  font-size: 12px;
+}
+
+.check-chart .check-off path {
+  fill: none;
+  stroke: var(--stroke-liq);
+  stroke-width: var(--stroke-w-thin);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.check-chart .check-off text {
+  fill: var(--text);
+}
+
+.check-story {
+  display: grid;
+  gap: var(--space-2);
+  max-width: var(--measure);
 }
 
 .check-chart .size {
@@ -178,17 +233,25 @@ a.wordmark {
   stroke-width: var(--stroke-w);
 }
 
+/* The two replays side by side, only when they tell different stories. */
 .check-rows {
   margin: 0;
   display: grid;
-  gap: var(--space-1);
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
   font-family: var(--font-mono);
+  font-size: var(--step--1);
 }
 
 .check-rows div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-2);
+  display: grid;
+  gap: var(--space-1);
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--liq);
+}
+
+.check-rows div[data-ok] {
+  border-left-color: var(--open);
 }
 
 .check-rows dt {
@@ -197,6 +260,7 @@ a.wordmark {
 
 .check-rows dd {
   margin: 0;
+  font-size: var(--step-0);
 }
 
 .check-failed {
@@ -228,6 +292,29 @@ a.wordmark {
 
 .check-button:hover {
   border-color: var(--text);
+}
+
+/* The one primary next step: filled sand, so blue keeps meaning only "Talos acted". */
+.check-primary {
+  color: var(--surface);
+  background: var(--text);
+  border-color: var(--text);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.check-primary:hover {
+  transform: translateY(-2px);
+}
+
+/* Working: a turning blue segment on a quiet ring. */
+.check-busy {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  border-top-color: var(--act);
+  animation: check-spin var(--dur-pulse) linear var(--pulse-count); /* bounded, WCAG 2.2.2 */
 }
 
 .check-next,
@@ -264,7 +351,337 @@ a.wordmark {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .check-spin {
+  .check-spin,
+  .check-busy {
+    animation: none;
+  }
+}
+
+/* The payoff: the numeral leads, the glyphs land one by one (capped), the shield settles green. */
+.check-hero {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: var(--space-5);
+  align-items: center;
+  margin-top: var(--space-4);
+  --done: calc(var(--n, 1) * 50ms + var(--dur-fast));
+}
+
+.check-shield {
+  grid-row: span 2;
+  position: relative;
+  display: flex;
+  color: var(--text-2);
+  animation: check-settle var(--dur-scene) var(--ease-out) var(--done) both;
+}
+
+.check-shield svg {
+  width: clamp(4rem, 18vw, 6rem);
+  height: auto;
+}
+
+/* The moment it lands: once the shield has settled green, one ring of green spreads from it and is gone. */
+.check-hero[data-kept] .check-shield::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--open);
+  opacity: 0;
+  animation: check-ring var(--dur-pulse) var(--ease-out) calc(var(--done) + var(--dur-slow)) 1;
+}
+
+@keyframes check-ring {
+  from {
+    opacity: 0.9;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+
+.check-hero[data-kept] .check-kept {
+  display: inline-block;
+  animation: check-land var(--dur-slow) var(--ease-out) var(--done) both;
+}
+
+.check-hero[data-kept] .check-shield {
+  color: var(--open);
+}
+
+.check-score {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  font: var(--step-5) / 0.95 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.check-kept {
+  color: var(--text);
+}
+
+.check-hero[data-kept] .check-kept {
+  color: var(--open);
+}
+
+.check-of {
+  color: var(--text-2);
+  font-size: 0.6em;
+}
+
+/* One row however many: the glyphs shrink to fit rather than wrap. */
+.check-tally {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--n, 1), minmax(0, 2rem));
+  gap: clamp(2px, 1vw, var(--space-2));
+}
+
+.check-tally li {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--text-2);
+  animation: check-land var(--dur-slow) var(--ease-out) calc(var(--i) * 50ms) both;
+}
+
+.check-tally .check-more {
+  border-color: transparent;
+  font: var(--step-0) var(--font-mono);
+}
+
+.check-tally [data-state="saved"],
+.check-tally [data-state="cut"] {
+  color: var(--open);
+  border-color: currentColor;
+}
+
+.check-tally [data-state="tooFast"] {
+  color: var(--fast);
+}
+
+@keyframes check-land {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes check-settle {
+  from {
+    opacity: 0.45;
+    transform: rotate(-24deg) scale(0.92);
+  }
+}
+
+.check-headline {
+  font-size: var(--step-2);
+}
+
+.check-sub {
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+}
+
+.check-key {
+  margin-top: var(--space-4);
+  color: var(--text-2);
+}
+
+.check-chart .real-ring,
+.check-key .real-ring {
+  fill: var(--raised);
+  stroke: var(--liq);
+  stroke-width: var(--stroke-w);
+}
+
+.check-key .real-ring {
+  fill: var(--surface);
+}
+
+.check-note {
+  font-size: var(--step--1);
+  color: var(--text-2);
+}
+
+/* Later results: one row each, opening in place to the same chart and rows, on the page ground, not in a card. */
+.check-item {
+  border-top: 1px solid var(--line);
+  --state: var(--text-2);
+}
+
+.check-item:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.check-item[data-state="saved"],
+.check-item[data-state="cut"] {
+  --state: var(--open);
+}
+
+.check-item[data-state="tooFast"] {
+  --state: var(--fast);
+}
+
+.check-item summary {
+  display: grid;
+  grid-template-columns: minmax(13rem, auto) 1fr auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-3) 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.check-item summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The toggle always sits at the row's right edge, whatever wraps. */
+.check-toggle::after {
+  content: "+";
+  font: var(--step-1) / 1 var(--font-mono);
+  color: var(--text-2);
+}
+
+.check-item[open] .check-toggle::after {
+  content: "\2212";
+}
+
+@media (max-width: 40rem) {
+  .check-item summary {
+    grid-template-columns: 1fr auto;
+  }
+
+  .check-item .check-head {
+    grid-column: 1;
+  }
+
+  .check-toggle {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}
+
+.check-item-word {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 700;
+  color: var(--state);
+}
+
+.check-item .check-head {
+  font-size: var(--step--1);
+}
+
+.check-item-body {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0 0 var(--space-5);
+}
+
+.check-card + .check-item {
+  margin-top: var(--space-3);
+}
+
+.check-chart .check-open {
+  animation: check-land var(--dur-scene) var(--ease-out) both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Each chart draws on as it scrolls into view, where the browser can tie it to scroll; elsewhere it simply shows. */
+@supports (animation-timeline: view()) {
+  .check-chart .draw {
+    animation: check-draw linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 100%; /* complete once the chart is fully in view, even at the page foot */
+  }
+
+  @keyframes check-draw {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check-shield,
+  .check-shield::after,
+  .check-kept,
+  .check-mark,
+  .check-tally li,
+  .check-chart .check-open,
+  .check-chart .draw {
+    animation: none;
+  }
+}
+
+.check-tally .glyph {
+  width: 62%;
+  height: auto;
+}
+
+@media (max-width: 40rem) {
+  .check-word {
+    font-size: var(--step-1);
+  }
+
+  .check-mark {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+}
+
+/* The liq tag of a line the backup moved off the chart: dashed blue, since Talos moved it. */
+.check-chart .tag-off rect {
+  stroke: var(--stroke-act);
+  stroke-dasharray: 3 2;
+}
+
+/* The end check and the price tag arrive with the line, not before it: they fade in (the check also lands) over the
+   last stretch of the scroll-tied draw. */
+@supports (animation-timeline: view()) {
+  .check-chart .check-tail {
+    animation: check-tail linear both;
+    animation-timeline: view();
+    animation-range: entry 85% entry 100%;
+  }
+
+  .check-chart .check-open.check-tail {
+    animation-name: check-tail-land;
+  }
+
+  @keyframes check-tail {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes check-tail-land {
+    from {
+      opacity: 0;
+      transform: scale(0.5);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check-chart .check-tail {
     animation: none;
   }
 }

@@ -11,6 +11,12 @@ export type Lane = { id: "none" | "parked" | "talos"; label: string; points: Poi
 
 /** The story compares at most three lanes: no backup, parked margin, Talos. */
 export const MAX_LANES = 3;
+
+/** The mono tags both charts draw at true pixel size: the right-edge gutter they widen, one 12px JetBrains Mono
+ * character with the body's tracking, a tag's height and its text's inset. */
+export const TAG = { gutter: 88, ch: 7.4, h: 20, pad: 8 } as const;
+/** A tag's width in px, sized to its text. */
+export const tagWidth = (text: string, pad: number = TAG.pad) => Math.ceil(text.length * TAG.ch) + 2 * pad;
 /** Marker sizes in viewBox units. `dot` and `end` are radii (the alarm dot, the end disc); `endGlyph` is the glyph
  * drawn inside the end disc; `cut` is the scissors' size, lifted `cutLift` above the line so they never cover it. */
 export const MARK = { dot: 6, end: 11, endGlyph: 18, cut: 20, cutLift: 36 } as const;
@@ -33,6 +39,55 @@ type Axis = (v: number) => number;
 
 export function linePath(points: Point[], x: Axis, y: Axis): string {
   return points.map((p, i) => `${i ? "L" : "M"}${r1(x(p.t))} ${r1(y(p.price))}`).join("");
+}
+
+/** A time scale with a knee: `[tk, f]` puts time `tk` at fraction `f` of the range, linear on each side. The days view
+ * keeps the night (up to `tk`) at about a sixth of the width instead of a sliver. No knee, or one outside the domain or
+ * at f = 1, is the plain linear scale, so the camera can ease between the two. */
+export function kneeScale(domain: Range, range: Range, knee?: Range): Axis {
+  const [d0, d1] = domain;
+  if (!knee || !(knee[0] > d0 && knee[0] < d1) || !(knee[1] > 0 && knee[1] < 1)) return scale(domain, range);
+  const [tk, f] = knee;
+  const rk = range[0] + f * (range[1] - range[0]);
+  const a = scale([d0, tk], [range[0], rk]);
+  const b = scale([tk, d1], [rk, range[1]]);
+  return (v) => (v <= tk ? a(v) : b(v));
+}
+
+/** The closed areas where the line runs on one side of `level` (`side` 1 above, -1 below), each shut along the level:
+ * the "you're up" band over the entry, the loss band under it. Crossings are interpolated. */
+export function bandPath(points: Point[], level: number, side: 1 | -1, x: Axis, y: Axis): string {
+  let d = "";
+  let run: Point[] = [];
+  const close = () => {
+    if (run.length > 1) {
+      const [a, b] = [run[0], run[run.length - 1]];
+      d += `${linePath(run, x, y)}L${r1(x(b.t))} ${r1(y(level))}L${r1(x(a.t))} ${r1(y(level))}Z`;
+    }
+    run = [];
+  };
+  points.forEach((p, i) => {
+    const inside = side * (p.price - level) > 0;
+    const q = points[i - 1];
+    if (q && inside !== side * (q.price - level) > 0 && p.price !== q.price) {
+      const c = { t: q.t + ((level - q.price) / (p.price - q.price)) * (p.t - q.t), price: level };
+      if (inside) run = [c];
+      else {
+        run.push(c);
+        close();
+      }
+    }
+    if (inside) run.push(p);
+  });
+  close();
+  return d;
+}
+
+/** The part of a line from `t0` on, starting exactly at `t0`: a zoomed camera never piles earlier points on its edge. */
+export function from(points: Point[], t0: number): Point[] {
+  if (!points.length || points[0].t >= t0) return points;
+  const rest = points.filter((p) => p.t > t0);
+  return [{ t: t0, price: priceAt(points, t0) }, ...rest];
 }
 
 /** Holds each level until the next point's time, then steps straight down or up, and runs on to `tEnd`. */
@@ -115,4 +170,58 @@ export function chartLabel(points: Point[], marks: Marks, lanes: Lane[] = []): s
   for (const l of lanes) if (l.end) parts.push(`${l.label}: ${outcome(l.end)}`);
   if (marks.end) parts.push(outcome(marks.end));
   return parts.join("; ");
+}
+
+/** The y-domain a frame needs: the min and max of `prices` (everything drawn so far, the entry included by the
+ * caller), with `head` (8%) of the span above and below, so the line fills the plot instead of hugging one edge. */
+export function fitY(prices: number[], head = 0.08): Range {
+  const lo = Math.min(...prices);
+  const hi = Math.max(...prices);
+  const pad = Math.max((hi - lo) * head, 0.5);
+  return [lo - pad, hi + pad];
+}
+
+/** Round price levels inside [lo, hi] for the right-edge axis, at most `max` of them. */
+export function priceTicks([lo, hi]: Range, max = 5): number[] {
+  const span = hi - lo;
+  if (!(span > 0)) return [];
+  // Nice steps at any magnitude (1, 2, 2.5, 5 x 10^k), so a BTC card gets as few rules as a SOL one.
+  const mag = 10 ** Math.floor(Math.log10(span / max));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => span / s <= max) ?? 10 * mag;
+  const out: number[] = [];
+  for (let k = Math.ceil(lo / step); k * step <= hi; k++) out.push(Number((k * step).toPrecision(12)));
+  return out;
+}
+
+const MIN = 60;
+const HOUR = 3600;
+const DAY = 86_400;
+
+const DAY_FORMAT = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+/** "Oct 12": a UTC day, for the days view's time axis. */
+export const dayLabel = (t: number) => DAY_FORMAT.format(new Date(t * 1000));
+
+/** Round UTC times inside [t0, t1] for the time axis, at most `max`: minutes for a night, midnights for days. */
+export function timeTicks([t0, t1]: Range, max = 5): { t: number; label: string }[] {
+  const span = t1 - t0;
+  if (!(span > 0)) return [];
+  const steps = [
+    MIN,
+    2 * MIN,
+    5 * MIN,
+    10 * MIN,
+    15 * MIN,
+    30 * MIN,
+    HOUR,
+    2 * HOUR,
+    3 * HOUR,
+    6 * HOUR,
+    12 * HOUR,
+    DAY,
+  ];
+  const step = steps.find((s) => span / s <= max) ?? DAY;
+  const out: { t: number; label: string }[] = [];
+  for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step)
+    out.push({ t, label: step >= DAY ? dayLabel(t) : clock(t).slice(0, 5) });
+  return out;
 }
