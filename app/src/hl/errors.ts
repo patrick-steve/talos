@@ -33,6 +33,8 @@ export function plainError(e: unknown, venue: "testnet" | "mainnet" = "mainnet")
     return "Your wallet already has a request open. Open the wallet, finish or close it, then try again.";
   if (/chainid.*(must match|mismatch)|does not match the active chain/i.test(text))
     return "Your wallet changed network while signing. Try again without switching networks.";
+  if (/extra agent already used/i.test(text))
+    return "Talos is already approved on this account. Reload the page and connect again; no new signature is needed.";
   if (/must deposit before|does not exist/i.test(text))
     return `This address has no Hyperliquid ${venue} account yet. Deposit there first, or connect the wallet you trade with.`;
   if (e instanceof KeeperError) {

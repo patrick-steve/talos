@@ -10,6 +10,7 @@ import { positionRows, type ClearinghouseLike } from "../../app/src/hl/rows.js";
 import {
   checkOffer,
   KeeperError,
+  listsAgent,
   needsNewOffer,
   register,
   signUp,
@@ -296,4 +297,14 @@ test("discovery: only data:image/ icons are drawn", () => {
   assert.equal(safeIcon("https://evil.example/x.png"), null);
   assert.equal(safeIcon("javascript:alert(1)"), null);
   assert.equal(safeIcon(""), null);
+});
+
+test("re-approval: an agent Hyperliquid already lists, unexpired, is not signed again; its refusal reads plainly", () => {
+  const agent = "0x00000000000000000000000000000000000000aA";
+  const now = 1_800_000_000_000;
+  assert.equal(listsAgent([{ address: agent.toLowerCase(), validUntil: now + 1 }], agent, now), true);
+  assert.equal(listsAgent([{ address: agent, validUntil: now }], agent, now), false); // expired
+  assert.equal(listsAgent([{ address: agent, validUntil: null }], agent, now), false); // no expiry: /register refuses it
+  assert.equal(listsAgent([{ address: "0x" + "b".repeat(40), validUntil: now + 1 }], agent, now), false);
+  assert.match(plainError(new Error("Extra agent already used.")), /already approved on this account/);
 });
