@@ -219,10 +219,12 @@ test("loadConfig accepts the example with real values and names each bad field",
   assert.equal(cfg.rpc, example.rpc);
   assert.equal(cfg.rescueLog, "docs/rescue-log.jsonl");
   assert.equal(loadConfig(write({ ...good, rescueLog: "x.jsonl" })).rescueLog, "x.jsonl");
+  // Empty is fine: a sign-up keeper finds its reserves on chain (main.ts still refuses empty without sign-up).
+  assert.deepEqual(loadConfig(write({ ...good, positions: [] })).positions, []);
 
   const pos = (o: object) => ({ ...good, positions: [{ ...good.positions[0], ...o }] });
   const bad: [unknown, RegExp][] = [
-    [{ ...good, positions: [] }, /config: positions /],
+    [{ ...good, positions: {} }, /config: positions /],
     [pos({ owner: "not-a-key" }), /config: positions\[0\]\.owner /],
     [pos({ owner: 5 }), /config: positions\[0\]\.owner /],
     [pos({ hlUser: "0x1234" }), /config: positions\[0\]\.hlUser /],

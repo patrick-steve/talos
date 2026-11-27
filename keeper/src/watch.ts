@@ -1,9 +1,7 @@
 // One watched position: each tick reads the position and mark, updates the volatility estimate, asks the
 // alarm engine whether to rescue, and publishes the result. What a rescue does is injected (F-11, onAlarm).
-import { PublicKey } from "@solana/web3.js";
 import { EwmaVol, decide, type Decision } from "../../sdk/src/alarm.js";
-import { coinFeed, reservePda } from "../../sdk/src/program.js";
-import type { WatchConfig } from "./config.js";
+import { reserveOf, type WatchConfig } from "./config.js";
 import type { Emit } from "./events.js";
 import type { Position, Snapshot } from "./hl.js";
 
@@ -37,7 +35,7 @@ export class Watcher {
     private readonly c: WatchConfig,
     private readonly deps: WatcherDeps,
   ) {
-    this.reserve = reservePda(new PublicKey(c.owner), c.hlUser, coinFeed(c.coin)).toBase58();
+    this.reserve = reserveOf(c).toBase58();
     deps.emit({ type: "watching", reserve: this.reserve, hlUser: c.hlUser, coin: c.coin, dryRun: deps.dryRun });
   }
 

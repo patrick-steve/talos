@@ -21,3 +21,4 @@ docs/rescue-log.jsonl
 sim/jupiter-cpi/data/
 sim/jupiter-cpi/node_modules/
 web-dist/
+keeper/agents.enc*

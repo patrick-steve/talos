@@ -123,7 +123,7 @@ test("routes: /price validates, /crash and /reset move the price, CORS on every 
   } finally {
     await ev.close();
   }
-  await assert.rejects(sandboxRoutes([])["/crash"]({}), /no sandbox position/);
+  await assert.rejects(sandboxRoutes([])["/crash"]({}, { ip: "127.0.0.1" }), /no sandbox position/);
 });
 
 test("dry run sends no transaction; live sends one set-price per press with the price in 1e8", async () => {

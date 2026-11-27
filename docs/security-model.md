@@ -112,6 +112,26 @@ testnet on Nov 27, 2026: the agent added 1 USDC of isolated margin and Hyperliqu
 66.81 to 60.23, and its `withdraw3`, `usdSend` and `agentSendAsset` to a stranger were all refused
 ([keeper.md](keeper.md#first-run-nov-27-2026)).
 
+## The agent store
+
+A keeper with sign-up on ([keeper.md](keeper.md#sign-up)) holds one agent key per trader, in one file encrypted with
+AES-256-GCM under `TALOS_AGENT_STORE_KEY`. The file alone is useless; the file and the store key together are every
+trader's agent key at once. With them an attacker can do what an agent can on each of those Hyperliquid accounts:
+trade, including opening and closing positions badly, and move margin within the account. They cannot withdraw,
+`usdSend` or `agentSendAsset` the funds away (tested above), and they get nothing on Solana: the agent keys are not the
+keeper's Solana key, which is a separate file ([If the keeper's key is stolen](#if-the-keepers-key-is-stolen)).
+
+What limits it: every agent expires (180 days at most, as approved; one approved without an expiry is refused), each
+trader can revoke theirs on Hyperliquid at any time (the keeper notices on its next failed agent call), and the store
+key lives only in the keeper's environment, never in git or the file. Pending agents are derived from the store key
+and never written, so the file holds only agents a trader approved.
+
+**Consent is per Solana owner.** Anyone can open a reserve that names any HyperCore address and this keeper. Without
+a check the keeper would act with that trader's agent for a stranger's reserve and, with `shrink_opt_in`, trim the
+trader's position. So each agent is derived for one (address, owner) pair, the trader approves that agent from their
+own address (checked with `extraAgents` on Hyperliquid), and discovery watches a reserve only when its owner is the
+owner the stored agent was approved for. No extra signature: approving that agent is the consent. What it does not do: hardware isolation. A compromised keeper host is a compromised store.
+
 ## Judge sandbox (devnet only)
 
 The `sandbox` cargo feature implies `devnet` (devnet USDC mint, testnet forwarder), so a sandbox build can't be
@@ -145,6 +165,8 @@ PDA (sweep-receive.test.ts: "a 25 USDC receive mints to the trader and creates t
 - **Alarm drift band:** the hourly band is fixed, not rolling, so a stolen keeper key gets up to two bands back to back
   at a window edge (above). The same band also binds an honest keeper: if the liquidation price moves more than b in
   an hour, the keeper's alarm lags it until the next window, or until the owner (or `protect`) sets the alarm.
+- **Agent store:** a keeper with sign-up holds every trader's agent key in one encrypted file; with the store key,
+  that is trading (not withdrawal) access to all of them until they expire or are revoked ([above](#the-agent-store)).
 - **Keeper down:** the alarm and the rescue both depend on the keeper. If it is down, nothing fires.
 - **Price gap:** Hyperliquid liquidates on its own mark price; Pyth can differ, which is what the tolerance is for.
 - **Jurisdiction:** whether the trader may use Hyperliquid at all depends on where they live.
