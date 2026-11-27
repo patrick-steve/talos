@@ -1,67 +1,35 @@
 {
- "start": "2026-11-27T07:53:41.813Z",
- "round": 2,
+ "start": "2026-11-27T18:52:52.581Z",
+ "round": 3,
  "idle": 0,
  "errors": 0,
- "status": "pass",
+ "status": "open",
  "history": [
   {
-   "at": "2026-11-27T08:34:45.728Z",
+   "at": "2026-11-27T18:56:19.004Z",
    "mode": "manual",
    "status": "fail",
-   "fails": 5,
+   "fails": 6,
    "round": 1,
    "reused": false,
    "stopHookActive": false
   },
   {
-   "at": "2026-11-27T08:37:29.784Z",
+   "at": "2026-11-27T19:00:23.136Z",
    "mode": "manual",
    "status": "fail",
-   "fails": 1,
+   "fails": 6,
    "round": 2,
    "reused": false,
    "stopHookActive": false
   },
   {
-   "at": "2026-11-27T08:42:47.470Z",
+   "at": "2026-11-27T19:04:10.419Z",
    "mode": "manual",
-   "status": "pass",
-   "fails": 0,
-   "round": 2,
+   "status": "open",
+   "fails": 6,
+   "round": 3,
    "reused": false,
-   "stopHookActive": false
-  },
-  {
-   "at": "2026-11-27T09:00:06.636Z",
-   "mode": "hook",
-   "host": "claude",
-   "decision": "allow",
-   "reason": "no build is active here",
-   "stopHookActive": false
-  },
-  {
-   "at": "2026-11-27T09:09:12.773Z",
-   "mode": "hook",
-   "host": "claude",
-   "decision": "allow",
-   "reason": "no build is active here",
-   "stopHookActive": false
-  },
-  {
-   "at": "2026-11-27T09:16:18.116Z",
-   "mode": "hook",
-   "host": "claude",
-   "decision": "allow",
-   "reason": "no build is active here",
-   "stopHookActive": false
-  },
-  {
-   "at": "2026-11-27T09:42:47.436Z",
-   "mode": "hook",
-   "host": "claude",
-   "decision": "allow",
-   "reason": "no build is active here",
    "stopHookActive": false
   }
  ],
@@ -71,25 +39,41 @@
   "url": null,
   "root": null,
   "kind": "software",
-  "category": "liquidation backup",
-  "primary": "Try the demo account",
+  "category": "liquidation backup for perps traders",
+  "primary": "Connect and protect",
   "rounds": 3,
-  "start": "2026-11-27T07:53:41.813Z",
+  "start": "2026-11-27T18:52:52.581Z",
   "by": "gate.mjs --start"
  },
  "manual": true,
- "roundKey": "de3f5621ae4d9bf3:c75e532f",
+ "roundKey": "899d275c3cc4f0bb:0ec9053a",
  "roundFree": false,
  "idleFree": false,
  "blockKey": null,
- "fp": "49444e8b7c6a38b6",
+ "fp": "899d275c3cc4f0bb",
  "page": "index.html",
  "found": {
   "fails": [
    {
+    "check": "nav-covers",
+    "where": "header.nav \"Skip to content Talos Story Why Solana S\"",
+    "msg": "sits on top of the text \"Monday\" while the page scrolls: part of the line shows beside it",
+    "fix": "make the fixed nav one opaque band across the whole screen, or let it scroll away with the page",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "nav-covers"
+    ],
+    "wheres": [
+     "header.nav \"Skip to content Talos Story Why Solana S\""
+    ]
+   },
+   {
     "check": "copy-headline",
-    "where": "h1#hero-h \"Don't lose a right trade.\"",
-    "msg": "\"Don't lose a right trade.\" does not name what is sold (liquidation backup, liquidation, backup, from flags); only the line under it does",
+    "where": "h1#hero-h \"Never miss a right trade.\"",
+    "msg": "\"Never miss a right trade.\" does not name what is sold (liquidation backup for perps traders, liquidation, backup, perps, from flags); only the line under it does",
     "fix": "put the category noun in the h1 (and who it is for, or where), in 2 to 8 words",
     "widths": [
      1440
@@ -99,13 +83,29 @@
      "copy-headline"
     ],
     "wheres": [
-     "h1#hero-h \"Don't lose a right trade.\""
+     "h1#hero-h \"Never miss a right trade.\""
+    ]
+   },
+   {
+    "check": "section-gaps",
+    "where": "main#top > section.hero.hero--word / section#story",
+    "msg": "120px between these sections, -65% against the median 340px",
+    "fix": "use one gap between sections (all within 25% of each other)",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "section-gaps"
+    ],
+    "wheres": [
+     "main#top > section.hero.hero--word / section#story"
     ]
    },
    {
     "check": "empty-area",
-    "where": "section#story \"A liquidation, played twice\"",
-    "msg": "82% of the section is empty: 64px above its first content, 4672px of empty rows between its content, 96px under its last (p.st-txt), 15% beside content that covers under half the container, in its 7200px of rows (WARN over 35%, FAIL over 50%)",
+    "where": "section#story \"The story of one night\"",
+    "msg": "83% of the section is empty: 96px above its first content, 4544px of empty rows between its content, 96px under its last (p.st-say), 17% beside content that covers under half the container, in its 7200px of rows (WARN over 35%, FAIL over 50%)",
     "fix": "fill the section: a picture or a second column beside the words, or more of its own content; the section stays one or two screens tall (T-height)",
     "widths": [
      1440,
@@ -116,12 +116,12 @@
      "empty-area"
     ],
     "wheres": [
-     "section#story \"A liquidation, played twice\""
+     "section#story \"The story of one night\""
     ]
    },
    {
     "check": "section-height",
-    "where": "section#story \"SOL perp · Oct 10, 2025 · real prices$19\"",
+    "where": "section#story \"SOL perp · Oct 10, 2025 · real prices, s\"",
     "msg": "the section is 7200px tall (8 screens), 5400px over two screens (1800px): every section after the hero is one screen or two, 2px either way (SR-2)",
     "fix": "set the section to one screen or two (height: calc(var(--h,1) * 100vh), --h 1 or 2) and cut or split its content to fit",
     "widths": [
@@ -134,13 +134,45 @@
      "screen-height"
     ],
     "wheres": [
-     "section#story \"SOL perp · Oct 10, 2025 · real prices$19\"",
+     "section#story \"SOL perp · Oct 10, 2025 · real prices, s\"",
      "#story section.section.is-live \"SOL perp · Oct 10, 2025 · real p\""
     ]
    },
    {
+    "check": "container-edges",
+    "where": "header.nav \"Skip to content Talos Story Why Solana S\"",
+    "msg": "the nav's content runs 60px from the left and 60px from the right: the page's container starts at 80px; the margin is 64-120px at 1440px (one container, equal margins, 2px either way) (SR-6)",
+    "fix": "use one container on every section and the nav (.wrap): one margin left and right, 64-120px on a desktop, 16-24px on a phone",
+    "widths": [
+     1440
+    ],
+    "from": "consistency",
+    "ids": [
+     "container-edges"
+    ],
+    "wheres": [
+     "header.nav \"Skip to content Talos Story Why Solana S\""
+    ]
+   },
+   {
+    "check": "nav-covers",
+    "where": "header.nav \"Skip to content Talos\"",
+    "msg": "sits on top of the text \"Not built yet. The direction: Solana as \" while the page scrolls: part of the line shows beside it",
+    "fix": "make the fixed nav one opaque band across the whole screen, or let it scroll away with the page",
+    "widths": [
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "nav-covers"
+    ],
+    "wheres": [
+     "header.nav \"Skip to content Talos\""
+    ]
+   },
+   {
     "check": "pinned",
-    "where": "section#story > div.wrap > div.st-col > div.st-side \"SOL perp · Oct 10, 2025 · real prices $1\"",
+    "where": "section#story > div.wrap > div.st-col > div.st-side \"SOL perp · Oct 10, 2025 · real prices, s\"",
     "msg": "held on screen for 7 screens of scroll (position: sticky) while the page moves on",
     "fix": "let the section scroll with the page",
     "widths": [
@@ -151,25 +183,74 @@
      "pinned"
     ],
     "wheres": [
-     "section#story > div.wrap > div.st-col > div.st-side \"SOL perp · Oct 10, 2025 · real prices $1\""
+     "section#story > div.wrap > div.st-col > div.st-side \"SOL perp · Oct 10, 2025 · real prices, s\""
+    ]
+   },
+   {
+    "check": "section-gaps",
+    "where": "section#build / section#next",
+    "msg": "235px between these sections, +69% against the median 139px",
+    "fix": "use one gap between sections (all within 25% of each other)",
+    "widths": [
+     390
+    ],
+    "from": "consistency",
+    "ids": [
+     "section-gaps"
+    ],
+    "wheres": [
+     "section#build / section#next"
+    ]
+   },
+   {
+    "check": "neighbour",
+    "where": "#proof section.section \"Talos, measured on the running s\"",
+    "msg": "framed, 81px of #try section.section \"Watch Talos protect you Crash th\" shows",
+    "fix": "keep the next section's heading and picture out of this screen",
+    "widths": [
+     390
+    ],
+    "from": "layout",
+    "ids": [
+     "neighbour"
+    ],
+    "wheres": [
+     "#proof section.section \"Talos, measured on the running s\""
+    ]
+   },
+   {
+    "check": "neighbour",
+    "where": "#next section.section \"Roadmap Where Talos goes next No\"",
+    "msg": "framed, 379px of the footer shows",
+    "fix": "keep the next section's heading and picture out of this screen",
+    "widths": [
+     390
+    ],
+    "from": "layout",
+    "ids": [
+     "neighbour"
+    ],
+    "wheres": [
+     "#next section.section \"Roadmap Where Talos goes next No\""
     ]
    }
   ],
   "warns": [
    {
-    "check": "cut-text",
-    "where": "p.t-stat.mo-cr > span.mo-cr__col:nth-of-type(1) > span.mo-cr__strip > span:nth-of-type(2) \"9\"",
-    "msg": "cut 55px at the bottom by the overflow of div.span-6.start-7 > div.span-6:nth-of-type(1) > p.t-stat.mo-cr > span.mo-cr__col:nth-of-type(1) (inside a held section or scroll scene, whose motion --quick does not check) (and 3 more like it: \"6\", \"2\", \"2\")",
-    "fix": "give the text room: no overflow clipping a line, no line past its box",
+    "check": "scroll-reveal",
+    "where": "section#home > div.wrap > p.mo-wh__text \"Trade anywhere. Keep your money on Solan\"",
+    "msg": "starts \"color\" (0.2 s) the moment it is scrolled into view (an IntersectionObserver) on span.mo-w:nth-of-type(1) (inside a dealt moment's section, [data-moment]: an enter moment is expected on every kind; its still is judged under reduced motion)",
+    "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
     "widths": [
-     1440
+     1440,
+     390
     ],
     "from": "consistency"
    },
    {
     "check": "scroll-reveal",
-    "where": "section#proof > div.wrap > div.grid.proof-head > div.span-6.start-7 \"8 9 0 1 2 3 4 5 6 7 8 . 5 6 7 8 9 0 1 2 \"",
-    "msg": "starts an animation (1.4 s) the moment it is scrolled into view (an IntersectionObserver) on span.mo-cr__strip (inside a dealt moment's section, [data-moment]: an enter moment is expected on every kind; its still is judged under reduced motion)",
+    "where": "section#start \"Two signatures to protect a position 2 t\"",
+    "msg": "starts \"border-left-color\" (0.3 s) the moment it is scrolled into view (an IntersectionObserver) on li.mo-pc__step:nth-of-type(1) (inside a dealt moment's section, [data-moment]: an enter moment is expected on every kind; its still is judged under reduced motion)",
     "fix": "show it at rest: no fade, rise or unmask when it is scrolled into view",
     "widths": [
      1440
@@ -178,7 +259,7 @@
    },
    {
     "check": "pinned",
-    "where": "section#story > div.wrap > div.st-col > div.st-side \"SOL perp · Oct 10, 2025 · real prices $1\"",
+    "where": "section#story > div.wrap > div.st-col > div.st-side \"SOL perp · Oct 10, 2025 · real prices, s\"",
     "msg": "held on screen for 7 screens of scroll (position: sticky) while the page moves on (a narrow sticky column)",
     "fix": "let the section scroll with the page",
     "widths": [
@@ -187,8 +268,51 @@
     "from": "consistency"
    },
    {
+    "check": "pinned",
+    "where": "section#start > div.wrap.mo-pc__grid \"Two signatures to protect a position 2 t\"",
+    "msg": "held on screen for 1 screen of scroll (position: sticky) while the page moves on (inside a dealt moment's section, [data-moment]: expected on every kind, two moments at most, house rule; its still is judged under reduced motion)",
+    "fix": "let the section scroll with the page",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "no-visual",
+    "where": "section#try \"Watch Talos protect you\"",
+    "msg": "pictures, effects and mocks cover 15% of this section; a feature section needs a visual (about 25% or more)",
+    "fix": "give the section a visual: a UI fragment on a ground, real icons, or a photograph that fits",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "no-visual",
+    "where": "section#next \"Where Talos goes next\"",
+    "msg": "pictures, effects and mocks cover 16% of this section; a feature section needs a visual (about 25% or more)",
+    "fix": "give the section a visual: a UI fragment on a ground, real icons, or a photograph that fits",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "text-only",
+    "where": "section#faq \"Questions traders ask\"",
+    "msg": "the section is only text: no picture, icon, mock or effect in it",
+    "fix": "give the section a visual: a photograph that fits, the real icons, or a UI fragment on a ground",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency"
+   },
+   {
     "check": "cta",
-    "where": "section#story \"A liquidation, played twice\"",
+    "where": "section#story \"The story of one night\"",
     "msg": "a section over 1.5 screens long with no link or button in it",
     "fix": "add the action: a button in the hero, one on every priced item, one in the closing section",
     "widths": [
@@ -198,9 +322,30 @@
     "from": "consistency"
    },
    {
+    "check": "cta",
+    "where": "section#start \"Two signatures to protect a position\"",
+    "msg": "a section over 1.5 screens long with no link or button in it",
+    "fix": "add the action: a button in the hero, one on every priced item, one in the closing section",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "copy-headings",
+    "where": "div.grid.pcs > div.span-6.start-7 > article.lw-card.pc:nth-of-type(2) > h3 \"CCTP burns match mainnet\"",
+    "msg": "the card title \"CCTP burns match mainnet\" names no product, part, place or section (5 card titles like it) (and 4 more like it: \"Program tests, every gua\", \"More venues, one reserve\", \"The reserve works betwee\", \"An advisor that suggests\")",
+    "fix": "name the thing in every heading: the product, a part, the place or a section noun",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
     "check": "copy-buttons",
-    "where": "button#replay \"Replay these nights with Talos\"",
-    "msg": "\"Replay these nights with Talos\" does not start with a verb (book, buy, try, start, get, see...)",
+    "where": "header.nav > div.wrap.nav__bar > div.nav__actions > a.btn.btn--primary \"Connect and protect\"",
+    "msg": "\"Connect and protect\" does not start with a verb (book, buy, try, start, get, see...)",
     "fix": "label buttons with a verb and what the visitor gets (\"Book a room\", \"Start free trial\")",
     "widths": [
      1440
@@ -208,10 +353,20 @@
     "from": "consistency"
    },
    {
-    "check": "heading-scale",
-    "where": "div.st-col > div.st-beat.st-beat--first > div.st-in > p.st-line \"You're right about SOL.\"",
-    "msg": "9 lines of plain text set larger than the section headings (60px against h2 48px)",
-    "fix": "size headings by level: the h1 largest, one size per level, each level below the one above",
+    "check": "copy-actions",
+    "where": "header.nav > div.wrap.nav__bar > div.nav__actions > a.btn.btn--primary \"Connect and protect\"",
+    "msg": "2 labels for one target /sandbox: \"Connect and protect\", \"Open the crash terminal\"",
+    "fix": "few actions, one wording: at most 2 in the hero, the main action word for word in nav, hero and close",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "text-contrast",
+    "where": "div.mo-pc__visuals.frame > figure.mo-pc__visual.mo-pc__visual--lit:nth-of-type(4) > div.win > span.win__b \"Sign once on Solana\"",
+    "msg": "1 line of text in drawn mocks read under 4.5:1 (1 colour pair), the worst \"Sign once on Solana\" in #ffffff on #4c7dff at 3.69:1",
+    "fix": "lift the mocks' muted text (labels, meta, initials) to 4.5:1 on their own panel, or set it larger",
     "widths": [
      1440
     ],
@@ -219,8 +374,28 @@
    },
    {
     "check": "section-gaps",
-    "where": "main#top > section.hero.hero--word / section#story",
-    "msg": "94px between these sections, -53% against the median 199px",
+    "where": "section#hub / section#start",
+    "msg": "488px between these sections, +44% against the median 340px",
+    "fix": "use one gap between sections (all within 25% of each other)",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "section-gaps",
+    "where": "section#proof / section#try",
+    "msg": "166px between these sections, -51% against the median 340px",
+    "fix": "use one gap between sections (all within 25% of each other)",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "section-gaps",
+    "where": "section#faq / section#build",
+    "msg": "441px between these sections, +30% against the median 340px",
     "fix": "use one gap between sections (all within 25% of each other)",
     "widths": [
      1440,
@@ -229,9 +404,29 @@
     "from": "consistency"
    },
    {
+    "check": "section-gaps",
+    "where": "section#next / footer#contact",
+    "msg": "250px between these sections, -26% against the median 340px",
+    "fix": "use one gap between sections (all within 25% of each other)",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
     "check": "links",
-    "where": "div.grid:nth-of-type(2) > article.card.card--row:nth-of-type(2) > p > a.link \"Crash the price yourself\"",
-    "msg": "\"Crash the price yourself\" goes to /sandbox, which does not exist here",
+    "where": "header.nav > div.wrap.nav__bar > div.nav__actions > a.btn.btn--primary \"Connect and protect\"",
+    "msg": "\"Connect and protect\" goes to /sandbox, which does not exist here",
+    "fix": "point every link at a real section, page or file",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "links",
+    "where": "div.span-4.footer__col > ul > li:nth-of-type(2) > a \"Check your address\"",
+    "msg": "\"Check your address\" goes to /check.html, which does not exist here",
     "fix": "point every link at a real section, page or file",
     "widths": [
      1440
@@ -241,7 +436,7 @@
    {
     "check": "nav-labels",
     "where": "header.nav > div.wrap.nav__bar > a.nav__logo \"Talos\"",
-    "msg": "\"Talos\" opens a section headed \"Don't lose a right trade.\"",
+    "msg": "\"Talos\" opens a section headed \"Never miss a right trade.\"",
     "fix": "name each nav link after the heading of the section it opens",
     "widths": [
      1440
@@ -250,8 +445,8 @@
    },
    {
     "check": "nav-labels",
-    "where": "div.wrap.nav__bar > nav.nav__links > div.nav__item:nth-of-type(1) > a.nav__link \"Story\"",
-    "msg": "\"Story\" opens a section headed \"A liquidation, played twice\"",
+    "where": "div.wrap.nav__bar > nav.nav__links > div.nav__item:nth-of-type(3) > a.nav__link \"Start\"",
+    "msg": "\"Start\" opens a section headed \"Two signatures to protect a position\"",
     "fix": "name each nav link after the heading of the section it opens",
     "widths": [
      1440
@@ -260,8 +455,8 @@
    },
    {
     "check": "nav-labels",
-    "where": "div.nav__menu > div.wrap.grid > div.menu-col.span-3:nth-of-type(1) > a:nth-of-type(1) \"The crashA SOL 10x long on Oct 10, 2025\"",
-    "msg": "\"The crashA SOL 10x long on Oct 10, 2025\" opens a section headed \"A liquidation, played twice\"",
+    "where": "div.wrap.nav__bar > nav.nav__links > div.nav__item:nth-of-type(5) > a.nav__link \"Proof\"",
+    "msg": "\"Proof\" opens a section headed \"Talos, measured on the running system\"",
     "fix": "name each nav link after the heading of the section it opens",
     "widths": [
      1440
@@ -270,8 +465,8 @@
    },
    {
     "check": "nav-labels",
-    "where": "div.wrap.nav__bar > nav.nav__links > div.nav__item:nth-of-type(4) > a.nav__link \"Proof\"",
-    "msg": "\"Proof\" opens a section headed \"Backup transfers already run on mainnet\"",
+    "where": "div.wrap.nav__bar > nav.nav__links > div.nav__item:nth-of-type(6) > a.nav__link \"Builders\"",
+    "msg": "\"Builders\" opens a section headed \"Talos for wallets and trading bots\"",
     "fix": "name each nav link after the heading of the section it opens",
     "widths": [
      1440
@@ -280,19 +475,18 @@
    },
    {
     "check": "label-centre",
-    "where": "header.nav > div.wrap.nav__bar > div.nav__actions > a.btn.btn--primary \"Try the demo account\"",
-    "msg": "its label sits 18px off-centre (25px of room at the left, 43px at the right) (and 1 more like it: \"Replay these nights with\")",
+    "where": "header.nav > div.wrap.nav__bar > div.nav__actions > a.btn.btn--primary \"Connect and protect\"",
+    "msg": "its label sits 18px off-centre (17px of room at the left, 35px at the right) (and 1 more like it: \"Check my trades\")",
     "fix": "centre the label in its button, or fill the empty side with an icon",
     "widths": [
-     1440,
-     390
+     1440
     ],
     "from": "consistency"
    },
    {
     "check": "copy-length",
-    "where": "section#demo \"Replay three liquidations on a demo acco\"",
-    "msg": "1 section over 90 words a screen outside the UI mocks (\"Replay three liquidation\" 112); 44 words a screen across the page (533 words in 12 screens): a tech page says it in about 80 or fewer",
+    "where": "section#faq \"Questions traders ask\"",
+    "msg": "4 sections over 90 words a screen outside the UI mocks (\"Questions traders ask\" 320, \"One reserve on Solana, s\" 109, \"How a Talos rescue runs\" 101); 65 words a screen across the page (1228 words in 19 screens): a tech page says it in about 80 or fewer",
     "fix": "cut every section to its heading, one line and the product UI: the UI says the rest; no second paragraph, no list of feature sentences",
     "widths": [
      1440
@@ -302,7 +496,7 @@
    {
     "check": "nav-current",
     "where": "header.nav",
-    "msg": "the nav stays on screen with 4 links to the page's sections, but never marks the one you are in (no link changes as the page scrolls)",
+    "msg": "the nav stays on screen with 6 links to the page's sections, but never marks the one you are in (no link changes as the page scrolls)",
     "fix": "mark the link of the section on screen (a colour, a weight or a line under it) as the visitor scrolls",
     "widths": [
      1440
@@ -320,9 +514,31 @@
     "from": "consistency"
    },
    {
+    "check": "visual-caption",
+    "where": "section#rescue > div.wrap.grid > div.span-6.start-7 > div.hw__tag \"Liquidation line\"",
+    "msg": "a muted 12px line of 1 row sits 4px under the drawing (svg): it reads as a caption: \"Liquidation line\"; no caption or description under any image, render or visual (house rule)",
+    "fix": "take the line away: no caption or description under, over or on any image, render or visual; a licence credit goes in one footer line",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "visual-empty",
+    "where": "div.wrap > div.grid.rm > article.span-4.lw-card:nth-of-type(3) > svg.rmc__viz \"drawing (svg)\"",
+    "msg": "the drawing (svg) is nearly empty at 1440px: 5 colours in its 345x120px, 81.2% one colour (a thin line drawing or a logo can be this plain: look at it)",
+    "fix": "make the visual draw at this width: a picture that loads, an effect that renders, or its still fallback; never an empty ground or frame",
+    "widths": [
+     1440,
+     390
+    ],
+    "from": "consistency"
+   },
+   {
     "check": "action-repeat",
-    "where": "header.nav > div.wrap.nav__bar > div.nav__actions > a.btn.btn--primary \"try the demo account\"",
-    "msg": "\"try the demo account\" shows 2 times on the first screen at 1440px (nav, hero): the nav's button and the hero's; nothing else on the screen may repeat it",
+    "where": "header.nav > div.wrap.nav__bar > div.nav__actions > a.btn.btn--primary \"connect and protect\"",
+    "msg": "\"connect and protect\" shows 2 times on the first screen at 1440px (nav, hero): the nav's button and the hero's; nothing else on the screen may repeat it",
     "fix": "show the action once a screen besides the nav's button: the hero's, the close's or the phone bar's, never all at once",
     "widths": [
      1440
@@ -330,10 +546,40 @@
     "from": "consistency"
    },
    {
-    "check": "row-lines",
-    "where": "section#proof > div.wrap > div.grid.proof-head > div.span-6.start-7 \"89012345678.567890123456789012345 s10 US\"",
-    "msg": "a row of 2 items: its first item starts at 732px, the container's left line at 80px (2px either way) (it is in a scroll scene: told as a WARN) (SR-7)",
-    "fix": "start the row's first item on the container's left line and end its last on the right line, every item one height",
+    "check": "section-air",
+    "where": "section#faq \"Questions traders ask Before they put a \"",
+    "msg": "the content fills 50.9% of the section's height (459 of 900px): 55% or more (40% WARN) (SR-3)",
+    "fix": "fill the section to 55%: more content, a picture or a background layer, or merge it into the section above as its last block",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "section-air",
+    "where": "section#rescue \"How a Talos rescue runs The Pyth price a\"",
+    "msg": "the content fills 52.8% of the section's height (476 of 900px): 55% or more (40% WARN) (SR-3)",
+    "fix": "fill the section to 55%: more content, a picture or a background layer, or merge it into the section above as its last block",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "container-edges",
+    "where": "div.wrap.mo-pc__grid > div.mo-pc__text > ol.mo-pc__steps > li.mo-pc__step:nth-of-type(1) \"Connect your Solana wallet Phantom, Back\"",
+    "msg": "4 text blocks start on a left line at x 106, 26px from the container's left: text starts on the container's left, or on one split line (x 623, 732, 841) (also \"Connect your Hyperliquid account\", \"Pick a Hyperliquid position Talo\", \"Set a backup in USDC Signature t\") (it is in a scroll scene: told as a WARN) (SR-6)",
+    "fix": "start the text on the container's left, or on the one split line every split shares",
+    "widths": [
+     1440
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "container-edges",
+    "where": "div.wrap.mo-pc__grid > div.mo-pc__text > ul.sigs > li:nth-of-type(1) \"2 to start\"",
+    "msg": "1 text block starts on a left line at x 97, 17px from the container's left: text starts on the container's left, or on one split line (x 623, 732, 841) (it is in a scroll scene: told as a WARN) (SR-6)",
+    "fix": "start the text on the container's left, or on the one split line every split shares",
     "widths": [
      1440
     ],
@@ -342,7 +588,7 @@
    {
     "check": "nav",
     "where": "header.nav > div.wrap.nav__bar > button.nav__toggle",
-    "msg": "the nav is lopsided: its last item ends 13px inside the content's edge (366px), while its first starts on the other edge",
+    "msg": "the nav is lopsided: its last item ends 12px inside the content's edge (366px), while its first starts on the other edge",
     "fix": "start the nav's first item and end its last on the content's two edges",
     "widths": [
      390
@@ -350,10 +596,32 @@
     "from": "consistency"
    },
    {
-    "check": "no-visual",
-    "where": "section#demo \"Replay three liquidations on a demo acco\"",
-    "msg": "pictures, effects and mocks cover 24% of this section; a feature section needs a visual (about 25% or more)",
-    "fix": "give the section a visual: a UI fragment on a ground, real icons, or a photograph that fits",
+    "check": "tap-size",
+    "where": "header.nav > div.wrap.nav__bar > button.nav__toggle",
+    "msg": "a 40x40px tap target: under the 44px a phone needs",
+    "fix": "make every link and control outside running text 44px tall on a phone: display: inline-flex; align-items: center; min-height: 44px (a footer list then needs no gap), a 44px small button, or a transparent ::before laid past the box",
+    "widths": [
+     390,
+     320
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "tap-size",
+    "where": "input#addr",
+    "msg": "a 292x20px tap target: under the 44px a phone needs",
+    "fix": "make every link and control outside running text 44px tall on a phone: display: inline-flex; align-items: center; min-height: 44px (a footer list then needs no gap), a 44px small button, or a transparent ::before laid past the box",
+    "widths": [
+     390,
+     320
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "button-styles",
+    "where": "div.grid.opts > div.span-6.lw-card:nth-of-type(1) > div.tbtns > a.btn.btn--primary \"Open the crash terminal\"",
+    "msg": "on the phone 2 buttons run the full width of their column, but  \"Open the crash terminal\" is 252px of 292px: one action in two sizes",
+    "fix": "give every button the same width rule on the phone: all full width, or all at their own width",
     "widths": [
      390
     ],
@@ -361,7 +629,7 @@
    },
    {
     "check": "cta",
-    "where": "section#moves \"Two moves. Backup first, size second.\"",
+    "where": "section#hub \"One reserve on Solana, sent where the cr\"",
     "msg": "a section over 1.5 screens long with no link or button in it",
     "fix": "add the action: a button in the hero, one on every priced item, one in the closing section",
     "widths": [
@@ -370,9 +638,49 @@
     "from": "consistency"
    },
    {
+    "check": "cta",
+    "where": "section#proof \"Talos, measured on the running system\"",
+    "msg": "a section over 1.5 screens long with no link or button in it",
+    "fix": "add the action: a button in the hero, one on every priced item, one in the closing section",
+    "widths": [
+     390
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "cta",
+    "where": "section#next \"Where Talos goes next\"",
+    "msg": "a section over 1.5 screens long with no link or button in it",
+    "fix": "add the action: a button in the hero, one on every priced item, one in the closing section",
+    "widths": [
+     390
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "text-contrast",
+    "where": "li.mo-pc__step:nth-of-type(2) > figure.mo-pc__visual.mo-pc__visual--lit > div.win > span.win__b \"Sign\"",
+    "msg": "2 lines of text in drawn mocks read under 4.5:1 (1 colour pair), the worst \"Sign\" in #ffffff on #4c7dff at 3.69:1",
+    "fix": "lift the mocks' muted text (labels, meta, initials) to 4.5:1 on their own panel, or set it larger",
+    "widths": [
+     390
+    ],
+    "from": "consistency"
+   },
+   {
+    "check": "busy-ground",
+    "where": "div.st-col > div.st-beat:nth-of-type(3) > div.st-in > p.st-say \"While you slept, the market broke. SOL f\"",
+    "msg": "text over a busy part of a effect (its luminance varies by 0.16 under the words)",
+    "fix": "move the text to a calm part of the picture, or put it on a panel",
+    "widths": [
+     390
+    ],
+    "from": "consistency"
+   },
+   {
     "check": "section-gaps",
-    "where": "section#story / section#demo",
-    "msg": "220px between these sections, +58% against the median 139px of gaps at a change of ground",
+    "where": "main#top > section.hero.hero--word / section#story",
+    "msg": "96px between these sections, -31% against the median 139px",
     "fix": "use one gap between sections (all within 25% of each other)",
     "widths": [
      390
@@ -380,38 +688,144 @@
     "from": "consistency"
    },
    {
-    "check": "empty-area",
-    "where": "section#moves \"Two moves. Backup first, size second.\"",
-    "msg": "41% of the section is empty: 640px under its last (div.panel), in its 1544px of rows (WARN over 35%, FAIL over 50%)",
-    "fix": "fill the section: a picture or a second column beside the words, or more of its own content; the section stays one or two screens tall (T-height)",
+    "check": "label-centre",
+    "where": "form.form.own > div.field > div.row > button.btn.btn--primary \"Check my trades\"",
+    "msg": "its label sits 18px off-centre (72px of room at the left, 90px at the right)",
+    "fix": "centre the label in its button, or fill the empty side with an icon",
     "widths": [
      390
     ],
     "from": "consistency"
    },
    {
-    "check": "empty-area",
-    "where": "footer#contact \"Next time you're right, stay in.\"",
-    "msg": "46% of the section is empty: 576px of empty rows between its content, 96px under its last (span), 3% beside content that covers under half the container, in its 1544px of rows (WARN over 35%, FAIL over 50%)",
-    "fix": "fill the section: a picture or a second column beside the words, or more of its own content; the section stays one or two screens tall (T-height)",
+    "check": "visual-empty",
+    "where": "div.wrap > div.grid.rm > article.span-4.lw-card:nth-of-type(1) > svg.rmc__viz \"drawing (svg)\"",
+    "msg": "the drawing (svg) is nearly empty at 390px: 5 colours in its 292x112px, 95.5% one colour (a thin line drawing or a logo can be this plain: look at it)",
+    "fix": "make the visual draw at this width: a picture that loads, an effect that renders, or its still fallback; never an empty ground or frame",
     "widths": [
      390
     ],
     "from": "consistency"
+   },
+   {
+    "check": "copy-stat-strip",
+    "msg": "stat strip x2",
+    "fix": "a strip only of figures the brief gives (a price, hours, a count); otherwise put each number in the sentence it proves, or leave it out (references/copy-tells.md)",
+    "widths": [],
+    "from": "copy",
+    "where": "copy x2: \"2 / 0 / 1\", \"6 / 42 / 0\"",
+    "exact": false
    }
   ],
   "crashed": [],
   "seconds": {
-   "consistency": 145,
-   "layout": 4
+   "consistency": 202,
+   "layout": 7
   }
  },
- "open": [],
+ "open": [
+  {
+   "check": "nav-covers",
+   "where": "header.nav \"Skip to content Talos Story Why Solana S\"",
+   "msg": "sits on top of the text \"Monday\" while the page scrolls: part of the line shows beside it",
+   "fix": "make the fixed nav one opaque band across the whole screen, or let it scroll away with the page",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "nav-covers"
+   ],
+   "wheres": [
+    "header.nav \"Skip to content Talos Story Why Solana S\""
+   ]
+  },
+  {
+   "check": "container-edges",
+   "where": "header.nav \"Skip to content Talos Story Why Solana S\"",
+   "msg": "the nav's content runs 60px from the left and 60px from the right: the page's container starts at 80px; the margin is 64-120px at 1440px (one container, equal margins, 2px either way) (SR-6)",
+   "fix": "use one container on every section and the nav (.wrap): one margin left and right, 64-120px on a desktop, 16-24px on a phone",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "container-edges"
+   ],
+   "wheres": [
+    "header.nav \"Skip to content Talos Story Why Solana S\""
+   ]
+  },
+  {
+   "check": "nav-covers",
+   "where": "header.nav \"Skip to content Talos\"",
+   "msg": "sits on top of the text \"Not built yet. The direction: Solana as \" while the page scrolls: part of the line shows beside it",
+   "fix": "make the fixed nav one opaque band across the whole screen, or let it scroll away with the page",
+   "widths": [
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "nav-covers"
+   ],
+   "wheres": [
+    "header.nav \"Skip to content Talos\""
+   ]
+  },
+  {
+   "check": "section-gaps",
+   "where": "section#build / section#next",
+   "msg": "235px between these sections, +69% against the median 139px",
+   "fix": "use one gap between sections (all within 25% of each other)",
+   "widths": [
+    390
+   ],
+   "from": "consistency",
+   "ids": [
+    "section-gaps"
+   ],
+   "wheres": [
+    "section#build / section#next"
+   ]
+  },
+  {
+   "check": "neighbour",
+   "where": "#proof section.section \"Talos, measured on the running s\"",
+   "msg": "framed, 81px of #try section.section \"Watch Talos protect you Crash th\" shows",
+   "fix": "keep the next section's heading and picture out of this screen",
+   "widths": [
+    390
+   ],
+   "from": "layout",
+   "ids": [
+    "neighbour"
+   ],
+   "wheres": [
+    "#proof section.section \"Talos, measured on the running s\""
+   ]
+  },
+  {
+   "check": "neighbour",
+   "where": "#next section.section \"Roadmap Where Talos goes next No\"",
+   "msg": "framed, 379px of the footer shows",
+   "fix": "keep the next section's heading and picture out of this screen",
+   "widths": [
+    390
+   ],
+   "from": "layout",
+   "ids": [
+    "neighbour"
+   ],
+   "wheres": [
+    "#next section.section \"Roadmap Where Talos goes next No\""
+   ]
+  }
+ ],
  "waived": [
   {
    "check": "copy-headline",
-   "where": "h1#hero-h \"Don't lose a right trade.\"",
-   "msg": "\"Don't lose a right trade.\" does not name what is sold (liquidation backup, liquidation, backup, from flags); only the line under it does",
+   "where": "h1#hero-h \"Never miss a right trade.\"",
+   "msg": "\"Never miss a right trade.\" does not name what is sold (liquidation backup for perps traders, liquidation, backup, perps, from flags); only the line under it does",
    "fix": "put the category noun in the h1 (and who it is for, or where), in 2 to 8 words",
    "widths": [
     1440
@@ -421,14 +835,31 @@
     "copy-headline"
    ],
    "wheres": [
-    "h1#hero-h \"Don't lose a right trade.\""
+    "h1#hero-h \"Never miss a right trade.\""
    ],
    "reason": "the founder chose this hero line word for word (\"Don't lose a right trade.\"); the category, liquidation backup for perps traders, is the first sentence under it"
   },
   {
+   "check": "section-gaps",
+   "where": "main#top > section.hero.hero--word / section#story",
+   "msg": "120px between these sections, -65% against the median 340px",
+   "fix": "use one gap between sections (all within 25% of each other)",
+   "widths": [
+    1440
+   ],
+   "from": "consistency",
+   "ids": [
+    "section-gaps"
+   ],
+   "wheres": [
+    "main#top > section.hero.hero--word / section#story"
+   ],
+   "reason": "the story film's first beat starts under its held monitor (margin-top -100svh, F-27, unchanged here), so the hero-to-story seam measures short; the film is the founder's pinned story, already waived for its height and pinning"
+  },
+  {
    "check": "empty-area",
-   "where": "section#story \"A liquidation, played twice\"",
-   "msg": "82% of the section is empty: 64px above its first content, 4672px of empty rows between its content, 96px under its last (p.st-txt), 15% beside content that covers under half the container, in its 7200px of rows (WARN over 35%, FAIL over 50%)",
+   "where": "section#story \"The story of one night\"",
+   "msg": "83% of the section is empty: 96px above its first content, 4544px of empty rows between its content, 96px under its last (p.st-say), 17% beside content that covers under half the container, in its 7200px of rows (WARN over 35%, FAIL over 50%)",
    "fix": "fill the section: a picture or a second column beside the words, or more of its own content; the section stays one or two screens tall (T-height)",
    "widths": [
     1440,
@@ -439,13 +870,13 @@
     "empty-area"
    ],
    "wheres": [
-    "section#story \"A liquidation, played twice\""
+    "section#story \"The story of one night\""
    ],
    "reason": "each beat of the film is one screen with its line and the held monitor beside it; the checker measures the held monitor once, so the other seven screens read as empty rows"
   },
   {
    "check": "section-height",
-   "where": "section#story \"SOL perp · Oct 10, 2025 · real prices$19\"",
+   "where": "section#story \"SOL perp · Oct 10, 2025 · real prices, s\"",
    "msg": "the section is 7200px tall (8 screens), 5400px over two screens (1800px): every section after the hero is one screen or two, 2px either way (SR-2)",
    "fix": "set the section to one screen or two (height: calc(var(--h,1) * 100vh), --h 1 or 2) and cut or split its content to fit",
    "widths": [
@@ -458,14 +889,14 @@
     "screen-height"
    ],
    "wheres": [
-    "section#story \"SOL perp · Oct 10, 2025 · real prices$19\"",
+    "section#story \"SOL perp · Oct 10, 2025 · real prices, s\"",
     "#story section.section.is-live \"SOL perp · Oct 10, 2025 · real p\""
    ],
    "reason": "the founder's story is one night in eight shots, one screen each (problem, liquidation, Monday, rewind, alarm, landing, Monday); it ends exactly on the screen grid at 8 screens"
   },
   {
    "check": "pinned",
-   "where": "section#story > div.wrap > div.st-col > div.st-side \"SOL perp · Oct 10, 2025 · real prices $1\"",
+   "where": "section#story > div.wrap > div.st-col > div.st-side \"SOL perp · Oct 10, 2025 · real prices, s\"",
    "msg": "held on screen for 7 screens of scroll (position: sticky) while the page moves on",
    "fix": "let the section scroll with the page",
    "widths": [
@@ -476,11 +907,12 @@
     "pinned"
    ],
    "wheres": [
-    "section#story > div.wrap > div.st-col > div.st-side \"SOL perp · Oct 10, 2025 · real prices $1\""
+    "section#story > div.wrap > div.st-col > div.st-side \"SOL perp · Oct 10, 2025 · real prices, s\""
    ],
    "reason": "the brief asks for the story as a pinned, scrubbed film: the monitor holds while the eight beats of the one night scroll past it (the page's own moment, native sticky, no pin script)"
   }
  ],
- "warnCount": 24,
- "at": "2026-11-27T08:42:47.471Z"
+ "warnCount": 47,
+ "at": "2026-11-27T19:04:10.420Z",
+ "openTold": true
 }
