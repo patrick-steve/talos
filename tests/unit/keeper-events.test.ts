@@ -94,3 +94,10 @@ test("OPTIONS preflight allows any origin and POST", async () => {
   assert.equal(res.headers.get("access-control-allow-origin"), "*");
   assert.match(res.headers.get("access-control-allow-methods") ?? "", /POST/);
 });
+
+test("the latest backup snapshot per reserve reaches a new client even after the replay has rolled past it", async () => {
+  ev.emit({ type: "backup", reserve: "bk", vault: 5n });
+  for (let i = 0; i < 600; i++) ev.emit({ type: "refused_cap", reserve: "bk-noise", i });
+  const later = await fetch(`${base}/events`);
+  assert.equal((await readUntil(later, (e) => e.reserve === "bk")).vault, "5");
+});

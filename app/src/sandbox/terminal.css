@@ -25,6 +25,20 @@
   color: var(--tm-ink);
   font: 400 16px/24px var(--tm-font);
   color-scheme: dark;
+  letter-spacing: normal;
+}
+.tm h2 {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.tm-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 .tm * {
   box-sizing: border-box;
@@ -365,22 +379,6 @@
 .tm-backup b.tm-on {
   color: var(--tm-green);
 }
-.tm-rim {
-  display: block;
-  width: 72px;
-  height: 4px;
-  margin-top: 6px;
-  border-radius: 999px;
-  background: var(--tm-line);
-  overflow: hidden;
-}
-.tm-rim i {
-  display: block;
-  height: 100%;
-  background: var(--tm-blue);
-  transform-origin: left;
-  transition: transform 0.5s var(--tm-curve);
-}
 .tm-skeleton > div {
   background: linear-gradient(90deg, #0c0c0c, #141414, #0c0c0c) 0 0 / 200% 100%;
   animation: tm-shimmer 1.4s linear infinite;
@@ -425,11 +423,11 @@
   cursor: default;
 }
 .tm-btn--crash {
-  background: var(--tm-red);
+  background: #d6283f; /* white on it is 4.96:1 */
   color: #fff;
 }
 .tm-btn--crash:hover:not(:disabled) {
-  background: #ff7083;
+  background: #c81e35;
 }
 .tm-btn--ghost {
   background: var(--tm-line);
@@ -639,7 +637,7 @@
   .tm-skeleton > div {
     animation: none;
   }
-  .tm :is(.tm-bar i, .tm-rim i, .tm-stop, .tm-btn) {
+  .tm :is(.tm-bar i, .tm-stop, .tm-btn, .tm-pill nav a) {
     transition: none;
   }
 }

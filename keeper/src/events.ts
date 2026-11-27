@@ -58,6 +58,9 @@ function json(res: ServerResponse, status: number, body: unknown) {
 export function startEvents(port: number, logFile: string, routes: Record<string, Route> = {}): Promise<Events> {
   const clients = new Set<ServerResponse>();
   const recent: KeeperEvent[] = [];
+  /** The latest `backup` per reserve: it is sent only on change, so a long run of refusals could push it out of
+   *  `recent`; a new client always gets it. */
+  const backups = new Map<string, KeeperEvent>(); // also the latest `watching`, keyed "watching:<reserve>"
   mkdirSync(dirname(logFile), { recursive: true });
 
   const server = createServer((req, res) => {
@@ -74,6 +77,7 @@ export function startEvents(port: number, logFile: string, routes: Record<string
         Connection: "keep-alive",
       });
       res.flushHeaders(); // a new client with nothing to replay still gets its response now
+      for (const b of backups.values()) if (!recent.includes(b)) res.write(`data: ${toJson(b)}\n\n`);
       for (const e of recent) res.write(`data: ${toJson(e)}\n\n`);
       clients.add(res);
       req.on("close", () => clients.delete(res));
@@ -107,6 +111,8 @@ export function startEvents(port: number, logFile: string, routes: Record<string
     const ev = { t: Date.now(), ...e } as KeeperEvent;
     const line = toJson(ev);
     // Ticks arrive every second per position: live stream only, kept out of the log and replay.
+    if (ev.type === "backup") backups.set(ev.reserve, ev);
+    if (ev.type === "watching") backups.set(`watching:${ev.reserve}`, ev);
     if (ev.type !== "tick") {
       recent.push(ev);
       if (recent.length > RECENT_MAX) recent.shift();

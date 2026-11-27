@@ -78,7 +78,7 @@ const creditAfter3s = (_since: number, now: number, sentAt: number): LedgerRow[]
 function rig(
   o: {
     reserve?: ReserveAccount;
-    vault?: bigint;
+    vault?: bigint | (() => bigint);
     prices?: bigint[];
     quotes?: Quote[];
     sends?: SendMode[];
@@ -109,7 +109,7 @@ function rig(
         if (now >= landAt) [r, landAt] = [{ ...r, lastRescueTs: BigInt(Math.floor(landAt / 1000)) }, Infinity];
         return r;
       },
-      vaultBalance: async () => o.vault ?? 200n * USDC,
+      vaultBalance: async () => (typeof o.vault === "function" ? o.vault() : (o.vault ?? 200n * USDC)),
       sendRescue: async ({ amount, maxFee, update }) => {
         sends.push({ amount, maxFee, priceE8: update.priceE8 });
         sentAt = now;
@@ -558,8 +558,15 @@ test("backup: the terminal gets the reserve and its limits, once per change", as
   assert.equal(b.vault, 37n * USDC);
   assert.equal(b.testnetLifetimeLeft, 50n * USDC);
   assert.equal(typeof b.shrinkOptIn, "boolean");
-  await g.alarm(); // a rescue spends from the hour and the vault read repeats: a new snapshot only if it changed
-  assert.ok(g.of("backup").length <= 2);
+  let vault = 37n * USDC;
+  const moving = rig({ vault: () => vault });
+  await moving.rescuer.backup("RES");
+  vault = 27n * USDC; // a rescue went out
+  await moving.rescuer.backup("RES");
+  assert.deepEqual(
+    moving.of("backup").map((e) => e.vault),
+    [37n * USDC, 27n * USDC],
+  );
 
   const main = rig();
   await main.rescuer.backup("RES");

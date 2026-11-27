@@ -166,8 +166,8 @@ function Chart({ s }: { s: State }) {
   const x = (t: number) => ((t - t0) / 180_000) * w;
   const d = marks.map((m, i) => `${i ? "L" : "M"}${x(m.t).toFixed(1)},${y(m.px).toFixed(1)}`).join("");
   const last = marks.at(-1);
-  const acted = s.moment && s.moment.t0 >= t0 ? x(s.moment.t0) : null;
-  const ticks = pxs.length ? [lo0, (lo0 + hi0) / 2, hi0] : [];
+  const acted = marks.length && s.moment && s.moment.t0 >= t0 ? x(s.moment.t0) : null;
+  const ticks = pxs.length ? [...new Set([lo0, (lo0 + hi0) / 2, hi0])] : [];
   return (
     <svg
       ref={setEl}
@@ -176,8 +176,8 @@ function Chart({ s }: { s: State }) {
       role="img"
       aria-label={`Mark price ${usd(s.price)}, alarm ${usd(s.alarmPrice)}, liquidation ${usd(s.liqPx)}`}
     >
-      {ticks.map((p) => (
-        <g key={p}>
+      {ticks.map((p, i) => (
+        <g key={i}>
           <line x1={0} x2={w} y1={y(p)} y2={y(p)} className="tm-gridline" />
           <text x={4} y={y(p) - 6} className="tm-label">
             {usd(p)}
@@ -207,11 +207,11 @@ function Chart({ s }: { s: State }) {
   );
 }
 
-function BackupCard({ b, rim }: { b?: Backup; rim: number }) {
+function BackupCard({ b }: { b?: Backup }) {
   return (
     <section className="tm-card" aria-labelledby="tm-backup">
       <div className="tm-card__h">
-        <span id="tm-backup">Your backup · Solana devnet</span>
+        <h2 id="tm-backup">Your backup · Solana devnet</h2>
         <span className="tm-chip tm-chip--real">On chain</span>
       </div>
       {!b ? (
@@ -226,12 +226,7 @@ function BackupCard({ b, rim }: { b?: Backup; rim: number }) {
       ) : (
         <div className="tm-backup">
           <div>
-            <span>
-              Backup left
-              <i className="tm-rim">
-                <i style={{ transform: `scaleX(${rim})` }} />
-              </i>
-            </span>
+            <span>Backup left</span>
             <b>{usdc(b.vault)}</b>
           </div>
           <div>
@@ -239,8 +234,10 @@ function BackupCard({ b, rim }: { b?: Backup; rim: number }) {
             <b>{usdc(b.maxPerRescue)}</b>
           </div>
           <div>
-            <span>Most per hour</span>
-            <b>{usdc(b.hourlyLeft)} left</b>
+            <span>This hour, still allowed</span>
+            <b>
+              {usdc(b.hourlyLeft)} of {usdc(b.maxPerHour)}
+            </b>
           </div>
           <div>
             <span>Trim when it can't pay</span>
@@ -265,11 +262,11 @@ function Log({ log }: { log: LogItem[] }) {
   if (!log.length)
     return <p className="tm-empty">The keeper's steps appear here as they happen. Press Crash to start one.</p>;
   return (
-    <ol className="tm-log" aria-live="polite" aria-relevant="additions">
+    <ol className="tm-log">
       {[...log].reverse().map((i) => {
         const href = i.href;
         return (
-          <li key={`${i.t}-${i.k}-${i.text}`} data-tone={i.tone}>
+          <li key={`${i.first ?? i.t}-${i.k}-${i.text}`} data-tone={i.tone}>
             <span>{clock(i.t)}</span>
             <span className="tm-dt">{i.sinceAlarm !== undefined ? secs(i.sinceAlarm) : ""}</span>
             <span>
@@ -330,7 +327,6 @@ export function Terminal() {
   const crossed = s.price !== undefined && s.alarmPrice !== undefined && s.price <= s.alarmPrice;
   // The cushion against a fixed 10% from liquidation, so 2% reads as nearly gone however the page was opened.
   const cushion = s.distance === undefined ? 0 : Math.max(0.03, Math.min(1, s.distance / CUSHION_FULL));
-  const rimFull = Math.max(s.backup?.maxPerRescue ?? 0, s.backup?.vault ?? 0, 1);
 
   return (
     <div className="tm">
@@ -392,7 +388,7 @@ export function Terminal() {
         <div className="tm-grid">
           <section className="tm-card" aria-labelledby="tm-pos">
             <div className="tm-card__h">
-              <span id="tm-pos">{s.coin ? `${s.coin} perp` : "Perp"} · test position</span>
+              <h2 id="tm-pos">{s.coin ? `${s.coin} perp` : "Perp"} · test position</h2>
               <span className="tm-chip tm-chip--sim">Simulated</span>
             </div>
             <div className="tm-stats">
@@ -426,10 +422,10 @@ export function Terminal() {
           </section>
 
           <aside className="tm-side">
-            <BackupCard b={s.backup} rim={Math.min(1, (s.backup?.vault ?? 0) / rimFull)} />
+            <BackupCard b={s.backup} />
             <section className="tm-card" aria-labelledby="tm-ctl">
               <div className="tm-card__h">
-                <span id="tm-ctl">Controls</span>
+                <h2 id="tm-ctl">Controls</h2>
                 <span className="tm-chip">Test mode</span>
               </div>
               <div className="tm-btns">
@@ -449,22 +445,29 @@ export function Terminal() {
                   onClick={() => act("reset")}
                 >
                   {busy === "reset" ? "Resetting…" : "Reset"}
+                  <span className="tm-tag">test</span>
                 </button>
               </div>
               <p className="tm-error" aria-live="polite">
                 {failure && `The keeper refused: ${failure}`}
               </p>
               <p className="tm-fine">
-                Crash sets a test price just inside the alarm. Move 1: the backup goes out. Crash again within the hour
-                and the cap is spent, so Move 2 trims 25%. Reset puts the price back.
+                Crash sets a test price just inside the alarm and the keeper sends the backup. After the 30 s cooldown,
+                Crash again: while the hour's cap lasts that is another real rescue; once it is spent, a reserve with
+                trims on closes 25% instead, and one without sends nothing and leaves the position as it is. Reset puts
+                the price back; it does not refill the hour.
               </p>
             </section>
           </aside>
         </div>
 
+        <p className="tm-sr" role="status">
+          {s.log.at(-1) ? `${s.log.at(-1)!.k}: ${s.log.at(-1)!.text}. ` : ""}
+          {head && e ? head.text : ""}
+        </p>
         <section className="tm-card tm-rescue" aria-labelledby="tm-rs">
           <div className="tm-card__h">
-            <span id="tm-rs">The rescue · from the keeper's own timestamps</span>
+            <h2 id="tm-rs">The rescue · from the keeper's own timestamps</h2>
             <span className="tm-chip">{!m ? "Watching" : e ? "Done" : "Acting"}</span>
           </div>
           {m ? (

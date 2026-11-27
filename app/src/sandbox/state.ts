@@ -58,6 +58,7 @@ export interface LogItem {
   sinceAlarm?: number; // ms, for steps of the open moment
   link?: "solana" | "circle" | "hl";
   href?: string; // that explorer's page for this very step (its own signature), so old lines keep their link
+  first?: number; // keeper time of the first of a run of repeats (the line's identity)
   n?: number; // how many times in a row the keeper said it (a refusal repeats every tick between cuts)
 }
 
@@ -267,7 +268,12 @@ export function describe(e: KeeperEvent): Omit<LogItem, "t" | "sinceAlarm"> | nu
     case "solana_confirmed":
       return { tone: "talos", k: "Solana confirmed", text: "burned through Circle's CCTP V2", link: "solana" };
     case "hl_credited":
-      return { tone: "ok", k: "credited", text: `${money(Number(e.usdc ?? 0))} on Hyperliquid testnet`, link: "hl" };
+      return {
+        tone: "ok",
+        k: "credited",
+        text: `${money(Number(e.usdc ?? 0))} on your Hyperliquid balance`,
+        link: "hl",
+      };
     case "refused_cap":
       return {
         tone: "warn",
@@ -278,7 +284,11 @@ export function describe(e: KeeperEvent): Omit<LogItem, "t" | "sinceAlarm"> | nu
       return { tone: "warn", k: "not sent", text: "the vault is empty" };
     case "rescue_failed":
     case "rescue_skipped":
-      return { tone: "warn", k: "not sent", text: why(e) };
+      return {
+        tone: "warn",
+        k: "not sent",
+        text: e.reason === "fee_share" ? "Circle's fee would be too large a share" : why(e),
+      };
     case "shrunk":
       return {
         tone: "cut",
@@ -299,11 +309,12 @@ function logged(s: State, e: KeeperEvent): State {
   const m = s.moment;
   const sig = typeof e.sig === "string" ? e.sig : m?.sig;
   const href = d.link && links(sig, s.hlUser)[d.link];
-  const item: LogItem = { ...d, t: e.t, ...(m && e.t >= m.t0 && { sinceAlarm: e.t - m.t0 }), ...(href && { href }) };
+  const own = m && e.t >= m.t0 && (e.type === "alarm" || STEPS.has(e.type)); // a step of the open moment
+  const item: LogItem = { ...d, t: e.t, ...(own && { sinceAlarm: e.t - m.t0 }), ...(href && { href }) };
   const prev = s.log.at(-1);
   if (prev && prev.k === item.k && prev.text === item.text)
     // a repeat: one line with a count, at the latest time
-    return { ...s, log: [...s.log.slice(0, -1), { ...item, n: (prev.n ?? 1) + 1 }] };
+    return { ...s, log: [...s.log.slice(0, -1), { ...item, first: prev.first ?? prev.t, n: (prev.n ?? 1) + 1 }] };
   return { ...s, log: [...s.log, item].slice(-LOG_MAX) };
 }
 
@@ -316,8 +327,10 @@ export function reduce(s: State, a: Action): State {
       return { ...initial(a.at), since: Math.max(s.since, a.at - REPLAY_WINDOW_MS), connection: "live" };
     case "offline":
       return { ...s, connection: "offline" };
-    case "reset":
-      return { ...s, since: s.seen + 1, moment: null, size: 1 };
+    case "reset": {
+      const line: LogItem = { t: s.seen, tone: "muted", k: "reset", text: "the test price is back" };
+      return { ...s, since: s.seen + 1, moment: null, size: 1, log: [...s.log, line].slice(-LOG_MAX) };
+    }
   }
 }
 
