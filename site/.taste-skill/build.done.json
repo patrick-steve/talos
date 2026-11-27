@@ -3,9 +3,9 @@
  "url": null,
  "root": null,
  "kind": "software",
- "category": "liquidation backup",
- "primary": "Try the demo account",
+ "category": "liquidation backup for perps traders",
+ "primary": "Connect and protect",
  "rounds": 3,
- "start": "2026-11-27T07:53:41.813Z",
+ "start": "2026-11-27T18:52:52.581Z",
  "by": "gate.mjs --start"
 }
