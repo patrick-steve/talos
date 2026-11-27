@@ -67,18 +67,18 @@ useOwnerActions(): { withdraw(reserve: PublicKey | string, amountUsdc: number): 
   (`InsufficientReserve (6008)`), a rejected signature as "The wallet did not sign."
 - **Params** (`buildReserveParams`, checked against `paramsProblem`, a copy of `ReserveParams::validate`):
 
-| Param                           | Value                                                      | Why                                                                    |
-| ------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `keeper`                        | from `/config`                                             | the keeper the trader signs up with                                    |
-| `pyth_feed_id`                  | `coinFeed(coin)`, which `/config` must match               | the SDK's own feed; unknown coins are refused                          |
-| `alarm_price_e8`                | `round(alarmPriceFromLiq(side, liqPx, floorFor(coin)) e8)` | long `liq / (1 - floor)`, short `liq / (1 + floor)`; keeper re-aims it |
-| `max_per_rescue = max_per_hour` | the deposit, in 6-dp base units                            | one lump rescue; the reserve cannot pay more than it holds anyway      |
-| `cooldown_secs`                 | 30                                                         | one rescue in flight (≥ 10)                                            |
-| `max_fee_cap`                   | 500 000 (0.5 USDC)                                         | worst-case fast fee (≤ 2 USDC)                                         |
-| `price_tolerance_bps`           | 50                                                         | Pyth vs venue gap (≤ 200)                                              |
-| `max_price_age_secs`            | 60                                                         | fresh price only (5..120)                                              |
-| `keeper_alarm_move_bps`         | 1000                                                       | keeper drift band 10% an hour (≤ 2000)                                 |
-| `shrink_opt_in`                 | as given                                                   | opt-in                                                                 |
+| Param                            | Value                                                      | Why                                                                     |
+| -------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `keeper`                         | from `/config`                                             | the keeper the trader signs up with                                     |
+| `pyth_feed_id`                   | `coinFeed(coin)`, which `/config` must match               | the SDK's own feed; unknown coins are refused                           |
+| `alarm_price_e8`                 | `round(alarmPriceFromLiq(side, liqPx, floorFor(coin)) e8)` | long `liq / (1 - floor)`, short `liq / (1 + floor)`; keeper re-aims it  |
+| `max_per_rescue`, `max_per_hour` | the deposit D; D + min(fee cap, ceil(5% of D)) since F-41  | one lump rescue and its fee in an hour; it can't pay more than it holds |
+| `cooldown_secs`                  | 30                                                         | one rescue in flight (≥ 10)                                             |
+| `max_fee_cap`                    | 500 000 (0.5 USDC)                                         | worst-case fast fee (≤ 2 USDC)                                          |
+| `price_tolerance_bps`            | 50                                                         | Pyth vs venue gap (≤ 200)                                               |
+| `max_price_age_secs`             | 60                                                         | fresh price only (5..120)                                               |
+| `keeper_alarm_move_bps`          | 1000                                                       | keeper drift band 10% an hour (≤ 2000)                                  |
+| `shrink_opt_in`                  | as given                                                   | opt-in                                                                  |
 
 The floors are `FLOORS` in `sdk/src/alarm.ts` (SOL 1.4%, BTC 1.0%, ETH 1.5%, others 2%). `mark` is used to refuse
 a misread position (a long's liquidation at or above the mark, a short's at or below). USDC amounts round to the
@@ -133,4 +133,5 @@ ConnectSolana.tsx, solana.css}`, `app/vite.config.ts`, `app/src/vite-env.d.ts`, 
 - The app type-checks the SDK against its own `@solana/web3.js`; it works because both trees hold the same version.
   If they drift, `tsc` will say so (two `PublicKey` declarations).
 - A top-up of an existing reserve keeps its old caps: a larger second deposit is still capped per rescue at the
-  first amount. Fixing that needs `update_params` in the same transaction; left for the dashboard.
+  first amount. Fixing that needs `update_params` in the same transaction; left for the dashboard. (Done in
+  [F-41](F-41-topup-caps-connect-timeout.md).)

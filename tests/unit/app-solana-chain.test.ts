@@ -15,6 +15,7 @@ import {
   evmBytes,
   initReserveIx,
   reservePda,
+  updateParamsIx,
   vaultAta,
   type ReserveParams,
 } from "../../sdk/src/program.js";
@@ -23,13 +24,16 @@ import {
   PRIORITY_MICROLAMPORTS,
   listReserves,
   pause,
+  STALE_RESERVE,
   protect,
+  raiseCaps,
   reserveFilters,
   withdrawFrom,
   type Rpc,
   type Signer,
 } from "../../app/src/solana/chain.js";
 import { GENESIS, type TalosConfig } from "../../app/src/solana/config.js";
+import { capsFor, defaultAlarmPriceE8, paramsProblem } from "../../app/src/solana/params.js";
 
 const KEEPER = Keypair.generate().publicKey;
 const HL = "0x5632c831ae74093163f171e122199a244749e78e" as const;
@@ -95,7 +99,9 @@ interface Acc {
   owner: PublicKey;
 }
 
-function rig(o: { usdc?: bigint | null; lamports?: number; reserve?: Buffer; genesis?: string } = {}) {
+function rig(
+  o: { usdc?: bigint | null; lamports?: number; reserve?: Buffer; genesis?: string; onSign?: () => void } = {},
+) {
   const owner = Keypair.generate().publicKey;
   const accounts = new Map<string, Acc>();
   const usdc = o.usdc === undefined ? 100_000_000n : o.usdc;
@@ -130,6 +136,7 @@ function rig(o: { usdc?: bigint | null; lamports?: number; reserve?: Buffer; gen
     // Signs only: a fake signed transaction whose bytes the fake RPC sends.
     signTransaction: async (tx) => {
       sent.push(tx);
+      o.onSign?.();
       return { serialize: () => Buffer.alloc(0) } as unknown as Transaction;
     },
   };
@@ -169,6 +176,10 @@ test("a new reserve: one transaction, init_reserve then deposit, both to PROGRAM
   assert.equal(feedArg.toString("hex"), PYTH_FEEDS.SOL);
   assert.equal(new PublicKey(init.data.subarray(28, 60)).toBase58(), KEEPER.toBase58());
   assert.equal(ixs[1].data.readBigUInt64LE(8), 5_000_000n);
+  // caps after disc, recipient, keeper, feed, side, alarm, tolerance, age: per-rescue the deposit, per-hour + fee room
+  const caps = 8 + 20 + 32 + 32 + 1 + 8 + 2 + 4;
+  assert.equal(init.data.readBigUInt64LE(caps), 5_000_000n);
+  assert.equal(init.data.readBigUInt64LE(caps + 8), 5_250_000n);
   assert.equal(ixs[1].keys[3].pubkey.toBase58(), r.ata.toBase58()); // from the owner's USDC account
 });
 
@@ -215,9 +226,10 @@ test("protect refuses before signing: no USDC account, too little USDC, no SOL, 
 test("top-up of an existing reserve: resumes a paused one, moves the alarm only toward the mark, then deposits", async () => {
   // stored alarm 61.00; the new one for liq 60 is 60 / (1 - 0.014) = 60.85: lower, so it is left alone
   const r = rig();
-  r.accounts.set(r.reserve.toBase58(), { data: reserveData(r.owner, params(), true), owner: PROGRAM_ID });
+  const roomy = { maxPerHour: 10_000_000n }; // per-hour above deposit + fee room, so the caps cover it (F-41)
+  r.accounts.set(r.reserve.toBase58(), { data: reserveData(r.owner, params(roomy), true), owner: PROGRAM_ID });
   const res = await protect(r.conn, r.w, config(), order, okRecipient);
-  assert.deepEqual([res.created, res.unpaused, res.alarmMoved], [false, true, false]);
+  assert.deepEqual([res.created, res.unpaused, res.alarmMoved, res.capsRaised], [false, true, false, null]);
   assert.deepEqual(
     talosIxs(r.sent[0]).map((i) => disc(i.data)),
     [DISC.setPaused, DISC.deposit],
@@ -227,7 +239,7 @@ test("top-up of an existing reserve: resumes a paused one, moves the alarm only 
   // stored alarm 60.00, not paused: the new 60.85 is nearer the mark of a long, so it moves
   const up = rig();
   up.accounts.set(up.reserve.toBase58(), {
-    data: reserveData(up.owner, params({ alarmPriceE8: 6_000_000_000n })),
+    data: reserveData(up.owner, params({ ...roomy, alarmPriceE8: 6_000_000_000n })),
     owner: PROGRAM_ID,
   });
   const moved = await protect(up.conn, up.w, config(), order, okRecipient);
@@ -310,4 +322,210 @@ test("listReserves asks PROGRAM_ID for this owner's Reserve accounts and reads t
     { memcmp: { offset: 0, bytes: Buffer.from(DISC.reserveAccount).toString("base64"), encoding: "base64" } },
     { memcmp: { offset: 8, bytes: r.owner.toBase58() } },
   ]);
+});
+
+// F-41: a top-up raises the caps to the whole backup, in one update_params that keeps every other current param.
+// Stored params unlike the app's defaults, so a field rebuilt from defaults instead of carried shows up as a diff.
+const custom = (over: Partial<ReserveParams> = {}) =>
+  params({
+    priceToleranceBps: 77,
+    maxPriceAgeSecs: 90,
+    maxPerRescue: 2_000_000n,
+    maxPerHour: 2_000_000n,
+    cooldownSecs: 45,
+    maxFeeCap: 1_000_000n,
+    keeperAlarmMoveBps: 1500,
+    shrinkOptIn: true,
+    ...over,
+  });
+
+function withReserve(p: ReserveParams, o: { vault?: bigint; paused?: boolean } = {}) {
+  const r = rig();
+  r.accounts.set(r.reserve.toBase58(), { data: reserveData(r.owner, p, o.paused), owner: PROGRAM_ID });
+  if (o.vault !== undefined)
+    r.accounts.set(vaultAta(r.reserve, USDC_MINT_DEVNET).toBase58(), {
+      data: tokenData(USDC_MINT_DEVNET, r.reserve, o.vault),
+      owner: PublicKey.default,
+    });
+  return r;
+}
+
+/** The exact update_params bytes for `p`: the SDK's own encoder. */
+const paramsBytes = (r: ReturnType<typeof rig>, p: ReserveParams) =>
+  updateParamsIx({ owner: r.owner, reserve: r.reserve, params: p }).data.toString("hex");
+
+test("top-up past the caps: update_params with the current params byte for byte, only the caps raised", async () => {
+  // 2 USDC in the vault, caps 2, top-up 2: the backup is 4. Stored alarm 61.00 beats the new 60.85, so it stays.
+  const stored = custom();
+  const r = withReserve(stored, { vault: 2_000_000n });
+  const res = await protect(r.conn, r.w, config(), { ...order, amountUsdc: 2 }, okRecipient);
+  assert.deepEqual([res.alarmMoved, res.capsRaised], [false, { from: 2, to: 4 }]);
+  const ixs = talosIxs(r.sent[0]);
+  assert.deepEqual(
+    ixs.map((i) => disc(i.data)),
+    [DISC.updateParams, DISC.deposit],
+  );
+  assert.equal(
+    ixs[0].data.toString("hex"),
+    paramsBytes(r, { ...stored, maxPerRescue: 4_000_000n, maxPerHour: 4_200_000n }), // 4 + 5% fee room
+  );
+  assert.equal(ixs[0].data.subarray(8 + 32, 8 + 64).toString("hex"), PYTH_FEEDS.SOL); // the feed, unchanged
+  assert.equal(new PublicKey(ixs[0].data.subarray(8, 40)).toBase58(), KEEPER.toBase58());
+  assert.deepEqual(
+    ixs[0].keys.map((k) => [k.pubkey.toBase58(), k.isSigner, k.isWritable]),
+    [
+      [r.owner.toBase58(), true, false],
+      [r.reserve.toBase58(), false, true],
+    ],
+  );
+  assert.equal(ixs[1].data.readBigUInt64LE(8), 2_000_000n);
+});
+
+test("top-up past the caps with a safer alarm: one update_params carries it, no separate update_alarm", async () => {
+  const stored = custom({ alarmPriceE8: 6_000_000_000n }); // 60.00; the new 60.85 is nearer a long's mark
+  const r = withReserve(stored, { vault: 2_000_000n });
+  const res = await protect(r.conn, r.w, config(), { ...order, amountUsdc: 2 }, okRecipient);
+  assert.deepEqual([res.alarmMoved, res.capsRaised], [true, { from: 2, to: 4 }]);
+  const ixs = talosIxs(r.sent[0]);
+  assert.deepEqual(
+    ixs.map((i) => disc(i.data)),
+    [DISC.updateParams, DISC.deposit],
+  );
+  const alarm = defaultAlarmPriceE8("SOL", "long", 60);
+  assert.equal(
+    ixs[0].data.toString("hex"),
+    paramsBytes(r, { ...stored, alarmPriceE8: alarm, maxPerRescue: 4_000_000n, maxPerHour: 4_200_000n }),
+  );
+});
+
+test("top-up within the caps adds no update_params; a paused one resumes first, then params, then deposit", async () => {
+  const within = withReserve(custom({ maxPerRescue: 10_000_000n, maxPerHour: 10_000_000n }), { vault: 2_000_000n });
+  const res = await protect(within.conn, within.w, config(), order, okRecipient); // 2 + 5 <= 10
+  assert.equal(res.capsRaised, null);
+  assert.deepEqual(
+    talosIxs(within.sent[0]).map((i) => disc(i.data)),
+    [DISC.deposit],
+  );
+
+  const paused = withReserve(custom(), { vault: 2_000_000n, paused: true });
+  const p = await protect(paused.conn, paused.w, config(), order, okRecipient);
+  assert.deepEqual([p.unpaused, p.capsRaised], [true, { from: 2, to: 7 }]);
+  assert.deepEqual(
+    talosIxs(paused.sent[0]).map((i) => disc(i.data)),
+    [DISC.setPaused, DISC.updateParams, DISC.deposit],
+  );
+  assert.equal(
+    talosIxs(paused.sent[0])[1].data.toString("hex"),
+    paramsBytes(paused, { ...custom(), maxPerRescue: 7_000_000n, maxPerHour: 7_350_000n }),
+  );
+});
+
+test("caps never go down: each is raised only to the backup, a higher one is kept", async () => {
+  // per-rescue 3, per-hour 20, empty vault, top-up 5: per-rescue rises to 5, per-hour stays 20
+  const stored = custom({ maxPerRescue: 3_000_000n, maxPerHour: 20_000_000n });
+  const r = withReserve(stored);
+  const res = await protect(r.conn, r.w, config(), order, okRecipient);
+  assert.deepEqual(res.capsRaised, { from: 3, to: 5 });
+  assert.equal(talosIxs(r.sent[0])[0].data.toString("hex"), paramsBytes(r, { ...stored, maxPerRescue: 5_000_000n }));
+});
+
+test("raiseCaps sends update_params alone, alarm and all else unchanged; refuses when the caps already cover", async () => {
+  const stored = custom({ maxPerHour: 10_000_000n });
+  const r = withReserve(stored, { vault: 4_000_000n });
+  await raiseCaps(r.conn, r.w, config(), r.reserve);
+  const ixs = talosIxs(r.sent[0]);
+  assert.deepEqual(
+    ixs.map((i) => disc(i.data)),
+    [DISC.updateParams],
+  );
+  assert.equal(ixs[0].programId.toBase58(), PROGRAM_ID.toBase58());
+  assert.equal(ixs[0].data.toString("hex"), paramsBytes(r, { ...stored, maxPerRescue: 4_000_000n }));
+
+  const covered = withReserve(custom({ maxPerRescue: 5_000_000n, maxPerHour: 5_000_000n }), { vault: 4_000_000n });
+  await assert.rejects(raiseCaps(covered.conn, covered.w, config(), covered.reserve), /already cover/);
+  const stranger = rig();
+  stranger.accounts.set(r.reserve.toBase58(), { data: reserveData(r.owner, stored), owner: PROGRAM_ID });
+  await assert.rejects(raiseCaps(stranger.conn, stranger.w, config(), r.reserve), /another wallet/);
+  assert.equal(covered.sent.length + stranger.sent.length, 0);
+});
+
+test("capsFor: per-rescue the backup, per-hour the backup plus its fee room, so a full-backup rescue fits the keeper", () => {
+  const p = (r: bigint, h: bigint, fee = 500_000n) => ({ maxPerRescue: r, maxPerHour: h, maxFeeCap: fee });
+  assert.deepEqual(capsFor(p(2_000_000n, 2_000_000n), 4_000_000n), {
+    maxPerRescue: 4_000_000n,
+    maxPerHour: 4_200_000n,
+  });
+  assert.deepEqual(capsFor(p(2_000_000n, 2_000_000n, 100_000n), 4_000_000n), {
+    maxPerRescue: 4_000_000n,
+    maxPerHour: 4_100_000n, // the fee cap binds
+  });
+  assert.deepEqual(capsFor(p(5_000_000n, 5_000_000n), 5_000_000n), {
+    maxPerRescue: 5_000_000n,
+    maxPerHour: 5_250_000n,
+  });
+  assert.equal(capsFor(p(5_000_000n, 5_250_000n), 5_000_000n), null);
+  assert.equal(capsFor(p(9_000_000n, 30_000_000n), 5_000_000n), null); // never lowered
+  assert.deepEqual(capsFor(p(1n, 1n), 1n), { maxPerRescue: 1n, maxPerHour: 2n }); // ceil
+  // keeper/src/rescue.ts: amount = min(vault, perRescue, hourlyLeft - feeRoom), feeRoom = min(fee cap, ceil(h*500/10500))
+  for (const vault of [1_000_000n, 1_234_567n, 4_000_000n, 9_999_999n, 10_000_000n, 25_000_001n, 1_000_000_000n])
+    for (const fee of [0n, 100_000n, 500_000n, 2_000_000n]) {
+      const c = capsFor(p(1n, 1n, fee), vault);
+      assert.ok(c && paramsProblem(params(c)) === null);
+      const feeRoom = fee < (c.maxPerHour * 500n + 10_499n) / 10_500n ? fee : (c.maxPerHour * 500n + 10_499n) / 10_500n;
+      const amount = [vault, c.maxPerRescue, c.maxPerHour - feeRoom].reduce((a, b) => (a < b ? a : b));
+      assert.equal(amount, vault, `vault ${vault} fee cap ${fee}`);
+    }
+});
+
+test("update_params is not sent if the keeper moved the alarm while the wallet was open", async () => {
+  const stored = custom();
+  for (const run of ["protect", "raiseCaps"] as const) {
+    const r = rig({
+      // the keeper's update_alarm lands between the read and the send
+      onSign: () =>
+        r.accounts.set(r.reserve.toBase58(), {
+          data: reserveData(r.owner, { ...stored, alarmPriceE8: 6_150_000_000n }),
+          owner: PROGRAM_ID,
+        }),
+    });
+    r.accounts.set(r.reserve.toBase58(), { data: reserveData(r.owner, stored), owner: PROGRAM_ID });
+    r.accounts.set(vaultAta(r.reserve, USDC_MINT_DEVNET).toBase58(), {
+      data: tokenData(USDC_MINT_DEVNET, r.reserve, 4_000_000n),
+      owner: PublicKey.default,
+    });
+    const go =
+      run === "protect"
+        ? protect(r.conn, r.w, config(), order, okRecipient)
+        : raiseCaps(r.conn, r.w, config(), r.reserve);
+    await assert.rejects(go, { message: STALE_RESERVE }, run);
+    assert.equal(r.sent.length, 1, `${run}: the wallet signed`);
+    assert.deepEqual(r.raw, [], `${run}: nothing was sent`);
+  }
+  assert.match(STALE_RESERVE, /keeper just moved your alarm\. Nothing was sent; try again/);
+  // a top-up with no update_params is not held back by a keeper move
+  const plain = rig({
+    onSign: () =>
+      plain.accounts.set(plain.reserve.toBase58(), {
+        data: reserveData(
+          plain.owner,
+          custom({ maxPerRescue: 20_000_000n, maxPerHour: 30_000_000n, alarmPriceE8: 1n }),
+        ),
+        owner: PROGRAM_ID,
+      }),
+  });
+  plain.accounts.set(plain.reserve.toBase58(), {
+    data: reserveData(plain.owner, custom({ maxPerRescue: 20_000_000n, maxPerHour: 30_000_000n })),
+    owner: PROGRAM_ID,
+  });
+  await protect(plain.conn, plain.w, config(), order, okRecipient);
+  assert.equal(plain.raw.length, 1);
+});
+
+test("raiseCaps refuses a reserve that names another keeper, before the wallet", async () => {
+  const r = withReserve(custom({ keeper: Keypair.generate().publicKey }), { vault: 4_000_000n });
+  await assert.rejects(
+    raiseCaps(r.conn, r.w, config(), r.reserve),
+    /names keeper .* not this keeper's .*update_params/,
+  );
+  assert.equal(r.sent.length, 0);
 });

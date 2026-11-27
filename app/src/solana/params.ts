@@ -89,6 +89,7 @@ export function buildReserveParams(o: ProtectInput & { keeper: ReserveParams["ke
     throw new Error(`a ${o.side}'s liquidation price must be ${o.side === "long" ? "below" : "above"} the mark`);
   const amount = toBaseUnits(o.amountUsdc);
   if (amount === 0n) throw new Error("deposit at least 0.000001 USDC");
+  const maxFeeCap = toBaseUnits(APP_DEFAULTS.maxFeeUsdc);
   const params: ReserveParams = {
     keeper: o.keeper,
     pythFeedId: coinFeed(o.coin),
@@ -96,18 +97,43 @@ export function buildReserveParams(o: ProtectInput & { keeper: ReserveParams["ke
     alarmPriceE8: defaultAlarmPriceE8(o.coin, o.side, o.liqPx),
     priceToleranceBps: APP_DEFAULTS.priceToleranceBps,
     maxPriceAgeSecs: APP_DEFAULTS.maxPriceAgeSecs,
-    // One lump rescue, and at most the whole deposit an hour: the reserve can never send more than it holds anyway,
-    // and a stolen keeper key gets one rescue's worth per hour, not two.
-    maxPerRescue: amount,
-    maxPerHour: amount,
+    // One lump rescue of the whole deposit, and an hourly cap of that plus its fee room (the program counts amount +
+    // max_fee against it): the reserve can never send more than it holds anyway, and a stolen keeper key gets one
+    // rescue's worth per hour, not two.
+    ...fullBackupCaps(amount, maxFeeCap),
     cooldownSecs: APP_DEFAULTS.cooldownSecs,
-    maxFeeCap: toBaseUnits(APP_DEFAULTS.maxFeeUsdc),
+    maxFeeCap,
     keeperAlarmMoveBps: APP_DEFAULTS.keeperAlarmMoveBps,
     shrinkOptIn: o.shrink,
   };
   const bad = paramsProblem(params);
   if (bad) throw new Error(`reserve params refused: ${bad}`);
   return params;
+}
+
+/** The program's fee ceiling per rescue: at most 5% of the amount (programs/talos/src/constants.rs). */
+export const MAX_FEE_BPS_OF_AMOUNT = 500n;
+
+/**
+ * The caps that let one rescue send the whole backup (`vaultUnits`, B) and its fee in one hour: per-rescue B, per-hour
+ * B + min(fee cap, ceil(5% of B)), since the program counts amount + max_fee against the hourly cap. Each is only
+ * ever raised, never lowered. Null when both already cover it. A top-up otherwise keeps the first deposit's caps
+ * (docs/prd/F-41).
+ */
+export function capsFor(
+  p: Pick<ReserveParams, "maxPerRescue" | "maxPerHour" | "maxFeeCap">,
+  vaultUnits: bigint,
+): { maxPerRescue: bigint; maxPerHour: bigint } | null {
+  const full = fullBackupCaps(vaultUnits, p.maxFeeCap);
+  if (full.maxPerRescue <= p.maxPerRescue && full.maxPerHour <= p.maxPerHour) return null;
+  const max = (a: bigint, b: bigint) => (a > b ? a : b);
+  return { maxPerRescue: max(p.maxPerRescue, full.maxPerRescue), maxPerHour: max(p.maxPerHour, full.maxPerHour) };
+}
+
+/** Per-rescue B and per-hour B + min(fee cap, ceil(5% of B)): one rescue of the whole backup B and its fee fit. */
+export function fullBackupCaps(units: bigint, maxFeeCap: bigint) {
+  const pct = (units * MAX_FEE_BPS_OF_AMOUNT + 9_999n) / 10_000n; // ceil
+  return { maxPerRescue: units, maxPerHour: units + (maxFeeCap < pct ? maxFeeCap : pct) };
 }
 
 /** The first rule of `ReserveParams::validate` these params break, or null when the program would accept them. */

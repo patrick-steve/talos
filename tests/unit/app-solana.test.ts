@@ -11,6 +11,7 @@ import {
   alarmCrossed,
   alarmSafer,
   buildReserveParams,
+  capsFor,
   defaultAlarmPriceE8,
   explainError,
   fromBaseUnits,
@@ -63,7 +64,12 @@ test("buildReserveParams gives the documented defaults, and the program would ac
   assert.equal(p.side, SIDE_LONG);
   assert.equal(p.alarmPriceE8, defaultAlarmPriceE8("SOL", "long", 60.8));
   assert.equal(p.maxPerRescue, 50_000_000n);
-  assert.equal(p.maxPerHour, 50_000_000n);
+  assert.equal(p.maxPerHour, 50_500_000n); // + min(0.5 USDC fee cap, 5% of 50): room for the rescue fee (F-41)
+  const small = buildReserveParams({ ...base, amountUsdc: 2 });
+  assert.deepEqual([small.maxPerRescue, small.maxPerHour], [2_000_000n, 2_100_000n]); // 5% binds under 10 USDC
+  // a fresh reserve already covers its whole backup: the dashboard offers no "Raise caps"
+  assert.equal(capsFor(p, p.maxPerRescue), null);
+  assert.equal(capsFor(small, small.maxPerRescue), null);
   assert.equal(p.cooldownSecs, 30);
   assert.equal(p.maxFeeCap, 500_000n);
   assert.equal(p.priceToleranceBps, 50);

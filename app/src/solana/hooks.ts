@@ -8,6 +8,7 @@ import {
   listReserves,
   pause,
   protect as protectTx,
+  raiseCaps as raiseCapsTx,
   withdrawFrom,
   type ProtectOrder,
   type ProtectResult,
@@ -142,5 +143,12 @@ export function useOwnerActions() {
     },
     [signer],
   );
-  return { withdraw, setPaused };
+  const raiseCaps = useCallback(
+    (reserve: PublicKey | string) => {
+      const { conn, w, config } = signer();
+      return raiseCapsTx(conn, w, config, new PublicKey(reserve));
+    },
+    [signer],
+  );
+  return { withdraw, setPaused, raiseCaps };
 }

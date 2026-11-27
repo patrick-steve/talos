@@ -5,6 +5,7 @@ import { useWallet } from "@solana/wallet-adapter-react";
 export {
   ConnectSolana,
   SolanaProvider,
+  capsFor,
   mintFor,
   previewAlarm,
   useOwnerActions,
