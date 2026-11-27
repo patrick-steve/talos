@@ -1,7 +1,7 @@
 # F-24: Landing scenes 7-12, the /sandbox rescue moment, and the app served from the server
 
 **Task:** B-28 (a stranger triggers a rescue from the live link), B-32 (finish the page) · **Depends on:** F-20 (#21),
-F-22 (#24), F-23 (#25), F-25 (#23) · **PR:** <filled at ship>
+F-22 (#24), F-23 (#25), F-25 (#23) · **PR:** [#26](https://github.com/patrick-steve/talos/pull/26)
 
 ## What it is
 
