@@ -52,7 +52,8 @@
   display: none;
 }
 
-/* The scene rail: six numbered marks, the current one in sand with a bar, the rest quieter. Each jumps to its scene. */
+/* The scene rail: six numbered marks, the current one in sand with a full bar, seen ones with a longer bar than the
+   ones ahead. Each jumps to its scene. */
 .story-rail {
   display: flex;
   flex: 0 1 14rem;
@@ -63,7 +64,7 @@
 .story-mark {
   font: inherit;
   flex: 1 1 0;
-  color: var(--rule);
+  color: var(--text-2); /* 4.5:1 on the ground; past and next differ by their bar, now by colour and a full bar */
   background: none;
   border: 0;
   min-width: 1.5rem;
@@ -87,8 +88,8 @@
   transition: transform var(--dur-slow) var(--ease-out);
 }
 
-.story-mark[data-state="past"] {
-  color: var(--text-2);
+.story-mark[data-state="past"]::after {
+  transform: scaleX(0.7);
 }
 
 .story-mark[data-state="now"] {
@@ -109,9 +110,7 @@
 }
 
 .story-stage > .caveat {
-  font-size: var(--step--1);
-  color: var(--text-2);
-  align-self: start;
+  align-self: start; /* the base .caveat: --step-0 in --text, never fine print */
 }
 
 .story-steps {
@@ -165,7 +164,7 @@
 
 /* Steps dim only once the reader scrolls, so the page never opens on a faded headline. */
 .story[data-scrolled] .story-step:not([aria-current]) .story-copy {
-  opacity: 0.3;
+  opacity: 0.4;
 }
 
 .story-step h2 {
@@ -223,11 +222,6 @@
 
   .story-clock .story-day {
     display: inline;
-  }
-
-  .story-stage > .caveat {
-    font-size: var(--step-0);
-    color: var(--text);
   }
 
   .story-steps {

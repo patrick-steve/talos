@@ -11,6 +11,12 @@ export type Lane = { id: "none" | "parked" | "talos"; label: string; points: Poi
 
 /** The story compares at most three lanes: no backup, parked margin, Talos. */
 export const MAX_LANES = 3;
+
+/** The mono tags both charts draw at true pixel size: the right-edge gutter they widen, one 12px JetBrains Mono
+ * character with the body's tracking, a tag's height and its text's inset. */
+export const TAG = { gutter: 88, ch: 7.4, h: 20, pad: 8 } as const;
+/** A tag's width in px, sized to its text. */
+export const tagWidth = (text: string, pad: number = TAG.pad) => Math.ceil(text.length * TAG.ch) + 2 * pad;
 /** Marker sizes in viewBox units. `dot` and `end` are radii (the alarm dot, the end disc); `endGlyph` is the glyph
  * drawn inside the end disc; `cut` is the scissors' size, lifted `cutLift` above the line so they never cover it. */
 export const MARK = { dot: 6, end: 11, endGlyph: 18, cut: 20, cutLift: 36 } as const;
@@ -166,8 +172,8 @@ export function chartLabel(points: Point[], marks: Marks, lanes: Lane[] = []): s
   return parts.join("; ");
 }
 
-/** The y-domain a frame needs: everything drawn so far plus `extra` prices (the entry), with `head` (8%) of the span
- * above and below, so the line fills the plot instead of hugging one edge. */
+/** The y-domain a frame needs: the min and max of `prices` (everything drawn so far, the entry included by the
+ * caller), with `head` (8%) of the span above and below, so the line fills the plot instead of hugging one edge. */
 export function fitY(prices: number[], head = 0.08): Range {
   const lo = Math.min(...prices);
   const hi = Math.max(...prices);
@@ -191,6 +197,10 @@ const MIN = 60;
 const HOUR = 3600;
 const DAY = 86_400;
 
+const DAY_FORMAT = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+/** "Oct 12": a UTC day, for the days view's time axis. */
+export const dayLabel = (t: number) => DAY_FORMAT.format(new Date(t * 1000));
+
 /** Round UTC times inside [t0, t1] for the time axis, at most `max`: minutes for a night, midnights for days. */
 export function timeTicks([t0, t1]: Range, max = 5): { t: number; label: string }[] {
   const span = t1 - t0;
@@ -210,10 +220,8 @@ export function timeTicks([t0, t1]: Range, max = 5): { t: number; label: string 
     DAY,
   ];
   const step = steps.find((s) => span / s <= max) ?? DAY;
-  const day = (t: number) =>
-    new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(new Date(t * 1000));
   const out: { t: number; label: string }[] = [];
   for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step)
-    out.push({ t, label: step >= DAY ? day(t) : clock(t).slice(0, 5) });
+    out.push({ t, label: step >= DAY ? dayLabel(t) : clock(t).slice(0, 5) });
   return out;
 }

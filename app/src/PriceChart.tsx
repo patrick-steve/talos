@@ -13,6 +13,7 @@ import {
   chartLabel,
   chartLanes,
   clock,
+  dayLabel,
   extent,
   from as trimFrom,
   kneeScale,
@@ -24,6 +25,8 @@ import {
   reveal,
   scale,
   stepPath,
+  TAG,
+  tagWidth,
   timeTicks,
   type End,
   type Lane,
@@ -31,7 +34,11 @@ import {
   type Point,
 } from "./chart";
 import { GLYPH, GLYPH_BOX } from "./gauge";
-import { lerp } from "./motion";
+import { lerp, tokenEase, tokenMs } from "./motion";
+import { SHRINK_FRACTION } from "../../sdk/src/lanes.js";
+
+/** What a cut leaves of the position: the size bar steps by this factor, as the sim does. */
+const KEEP = 1 - SHRINK_FRACTION;
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
 const subscribe = (cb: () => void) => {
@@ -48,7 +55,7 @@ const useReducedMotion = () =>
 
 const PAD = 16; // room for markers at the plot's edges, in viewBox units
 const PRICE_PAD = 6; // dollars above and below the data, when the caller gives no y-domain
-const GUTTER = 88; // the right-edge price axis, in px (axes only); NARROW under 480px of chart. Widens to fit a tag.
+const GUTTER = TAG.gutter; // the right-edge price axis, in px (axes only); NARROW under 480px of chart. Widens to fit a tag.
 const NARROW = 72;
 const INSET = 20; // the plot ends this far left of the price axis, so end marks never sit on it or on a tag
 const TIME_AXIS = 26;
@@ -56,9 +63,9 @@ const SIZE_BAR = 26; // the size bar under the plot when the chart has cuts
 const SIZE_GAP = 24; // between the plot and the size bar: the bar's caption sits here, clear of the cut ticks
 /** One mono character at 12px: JetBrains Mono advances 0.6em, plus the body's 0.01em tracking. A fixed-advance font,
  * so a label's width is its length times this, with no measuring pass. */
-const CH = 7.4;
-const TAG_H = 20;
-const TAG_PAD = 8; // a tag's text sits this far inside its rect on each side (NARROW_PAD on phones)
+const CH = TAG.ch;
+const TAG_H = TAG.h;
+const TAG_PAD = TAG.pad; // a tag's text sits this far inside its rect on each side (NARROW_PAD on phones)
 const NARROW_PAD = 5;
 const LABEL_GAP = 14; // labels on the plot keep at least this much apart vertically, and clear of every line
 
@@ -104,8 +111,6 @@ function cut(ps: Point[], now: number): Point[] {
   return kept.length && kept[kept.length - 1].t === now ? kept : [...kept, { t: now, price: priceAt(ps, now) }];
 }
 const after = (ps: Point[], from: number, to: number): Point[] => (from < to ? between(ps, from, to) : []);
-const dayLabel = (t: number) =>
-  new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" }).format(new Date(t * 1000));
 
 /** The newest step of a step line eased from its old level to its new one (Talos's lane on a cut). */
 function glideSteps(ps: Point[], k: number): Point[] {
@@ -200,7 +205,7 @@ export function PriceChart(props: Props) {
     ...(talosLevel !== undefined && !talosOff ? [{ text: level(talosLevel), k: "tag-act", p: talosLevel }] : []),
     { text: money(head.price), k: "tag-price", p: head.price },
   ];
-  const tagW = (s: string) => Math.ceil(s.length * CH) + 2 * pad;
+  const tagW = (s: string) => tagWidth(s, pad);
   const gutter = Math.max(narrow ? NARROW : GUTTER, ...tagText.map((t) => tagW(t.text) + 6));
   const R = axes ? width - gutter : width - PAD;
   const B = height - (axes ? TIME_AXIS + (cuts ? SIZE_BAR + SIZE_GAP : 0) : PAD);
@@ -230,8 +235,8 @@ export function PriceChart(props: Props) {
       const p = on(points, hitKey);
       el.style.transformOrigin = `${p.cx}px ${p.cy}px`;
       el.animate([{ transform: "scale(1.035)" }, { transform: "scale(1)" }], {
-        duration: 420,
-        easing: "cubic-bezier(0.25, 1, 0.5, 1)",
+        duration: tokenMs("--dur-impact", 420),
+        easing: tokenEase("--ease-out", "cubic-bezier(0.25, 1, 0.5, 1)"),
       });
     }
     was.current = hitKey;
@@ -429,11 +434,11 @@ export function PriceChart(props: Props) {
   const sizeY = scale([0, 1], [B + SIZE_GAP + SIZE_BAR, B + SIZE_GAP]);
   const sizeSteps = (view.marks.cuts ?? []).filter(vis);
   const size = [
-    { t: dom[0], price: 0.75 ** ((view.marks.cuts ?? []).length - sizeSteps.length) },
+    { t: dom[0], price: KEEP ** ((view.marks.cuts ?? []).length - sizeSteps.length) },
     ...sizeSteps.map((t, i, a) => {
       const n = (view.marks.cuts ?? []).length - a.length + i + 1;
-      const lv = 0.75 ** n;
-      return { t, price: i === a.length - 1 ? lerp(0.75 ** (n - 1), lv, glide) : lv };
+      const lv = KEEP ** n;
+      return { t, price: i === a.length - 1 ? lerp(KEEP ** (n - 1), lv, glide) : lv };
     }),
   ];
   const foot = cuts ? sizeY(0) : B; // the time ticks hang from the size bar when there is one
@@ -497,8 +502,7 @@ export function PriceChart(props: Props) {
                 </text>
               </g>
             ))}
-            {!cuts && <line className="axis" x1={4} x2={R} y1={B} y2={B} />}
-            {cuts && <line className="axis axis-floor" x1={4} x2={R} y1={B} y2={B} />}
+            <line className={cuts ? "axis axis-floor" : "axis"} x1={4} x2={R} y1={B} y2={B} />
             {times.map((v) => (
               <g key={v.t} className="tick time">
                 <line className="axis" x1={x(v.t)} x2={x(v.t)} y1={foot} y2={foot + 5} />
@@ -589,7 +593,7 @@ export function PriceChart(props: Props) {
               <line key={t} className="cut cut-tick" x1={x(t)} x2={x(t)} y1={sizeY(1) - 4} y2={sizeY(0)} />
             ))}
             <text x={R + 10} y={sizeY(0) - 6} className={nCuts ? "size-read on" : "size-read"}>
-              {Math.round(0.75 ** nCuts * 100)}%
+              {Math.round(KEEP ** nCuts * 100)}%
             </text>
             <text x={4} y={B + SIZE_GAP - 9} className="size-label">
               size{nCuts ? `, ${nCuts} cut${nCuts > 1 ? "s" : ""} of 25%` : ""}

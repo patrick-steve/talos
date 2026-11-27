@@ -59,17 +59,22 @@ function Loading({ s }: { s: Extract<State, { kind: "loading" }> }) {
 
 /** The first results show as full cards, the rest as rows that open in place. */
 const FULL = 2;
+/** The most glyphs the tally shows in its one row. */
+const TALLY = 12;
 
 /** The payoff: how many stayed open, out of how many checked, as a big numeral, a row of outcome glyphs landing one by
  * one, and the shield settling green when any stayed open. The sentence under it says the same in words. */
 function Score({ results, s }: { results: Replay[]; s: Summary }) {
   const kept = s.saved + s.cut;
-  const n = Math.min(results.length, 12);
+  // One glyph per checked result, so the glyphs count what the numeral's "/ checked" counts; past TALLY, a "+N".
+  const checked = results.filter((r) => r.outcome !== "unknown");
+  const shown = checked.slice(0, TALLY);
+  const more = checked.length - shown.length;
   return (
     <div
       className="check-hero"
       data-kept={kept > 0 || undefined}
-      style={{ "--n": n } as CSSProperties}
+      style={{ "--n": shown.length + (more > 0 ? 1 : 0) } as CSSProperties}
       aria-hidden="true"
     >
       <span className="check-shield">
@@ -80,15 +85,16 @@ function Score({ results, s }: { results: Replay[]; s: Summary }) {
         <span className="check-of">/ {s.checked}</span>
       </p>
       <ol className="check-tally">
-        {results.map((r, i) => (
-          <li
-            key={`${r.liq.coin}${r.liq.time}`}
-            data-state={r.outcome}
-            style={{ "--i": Math.min(i, 12) } as CSSProperties}
-          >
+        {shown.map((r, i) => (
+          <li key={`${r.liq.coin}${r.liq.time}`} data-state={r.outcome} style={{ "--i": i } as CSSProperties}>
             <StateGlyph state={r.outcome} />
           </li>
         ))}
+        {more > 0 && (
+          <li className="check-more" style={{ "--i": TALLY } as CSSProperties}>
+            +{more}
+          </li>
+        )}
       </ol>
     </div>
   );

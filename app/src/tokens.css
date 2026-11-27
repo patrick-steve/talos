@@ -79,6 +79,7 @@
   --dur-punch: 240ms; /* the liquidation's last second */
   --dur-zoom: 1200ms; /* the x-scale between the night and the days */
   --dur-beat: 180ms; /* one cut of act 2: the line runs to it, then the lane steps down (--dur-fast) */
+  --dur-impact: 420ms; /* the plot's small punch as the liquidation lands */
   --dur-glide: 400ms; /* the liq line (and its tag, counting down) gliding to where the backup moved it */
   /* Read in TS with their units (motion.ts parseDuration): the minifier writes 1400ms as 1.4s. */
   --ease-out: cubic-bezier(0.25, 1, 0.5, 1); /* quart out */

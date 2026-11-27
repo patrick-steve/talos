@@ -137,6 +137,22 @@ test("CSS guards: caveats are legible, the pulse ends, focus is sand outside the
   assert.match(chart, /prefers-reduced-motion: reduce[\s\S]*\? 1 :/);
 });
 
+test("CSS guards: no landing or check rule turns a caveat into fine print or the rail into faint text", () => {
+  for (const file of ["app.css", "landing/landing.css", "check/check.css"]) {
+    const src = read(file);
+    // Every rule whose selector names a caveat class: never --step--1, never --text-2 (DESIGN.md section 3).
+    for (const m of src.matchAll(/([^{}]*caveat[^{}]*)\{([^}]*)\}/g)) {
+      assert.doesNotMatch(m[2], /--step--1|--text-2/, `${file}: "${m[1].trim()}" dims or shrinks a caveat`);
+    }
+  }
+  // The scene rail's numbers are text on buttons, so every state is a 4.5:1 token (text-2 on surface, in PAIRS).
+  const landing = read("landing/landing.css");
+  for (const m of landing.matchAll(/(\.story-mark[^{}]*)\{([^}]*)\}/g)) {
+    const c = /(?:^|\s|;)color:\s*var\(--([\w-]+)\)/.exec(m[2])?.[1];
+    if (c) assert.ok(["text", "text-2"].includes(c), `"${m[1].trim()}" colours the rail --${c}`);
+  }
+});
+
 test("--error is a hue well apart from --liq, so an input error never reads as liquidated", () => {
   const gap = Math.abs(tokens.error[2] - tokens.liq[2]) % 360;
   assert.ok(Math.min(gap, 360 - gap) >= 40, `hue gap ${gap}`);

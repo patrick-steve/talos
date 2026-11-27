@@ -281,7 +281,7 @@ export function buildStory(d: StoryData, daily: Daily, zone: string): StepState[
       ],
       {
         from: f.liquidated,
-        upside: { from: end1, tone: "sand", label: `+${usd(f.pnl)} if you were still in (our arithmetic)` },
+        upside: { from: end1, tone: "sand" }, // unlabelled: the $62 is Scene 5's payoff, qualified there
       },
     ),
     step(

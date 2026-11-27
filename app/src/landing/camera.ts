@@ -79,8 +79,41 @@ type Durs = ReturnType<typeof dur>;
 const revealed = (s: StepState, now: number) => s.marks.liq.filter((p) => p.t <= now).length;
 const night = (a: StepState["series"]) => a !== "act2";
 
-/** The phases from frame `f` to step `i`'s end frame. */
+// Shares of a duration token, named so the choreography is tuned in one place.
+/** The zoom out to the days: the share of --dur-zoom the x-scale takes before the days draw on. */
+const ZOOM_OUT_SHARE = 0.6;
+/** The rewind: the share of --dur-zoom spent zooming back into the night. */
+const REWIND_ZOOM_SHARE = 0.5;
+/** Act 2: the share of --dur-zoom the camera takes to close in on the cuts. */
+const CUT_ZOOM_SHARE = 0.8;
+/** Act 2 without a zoom: the share of --dur-draw the line takes to reach the cuts' lead-in. */
+const CUT_LEAD_SHARE = 0.6;
+/** The lead-in stops this many chart seconds before the first cut, or this share of the way there, whichever is first. */
+const CUT_LEAD_S = 30;
+const CUT_LEAD_FRACTION = 0.6;
+/** A liquidation drawn in at most this many chart seconds gets the held breath and the punch. */
+const PUNCH_SPAN_S = 60;
+
+/**
+ * The phases from frame `f` to step `i`'s end frame. The plan always ends exactly on endOf(steps, i), even when `f` is
+ * partway through another plan (a scroll interrupting a cut's fade or the backup's glide): its last timed phase also
+ * brings the fade and the glide home, and a final instant phase snaps every field to the end frame.
+ */
 export function plan(steps: StepState[], f: Frame, i: number, d: Durs = dur()): Phase[] {
+  const end = endOf(steps, i);
+  const phases = phasesTo(steps, f, i, d);
+  const last = phases.map((p) => p.dur > 0).lastIndexOf(true);
+  if (last >= 0) {
+    const p = phases[last];
+    phases[last] = { ...p, to: { fade: 1, glide: 1, ...p.to } };
+  }
+  const to: Partial<Frame> = { ...end };
+  delete to.playhead;
+  phases.push({ dur: 0, ease: outQuart, to });
+  return phases;
+}
+
+function phasesTo(steps: StepState[], f: Frame, i: number, d: Durs): Phase[] {
   const from = steps[f.shown];
   const t = steps[i];
   const end = endOf(steps, i);
@@ -101,7 +134,7 @@ export function plan(steps: StepState[], f: Frame, i: number, d: Durs = dur()): 
     const e = t.marks.end;
     const slide = revealed(t, now) > revealed(t, f.now) && t.marks.liq.length > 1;
     const draw: Phase[] =
-      e?.kind === "liquidated" && f.now < e.t && e.t <= now && now - f.now <= 60
+      e?.kind === "liquidated" && f.now < e.t && e.t <= now && now - f.now <= PUNCH_SPAN_S
         ? // The liquidation: a held breath, then one sharp second.
           [
             { dur: d.hold, ease: outQuart, to: {} },
@@ -118,13 +151,13 @@ export function plan(steps: StepState[], f: Frame, i: number, d: Durs = dur()): 
   if (t.series === "days")
     // The zoom out: the night's x-scale widens to the days, then the days draw on.
     return [
-      { dur: d.zoom * 0.6, ease: inOutCubic, to: { shown: i, x, knee, y } },
+      { dur: d.zoom * ZOOM_OUT_SHARE, ease: inOutCubic, to: { shown: i, x, knee, y } },
       { dur: d.draw, ease: outCubic, to: { now, ghost } },
     ];
   // The rewind: zoom back into the night as the days retract, then a playhead sweeps back over a dimmed first run.
   const nightEnd = Math.min(f.now, t.domain[1]);
   return [
-    { dur: d.zoom * 0.5, ease: inOutCubic, to: { x, now: nightEnd, y: fitStep(from, nightEnd) } },
+    { dur: d.zoom * REWIND_ZOOM_SHARE, ease: inOutCubic, to: { x, now: nightEnd, y: fitStep(from, nightEnd) } },
     { dur: d.rewind, ease: inOutCubic, playhead: true, to: { now, ghost, y } },
     { dur: 0, ease: outQuart, to: { shown: i } },
   ];
@@ -135,10 +168,10 @@ export function plan(steps: StepState[], f: Frame, i: number, d: Durs = dur()): 
 function cutBeats(f: Frame, end: Frame, cuts: number[], d: Durs): Phase[] {
   const { shown, x, y, knee, now } = end;
   const zoomed = x[0] !== f.x[0] || x[1] !== f.x[1];
-  const lead = Math.max(f.now, Math.min(cuts[0] - 30, x[0] + (cuts[0] - x[0]) * 0.6));
+  const lead = Math.max(f.now, Math.min(cuts[0] - CUT_LEAD_S, x[0] + (cuts[0] - x[0]) * CUT_LEAD_FRACTION));
   const out: Phase[] = [];
-  if (zoomed) out.push({ dur: d.zoom * 0.8, ease: inOutCubic, to: { shown, now: lead, x, knee, y } });
-  else if (lead > f.now) out.push({ dur: d.draw * 0.6, ease: outCubic, to: { shown, now: lead } });
+  if (zoomed) out.push({ dur: d.zoom * CUT_ZOOM_SHARE, ease: inOutCubic, to: { shown, now: lead, x, knee, y } });
+  else if (lead > f.now) out.push({ dur: d.draw * CUT_LEAD_SHARE, ease: outCubic, to: { shown, now: lead } });
   for (const c of cuts)
     out.push(
       { dur: d.beat, ease: outCubic, to: { shown, now: c } },
@@ -156,15 +189,16 @@ const kneeOf = (x: Range, knee?: Range): Range => knee ?? [x[1], 1];
 /** Frame `a` moved `k` (0..1, linear time) of the way through phase `p`. */
 export function mix(a: Frame, p: Phase, k: number): Frame {
   const e = p.ease(k);
+  // At the phase's end the target itself, not a lerp that can miss it by a rounding error.
+  const at = (from: number, to: number) => (e === 1 ? to : lerp(from, to, e));
   const out: Frame = { ...a, shown: p.to.shown ?? a.shown, playhead: !!p.playhead && k < 1 };
-  for (const n of NUM) if (p.to[n] !== undefined) out[n] = lerp(a[n], p.to[n]!, e);
+  for (const n of NUM) if (p.to[n] !== undefined) out[n] = at(a[n], p.to[n]!);
   if (p.to.x) {
     const [k0, k1] = [kneeOf(a.x, a.knee), kneeOf(p.to.x, p.to.knee)];
-    const kn: Range = [lerp(k0[0], k1[0], e), lerp(k0[1], k1[1], e)];
-    out.knee = !p.to.knee && k >= 1 ? undefined : kn;
+    out.knee = !p.to.knee && k >= 1 ? undefined : [at(k0[0], k1[0]), at(k0[1], k1[1])];
+    out.x = [at(a.x[0], p.to.x[0]), at(a.x[1], p.to.x[1])];
   }
-  if (p.to.x) out.x = [lerp(a.x[0], p.to.x[0], e), lerp(a.x[1], p.to.x[1], e)];
-  if (p.to.y) out.y = [lerp(a.y[0], p.to.y[0], e), lerp(a.y[1], p.to.y[1], e)];
+  if (p.to.y) out.y = [at(a.y[0], p.to.y[0]), at(a.y[1], p.to.y[1])];
   return out;
 }
 

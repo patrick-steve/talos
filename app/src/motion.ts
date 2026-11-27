@@ -12,6 +12,12 @@ export function parseDuration(value: string, fallback: number): number {
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
+/** An easing token from :root (a cubic-bezier string); the fallback when it is missing (tests, SSR). */
+export function tokenEase(name: string, fallback: string): string {
+  if (typeof document === "undefined") return fallback;
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}
+
 /** A duration token from :root, in ms; the fallback when it is missing or unreadable (tests, SSR). */
 export function tokenMs(name: string, fallback: number): number {
   if (typeof document === "undefined") return fallback;
@@ -25,7 +31,7 @@ export const outQuart: Ease = (k) => 1 - (1 - k) ** 4;
 export const outCubic: Ease = (k) => 1 - (1 - k) ** 3;
 export const inOutCubic: Ease = (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2);
 export const linear: Ease = (k) => k;
-/** --ease-crash: the wick speeds up as it falls. A quarter linear so the clock still ticks from the first frame. */
+/** The crash ease (TS only, no CSS token): the wick speeds up as it falls. A quarter linear so the clock still ticks from the first frame. */
 export const inCrash: Ease = (k) => 0.25 * k + 0.75 * k ** 3;
 
 export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;

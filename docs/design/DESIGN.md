@@ -279,6 +279,7 @@ speaks its state word on change (WCAG 4.1.3).
 | `--dur-punch`   | 240ms                            | the liquidation's last second                |
 | `--dur-zoom`    | 1200ms                           | the x-scale between the night and the days   |
 | `--dur-beat`    | 180ms                            | one act 2 cut: the line runs to it           |
+| `--dur-impact`  | 420ms                            | the plot's punch as the liquidation lands    |
 | `--dur-glide`   | 400ms                            | the moved liq line and its tag counting down |
 | `--ease-out`    | `cubic-bezier(0.25, 1, 0.5, 1)`  | default (quart out)                          |
 | `--ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` | the rewind                                   |

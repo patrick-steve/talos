@@ -3,23 +3,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { endOf, fitStep, frames, plan } from "../../app/src/landing/camera.js";
+import { dur, endOf, fitStep, frames, plan, type Frame } from "../../app/src/landing/camera.js";
+import { parseDuration } from "../../app/src/motion.js";
 import { buildStory } from "../../app/src/landing/story.js";
 
 const read = (name: string) => readFileSync(new URL(`../../app/src/landing/${name}`, import.meta.url), "utf8");
 const steps = buildStory(JSON.parse(read("story-data.json")), JSON.parse(read("sol-daily.json")), "UTC");
-const D = {
-  draw: 1400,
-  crash: 2600,
-  hold: 150,
-  punch: 240,
-  zoom: 1200,
-  rewind: 700,
-  beat: 180,
-  glide: 400,
-  slow: 600,
-  fast: 150,
+// The durations come from tokens.css, the same values the page reads, so the test cannot drift from them.
+const tokens = readFileSync(new URL("../../app/src/tokens.css", import.meta.url), "utf8");
+const ms = (name: string) => {
+  const v = new RegExp(`--dur-${name}:\\s*([^;]+);`).exec(tokens)?.[1];
+  assert.ok(v, `tokens.css --dur-${name}`);
+  return parseDuration(v, NaN);
 };
+const D = Object.fromEntries(
+  ["draw", "crash", "hold", "punch", "zoom", "rewind", "beat", "glide", "slow", "fast"].map((n) => [n, ms(n)]),
+) as ReturnType<typeof dur>;
 
 test("going forward, the line's end time never decreases, act 2's cuts included", () => {
   for (let i = 1; i < steps.length; i++) {
@@ -56,4 +55,21 @@ test("the y-domain frames the price: the moved liq line and Talos's low lane sit
   // Before the backup, the liquidation line the price walks down to stays in frame.
   const [lo] = fitStep(steps[0], steps[0].now);
   assert.ok(lo < 181.4);
+});
+
+test("a plan interrupted partway still lands on the next step's end frame, fade and glide included", () => {
+  for (let i = 1; i < steps.length - 1; i++) {
+    const a = endOf(steps, i - 1);
+    const run = frames(a, plan(steps, a, i, D));
+    // Every frame of the running plan is a place a scroll can interrupt it.
+    for (const f of run.filter((_, j) => j % 3 === 1)) {
+      for (const next of [i + 1, i - 1]) {
+        const out = frames(f, plan(steps, f, next, D));
+        assert.deepEqual(out[out.length - 1], endOf(steps, next), `step ${i - 1} to ${i}, interrupted for ${next}`);
+      }
+    }
+  }
+  const mid = (fr: Frame[], key: "fade" | "glide") => fr.some((f) => f[key] > 0 && f[key] < 1);
+  const cut = steps.findIndex((s, i) => i > 0 && (s.series === "act2") !== (steps[i - 1].series === "act2"));
+  assert.ok(mid(frames(endOf(steps, cut - 1), plan(steps, endOf(steps, cut - 1), cut, D)), "fade"), "a cut fades");
 });

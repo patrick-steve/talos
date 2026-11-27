@@ -4,7 +4,7 @@
 // The outcome is a word and a glyph, never colour alone. The first results show as cards; the rest as compact rows
 // that open in place (no card inside a card). One shared key above them explains the marks.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { clock, linePath, priceAt, priceTicks, scale, stepPath, type Point } from "../chart";
+import { clock, linePath, priceAt, priceTicks, scale, stepPath, TAG, tagWidth, type Point } from "../chart";
 import { GLYPH, GLYPH_BOX, type GaugeState } from "../gauge";
 import { StateGlyph } from "../ShieldGauge";
 import { SHRINK_FRACTION } from "../../../sdk/src/lanes.js";
@@ -12,13 +12,11 @@ import type { Checked, Replay } from "../../../sdk/src/replay.js";
 import { card, usd } from "./copy.js";
 
 const PAD = 14;
-const GUTTER = 88; // the right-edge tags, in px; it widens to fit the widest tag ("liq → $0.1495")
-const CH = 7.4; // one 12px JetBrains Mono character with the body's tracking: tags are sized to their text
-const TAG_PAD = 8;
+// The tags share PriceChart's sizes (chart.ts TAG); the gutter widens to fit the widest ("liq → $0.1495").
+const { gutter: GUTTER, h: TAG_H, pad: TAG_PAD } = TAG;
 const INSET = 16; // the plot ends this far left of the tags, so the end mark never sits on one
 const BAR = 12; // the size bar under the plot
 const END = 9; // the real liquidation's disc, and the open mark at the replay's end
-const TAG_H = 20;
 
 /** A key entry: a sample of the chart's own mark, drawn with the same classes. */
 function Key({ mark, children }: { mark: ReactNode; children: ReactNode }) {
@@ -93,7 +91,7 @@ function MiniChart({ r }: { r: Checked }) {
   const liqNow = slid ? r.liqAfter : r.liq.markPx;
   const priceText = usd(last);
   const liqText = off ? `liq → ${usd(r.liqAfter)}` : `liq ${usd(liqNow)}`;
-  const tagW = (s: string) => Math.ceil(s.length * CH) + 2 * TAG_PAD;
+  const tagW = (s: string) => tagWidth(s);
   const gutter = Math.max(GUTTER, tagW(priceText) + 6, tagW(liqText) + 6);
   const R = W - gutter;
   const bottom = H - PAD - (r.cuts.length ? BAR + PAD : 0) - 4;

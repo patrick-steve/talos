@@ -314,7 +314,7 @@ a.wordmark {
   border-radius: 50%;
   border: 2px solid var(--line);
   border-top-color: var(--act);
-  animation: check-spin 900ms linear infinite;
+  animation: check-spin var(--dur-pulse) linear var(--pulse-count); /* bounded, WCAG 2.2.2 */
 }
 
 .check-next,
@@ -453,6 +453,11 @@ a.wordmark {
   animation: check-land var(--dur-slow) var(--ease-out) calc(var(--i) * 50ms) both;
 }
 
+.check-tally .check-more {
+  border-color: transparent;
+  font: var(--step-0) var(--font-mono);
+}
+
 .check-tally [data-state="saved"],
 .check-tally [data-state="cut"] {
   color: var(--open);
@@ -472,7 +477,7 @@ a.wordmark {
 
 @keyframes check-settle {
   from {
-    color: var(--text-2);
+    opacity: 0.45;
     transform: rotate(-24deg) scale(0.92);
   }
 }
@@ -601,7 +606,7 @@ a.wordmark {
   .check-chart .draw {
     animation: check-draw linear both;
     animation-timeline: view();
-    animation-range: entry 10% cover 40%;
+    animation-range: entry 0% entry 100%; /* complete once the chart is fully in view, even at the page foot */
   }
 
   @keyframes check-draw {
@@ -642,13 +647,6 @@ a.wordmark {
   }
 }
 
-/* Round 3: the honest limits sit under the finding, never over it: small mono, muted, "Simulation" first. */
-.check .check-caveat,
-.check .check-card-caveat {
-  font-size: var(--step--1);
-  color: var(--text-2);
-}
-
 /* The liq tag of a line the backup moved off the chart: dashed blue, since Talos moved it. */
 .check-chart .tag-off rect {
   stroke: var(--stroke-act);
@@ -661,7 +659,7 @@ a.wordmark {
   .check-chart .check-tail {
     animation: check-tail linear both;
     animation-timeline: view();
-    animation-range: cover 36% cover 42%;
+    animation-range: entry 85% entry 100%;
   }
 
   .check-chart .check-open.check-tail {
