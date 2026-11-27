@@ -63,10 +63,11 @@ code {
   color: var(--text);
 }
 
+/* Full width: the page uses the whole screen; text blocks keep their own measure (--measure, ch caps). */
 .masthead,
 main,
 .colophon {
-  max-width: 76rem;
+  max-width: none;
   margin-inline: auto;
   padding-inline: clamp(var(--space-4), 5vw, var(--space-8));
 }
