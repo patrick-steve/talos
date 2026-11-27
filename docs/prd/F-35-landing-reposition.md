@@ -1,6 +1,6 @@
 # F-35: Landing repositioned around "Trade anywhere. Keep your money on Solana."
 
-**Task:** B-40 (landing story) · **Depends on:** F-27, F-28 · **PR:** <#, filled at ship>
+**Task:** B-40 (landing story) · **Depends on:** F-27, F-28 · **PR:** #40
 
 ## What it is
 
