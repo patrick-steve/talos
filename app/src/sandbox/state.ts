@@ -38,6 +38,7 @@ export interface State {
   connection: Connection;
   /** Alarms before this time (keeper clock) are history from the replay: they update the gauge but open no moment. */
   since: number;
+  seen: number; // the latest event time seen, keeper clock
   hlUser?: string;
   price?: number;
   liqPx?: number;
@@ -52,7 +53,7 @@ export type Action =
   | { kind: "event"; e: KeeperEvent }
   | { kind: "open"; at: number } // the stream (re)connected at local time `at`
   | { kind: "offline" }
-  | { kind: "reset"; at: number }; // the Reset button: the moment closes for good
+  | { kind: "reset" }; // the Reset button: everything seen so far is history, the next alarm opens a moment
 
 /** How far back a replayed alarm still opens the moment: the keeper waits up to 120 s for the credit. */
 export const REPLAY_WINDOW_MS = 150_000;
@@ -62,6 +63,7 @@ const CREDIT_TIMEOUT = /^no HyperCore credit within/;
 export const initial = (at = 0): State => ({
   connection: "connecting",
   since: at - REPLAY_WINDOW_MS,
+  seen: 0,
   full: 0,
   size: 1,
   reserve: 1,
@@ -175,14 +177,14 @@ function onEvent(s: State, e: KeeperEvent): State {
 export function reduce(s: State, a: Action): State {
   switch (a.kind) {
     case "event":
-      return onEvent(s, a.e);
+      return onEvent({ ...s, seen: Math.max(s.seen, a.e.t) }, a.e);
     case "open":
       // The server replays its recent events to every new connection: rebuild from them rather than count twice.
       return { ...initial(a.at), since: Math.max(s.since, a.at - REPLAY_WINDOW_MS), connection: "live" };
     case "offline":
       return { ...s, connection: "offline" };
     case "reset":
-      return { ...s, since: a.at, moment: null, size: 1 };
+      return { ...s, since: s.seen + 1, moment: null, size: 1 };
   }
 }
 

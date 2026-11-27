@@ -119,7 +119,7 @@ test("offline, then a reconnect rebuilds the same state from the server's replay
 });
 
 test("reset closes the moment for good; a replayed alarm from before it opens nothing", () => {
-  const s = reduce(upTo(), { kind: "reset", at: T + 200_000 });
+  const s = reduce(upTo(), { kind: "reset" });
   assert.equal(s.moment, null);
   assert.equal(s.size, 1);
   const replayed = EVENTS.map(ev).reduce(reduce, reduce(s, { kind: "open", at: T + 201_000 }));
