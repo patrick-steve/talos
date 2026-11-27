@@ -72,7 +72,7 @@ code outside `site/` changes, so `lint`, `typecheck` and the test suites are una
 
 ## Risks and open questions
 
-- **TODO (connect route):** "Connect and protect" links to `/sandbox` until the integration work (F-33, `/app`
+- **Connect route:** done after F-33 merged: the hero, nav and close "Connect and protect" buttons go to `/app`.
   onboarding) is merged; then switch the hero, nav and close buttons to `/app`.
 - **TODO (SDK link):** the builders block links to `docs/sdk.md` on GitHub; it 404s for visitors until the repo is
   public.
