@@ -29,6 +29,7 @@ import {
 import type { ForwardStatus } from "../../sdk/src/cctp.js";
 import { DEVNET_GENESIS, Sandbox, assertDevnet, mockPriceSource, sandboxRoutes } from "../../keeper/src/sandbox.js";
 import { Watcher } from "../../keeper/src/watch.js";
+import { AccountBook } from "../../keeper/src/book.js";
 
 const OWNER = "11111111111111111111111111111112";
 const HL_USER = "0x5632c831ae74093163f171e122199a244749e78e";
@@ -282,6 +283,7 @@ function sandboxRescue(o: RescueOpts = {}) {
   const emit = (e: EmitInput) => events.push(e);
   const { sb } = sandbox();
   const rescuer = new Rescuer(cfgOf(LONG), {
+    book: new AccountBook(),
     chain: {
       readReserve: async () => reserve,
       vaultBalance: async () => o.vault ?? 200n * USDC,

@@ -186,7 +186,9 @@ export const PYTH_FEEDS: Record<string, string> = {
 
 /** The 32-byte Pyth feed id for a supported coin (case-insensitive); throws for any other market. */
 export function coinFeed(coin: string): Buffer {
-  const feed = PYTH_FEEDS[coin.toUpperCase()];
+  const key = coin.toUpperCase();
+  // hasOwn, so an inherited name like "CONSTRUCTOR" is not a market.
+  const feed = Object.hasOwn(PYTH_FEEDS, key) ? PYTH_FEEDS[key] : undefined;
   if (!feed) throw new Error(`no price feed for ${coin}; supported: ${Object.keys(PYTH_FEEDS).join(", ")}`);
   return feedIdBytes(feed);
 }

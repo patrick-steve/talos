@@ -66,7 +66,7 @@ function watch(i: number, v: unknown): WatchConfig {
   if (typeof p.owner !== "string" || !isPublicKey(p.owner)) fail(f("owner"), `is not a Solana public key: ${p.owner}`);
   if (typeof p.hlUser !== "string" || !EVM_ADDRESS.test(p.hlUser)) fail(f("hlUser"), `is not 0x + 40 hex: ${p.hlUser}`);
   // The coin picks the reserve's address (its Pyth feed is a seed), so only markets with a feed are watchable.
-  if (typeof p.coin !== "string" || !PYTH_FEEDS[p.coin])
+  if (typeof p.coin !== "string" || !Object.hasOwn(PYTH_FEEDS, p.coin))
     fail(f("coin"), `must be one of ${Object.keys(PYTH_FEEDS).join(", ")}: ${p.coin}`);
   const agentKeyEnv = optString(f("agentKeyEnv"), p.agentKeyEnv);
   return {

@@ -173,6 +173,8 @@ export function setPaused(o: {
 
 export interface RescueNotice {
   signature: string;
+  /** The reserve that paid: one per market, so a SOL and a BTC rescue to one address tell apart here. */
+  reserve: PublicKey;
   hlRecipient: string;
   amountUsdc: number;
   maxFeeUsdc: number;
@@ -182,13 +184,14 @@ export interface RescueNotice {
 }
 
 /**
- * Calls `cb` for every confirmed rescue (only those for `hlUser` when given). Returns an unsubscribe function.
+ * Calls `cb` for every confirmed rescue (only those for `hlUser` and `reserve` when given). Returns an unsubscribe
+ * function.
  * Websocket logs can drop: fine for a notification, not for accounting.
  */
 export function onRescue(
   conn: Pick<Connection, "onLogs" | "removeOnLogsListener">,
   cb: (r: RescueNotice) => void,
-  o: { hlUser?: string; programId?: PublicKey } = {},
+  o: { hlUser?: string; reserve?: PublicKey; programId?: PublicKey } = {},
 ) {
   const want = o.hlUser && "0x" + evmBytes(o.hlUser).toString("hex");
   const id = conn.onLogs(
@@ -197,8 +200,10 @@ export function onRescue(
       if (l.err) return;
       for (const e of parseRescueSent(l.logs)) {
         if (want && e.hlRecipient !== want) continue;
+        if (o.reserve && !e.reserve.equals(o.reserve)) continue;
         cb({
           signature: l.signature,
+          reserve: e.reserve,
           hlRecipient: e.hlRecipient,
           amountUsdc: Number(e.amount) / 1e6,
           maxFeeUsdc: Number(e.maxFee) / 1e6,

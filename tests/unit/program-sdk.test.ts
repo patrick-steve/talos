@@ -21,6 +21,8 @@ import {
   mockPricePda,
   parseRescueSent,
   rescueIx,
+  PYTH_FEEDS,
+  coinFeed,
   reservePda,
   sandboxSetPriceIx,
   setPausedIx,
@@ -131,6 +133,8 @@ test("decodeReserve round-trips a Reserve account and rejects other discriminato
 
 test("reservePda and vaultAta follow the program's seeds", () => {
   assert.throws(() => reservePda(owner, HL, Buffer.alloc(20)), /32 bytes/);
+  assert.deepEqual(coinFeed("sol"), Buffer.from(PYTH_FEEDS.SOL, "hex"));
+  for (const coin of ["DOGE", "constructor", "__proto__"]) assert.throws(() => coinFeed(coin), /no price feed/);
   assert.ok(!reservePda(owner, HL, Buffer.alloc(32, 8)).equals(reserve), "the feed id is a seed");
   const [expected] = PublicKey.findProgramAddressSync(
     [Buffer.from("reserve"), owner.toBuffer(), Buffer.alloc(20, 0xab), Buffer.alloc(32, 7)],

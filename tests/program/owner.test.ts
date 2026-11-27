@@ -269,6 +269,11 @@ test("one reserve per market: the same owner and recipient open a SOL and a BTC 
   assert.equal(s.h.tokenBalance(s.vault), USDC(10));
   const b = decodeReserve(Buffer.from(s.h.svm.getAccount(btc)!.data));
   assert.deepEqual([b.params.side, Buffer.from(b.params.pythFeedId)], [SIDE_SHORT, btcFeed]);
+  // The SOL reserve can't empty its BTC sibling's vault: that ATA belongs to the other reserve.
+  const ix = withdrawIx({ owner: s.owner.publicKey, reserve: s.reserve, ownerToken: s.ownerUsdc, amount: USDC(1) });
+  ix.keys[2].pubkey = vaultAta(btc);
+  expectErrorCode(s.h.send([ix], [s.owner]), CONSTRAINT_TOKEN_OWNER);
+  assert.equal(s.h.tokenBalance(vaultAta(btc)), USDC(4));
 });
 
 const alarmer = (s: ReturnType<typeof setup>) => (signer: Keypair, price: number) =>

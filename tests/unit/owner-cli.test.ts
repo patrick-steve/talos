@@ -145,9 +145,6 @@ test("bad input is refused before any key, read or send", async () => {
     ["status", "--hl", HL, "--coin", "eth", "--send"],
     ["pause", "1", "--hl", HL, "--coin", "eth"],
     ["frobnicate", "--hl", HL, "--coin", "eth"],
-    ["deposit", "5", "--hl", HL],
-    ["deposit", "5", "--hl", HL, "--coin", "DOGE"],
-    ["deposit", "5", "--hl", HL, "--coin", "eth", "--coin", "sol"],
     [],
     [...INIT.slice(0, 3), "--alarm", "60", "--keeper", keeper.toBase58(), "--coin", "DOGE"],
     [...INIT, "--side", "up"],
@@ -179,6 +176,21 @@ test("bad input is refused before any key, read or send", async () => {
   for (const argv of bad) {
     const h = harness();
     await assert.rejects(h.go(argv), UsageError, argv.join(" "));
+    assert.equal(h.calls.reads + h.calls.signed.length, 0, argv.join(" "));
+  }
+});
+
+test("--coin is required on every command, must name a market with a feed, and is given once", async () => {
+  const cases: [string[], RegExp][] = [
+    [["deposit", "5", "--hl", HL], /--coin must be one of SOL, BTC, ETH/],
+    [["status", "--hl", HL], /--coin must be one of SOL, BTC, ETH/],
+    [["deposit", "5", "--hl", HL, "--coin", "DOGE"], /--coin must be one of SOL, BTC, ETH/],
+    [["deposit", "5", "--hl", HL, "--coin", "constructor"], /--coin must be one of SOL, BTC, ETH/],
+    [["deposit", "5", "--hl", HL, "--coin", "eth", "--coin", "sol"], /--coin given twice/],
+  ];
+  for (const [argv, message] of cases) {
+    const h = harness();
+    await assert.rejects(h.go(argv), (e: Error) => e instanceof UsageError && message.test(e.message), argv.join(" "));
     assert.equal(h.calls.reads + h.calls.signed.length, 0, argv.join(" "));
   }
 });

@@ -3,6 +3,7 @@
 import type { PublicKey } from "@solana/web3.js";
 import { fastFeeFor, type FeeQuote, type ForwardStatus } from "../../sdk/src/cctp.js";
 import { SIDE_LONG, type ReserveAccount, type ReserveParams } from "../../sdk/src/program.js";
+import type { AccountBook } from "./book.js";
 import type { WatchConfig } from "./config.js";
 import type { Emit } from "./events.js";
 import { CREDIT_TYPES, type Agent, type HlReader } from "./hl.js";
@@ -18,7 +19,8 @@ export const CREDIT_LOOKBACK_MS = 5_000; // the venue's clock may trail ours
 export const SHRINK_FRACTION = 0.25;
 export const SHRINK_GAP_MS = 60_000;
 /** Hyperliquid testnet credits at most $1,000 of CCTP deposits per address, ever; past it a credit is dropped for good
- *  (Circle and Hyperliquid support, Nov 2026). The keeper stops short, counting this reserve's lifetime total. */
+ *  (Circle and Hyperliquid support, Nov 2026). The keeper stops short, counting the lifetime total of every reserve on
+ *  the address that it has read (AccountBook). */
 export const TESTNET_LIFETIME_LIMIT = 950_000_000n;
 /** After an alarm the backup is read again at most this often (Rescuer.backup). */
 export const BACKUP_AFTER_ALARM_MS = 5_000;
@@ -54,6 +56,8 @@ export interface RescuerDeps {
   hl: Pick<HlReader, "position" | "ledger">;
   agent?: Pick<Agent, "addIsolatedMargin" | "shrink">;
   emit: Emit;
+  /** One per keeper process, shared by every Rescuer: credit claims and lifetime totals per HyperCore address. */
+  book: AccountBook;
   appendLog: (line: RescueLogLine) => void;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
@@ -159,7 +163,7 @@ export class Rescuer {
         hourlyLeft: max(0n, hourlyLeftOf(r, BigInt(Math.floor(now() / 1000)))),
         shrinkOptIn: r.params.shrinkOptIn,
         paused: r.paused,
-        ...(this.d.testnetHl && { testnetLifetimeLeft: max(0n, TESTNET_LIFETIME_LIMIT - r.totalRescued) }),
+        ...(this.d.testnetHl && { testnetLifetimeLeft: this.testnetLeft(reserve, r) }),
       };
       const key = JSON.stringify(e, (_, v) => (typeof v === "bigint" ? v.toString() : v));
       this.backupFailing = false;
@@ -170,6 +174,11 @@ export class Rescuer {
       if (!this.backupFailing) emit({ type: "error", reserve, error: `backup read failed: ${message(err)}` });
       this.backupFailing = true;
     }
+  }
+
+  /** The address's testnet allowance left, from this fresh read and the other reserves' last ones. */
+  private testnetLeft(reserve: string, r: ReserveAccount) {
+    return max(0n, TESTNET_LIFETIME_LIMIT - this.d.book.noteRescued(this.c.hlUser, reserve, r.totalRescued));
   }
 
   private async run(ctx: AlarmContext) {
@@ -190,7 +199,7 @@ export class Rescuer {
       r.params.maxFeeCap,
       ceilDiv(hourlyLeft * MAX_FEE_BPS_OF_AMOUNT, 10_000n + MAX_FEE_BPS_OF_AMOUNT),
     );
-    const testnetLeft = this.d.testnetHl ? max(0n, TESTNET_LIFETIME_LIMIT - r.totalRescued) : vault;
+    const testnetLeft = this.d.testnetHl ? this.testnetLeft(reserve, r) : vault;
     const amount = min(vault, r.params.maxPerRescue, hourlyLeft - feeRoom, testnetLeft);
     if (vault < MIN_RESCUE) {
       emit({ type: "reserve_empty", reserve, vault });
@@ -330,7 +339,7 @@ export class Rescuer {
 
     if (this.d.simCredit) return this.simulateCredit(line, amount, stamp);
 
-    const credit = await this.waitForCredit(firstT1 - CREDIT_LOOKBACK_MS, amount - worstFee);
+    const credit = await this.waitForCredit(firstT1 - CREDIT_LOOKBACK_MS, amount - worstFee, amount);
     if (!credit) {
       line.error = `no HyperCore credit within ${CREDIT_TIMEOUT_MS / 1000} s`;
       if (this.d.testnetHl) line.error += `; ${TESTNET_CREDIT_HINT}`;
@@ -393,13 +402,23 @@ export class Rescuer {
     }
   }
 
-  private async waitForCredit(sinceMs: number, net: bigint) {
-    const { hl, now, sleep } = this.d;
+  /** The first unclaimed credit row worth between `net` and `gross` (a credit is the amount less Circle's fee, never
+   *  more), claimed in the shared book so a sibling reserve's rescue on the same address can't take it too. */
+  private async waitForCredit(sinceMs: number, net: bigint, gross: bigint) {
+    const { hl, book, now, sleep } = this.d;
     const need = Number(net) / 1e6;
+    const most = Number(gross) / 1e6;
     const deadline = now() + CREDIT_TIMEOUT_MS;
     for (;;) {
       const rows = await hl.ledger(this.c.hlUser, sinceMs).catch(() => []); // a failed poll is just retried
-      const row = rows.find((u) => u.time >= sinceMs && CREDIT_TYPES.includes(u.type) && u.usdc >= need);
+      const row = rows.find(
+        (u) =>
+          u.time >= sinceMs &&
+          CREDIT_TYPES.includes(u.type) &&
+          u.usdc >= need &&
+          u.usdc <= most &&
+          book.claim(this.c.hlUser, u), // last, so only the row taken is claimed
+      );
       if (row) return row;
       if (now() >= deadline) return null;
       await sleep(CREDIT_POLL_MS);

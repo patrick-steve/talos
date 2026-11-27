@@ -28,16 +28,17 @@ type LedgerDelta = { type: string; usdc?: string; amount?: string; user?: string
 
 /** Flattens ledger rows for the credit watch. A `send` counts only when it arrives at `user`: an outgoing send of
  *  the trader's own must not pass for the CCTP credit. */
-export function toLedgerRows(user: string, rows: { time: number; delta: unknown }[]): LedgerRow[] {
+export function toLedgerRows(user: string, rows: { time: number; hash?: string; delta: unknown }[]): LedgerRow[] {
   const me = user.toLowerCase();
   return rows
-    .map((u) => ({ time: u.time, d: u.delta as LedgerDelta }))
+    .map((u) => ({ time: u.time, hash: u.hash, d: u.delta as LedgerDelta }))
     .filter(({ d }) => d.type !== "send" || (d.destination?.toLowerCase() === me && d.user?.toLowerCase() !== me))
-    .map(({ time, d }) => ({ time, type: d.type, usdc: Number(d.usdc ?? d.amount ?? 0) }));
+    .map(({ time, hash, d }) => ({ time, ...(hash && { hash }), type: d.type, usdc: Number(d.usdc ?? d.amount ?? 0) }));
 }
 
 export interface LedgerRow {
   time: number; // ms, HyperCore's clock
+  hash?: string; // the row's L1 hash, which tells two equal credits apart (AccountBook.claim)
   type: string;
   usdc: number;
 }

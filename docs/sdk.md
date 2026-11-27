@@ -74,8 +74,8 @@ Defaults (`DEFAULTS` in the code, plus the two derived from the deposit):
 
 ## `getReserve(conn, owner, hlUser, coin, { programId? })`
 
-Returns `{ address, vault, vaultUsdc, account }` or `null` if this owner never protected this address and coin. `account` is
-the decoded on-chain `Reserve` (params, paused flag, rate-limit window, rescue count and total).
+Returns `{ address, vault, vaultUsdc, account }` or `null` if this owner never protected this address and coin.
+`account` is the decoded on-chain `Reserve` (params, paused flag, rate-limit window, rescue count and total).
 
 ## `withdraw({ owner, hlUser, coin, amountUsdc, mint?, programId? })`
 
@@ -86,11 +86,12 @@ while paused, so pausing never locks the trader's money.
 
 One instruction that stops (or resumes) rescues. Deposits and withdrawals still work.
 
-## `onRescue(conn, cb, { hlUser?, programId? })`
+## `onRescue(conn, cb, { hlUser?, reserve?, programId? })`
 
 Subscribes to the program's logs (`onLogs`, `confirmed`), skips failed transactions, decodes each `RescueSent` event
-and calls `cb` with `{ signature, hlRecipient, amountUsdc, maxFeeUsdc, price, alarmPrice, rescueCount }`. With
-`hlUser` it only reports rescues to that address. Returns a function that removes the subscription.
+and calls `cb` with `{ signature, reserve, hlRecipient, amountUsdc, maxFeeUsdc, price, alarmPrice, rescueCount }`.
+With `hlUser` it only reports rescues to that address, and with `reserve` only that reserve's: one address can have a
+reserve per market, so `reserve` tells a SOL rescue from a BTC one. Returns a function that removes the subscription.
 
 Websocket log subscriptions can drop messages under load. That is fine for a notification, but not for accounting:
 the keeper's event stream ([keeper.md](keeper.md)) and the chain itself are the record.

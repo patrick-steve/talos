@@ -14,8 +14,8 @@ reserve, the owner instructions (F-01), `rescue` (F-05) and the judge sandbox in
 
 One reserve per owner, HyperCore address and market (F-30), so a trader can protect a SOL and a BTC position on the
 same account with two reserves. The recipient and the Pyth feed are part of the address and can never change
-(`update_params` with another feed fails with `FeedIdImmutable`). The mint is
-pinned to Circle USDC (`EPjF…Dt1v` on mainnet, `4zMM…ncDU` with the `devnet` feature).
+(`update_params` with another feed fails with `FeedIdImmutable`). The mint is pinned to Circle USDC (`EPjF…Dt1v` on
+mainnet, `4zMM…ncDU` with the `devnet` feature).
 
 `Reserve` layout (Borsh, little endian):
 
@@ -140,6 +140,7 @@ account, and only while a verified Pyth price is past the alarm (which the keepe
 `InvalidParams` 6000, `InvalidRecipient` 6001, `NotKeeper` 6002, `NotOwnerOrKeeper` 6003, `Paused` 6004,
 `ZeroAmount` 6005, `OverRescueCap` 6006, `OverHourlyCap` 6007, `InsufficientReserve` 6008, `FeeTooHigh` 6009,
 `Cooldown` 6010, `InvalidPriceAccount` 6011, `PriceNotFullyVerified` 6012, `WrongPriceFeed` 6013, `StalePrice` 6014,
-`InvalidPrice` 6015, `AlarmNotCrossed` 6016, `AlarmMoveTooLarge` 6017, `WrongProgram` 6018, `Overflow` 6019, `SandboxOnly` 6020 (`sandbox_set_price` outside the sandbox build), `FeeOverAmountShare` 6021, `FeedIdImmutable` 6022 (`update_params` changing `pyth_feed_id`).
+`InvalidPrice` 6015, `AlarmNotCrossed` 6016, `AlarmMoveTooLarge` 6017, `WrongProgram` 6018, `Overflow` 6019, `SandboxOnly` 6020 (`sandbox_set_price` outside the sandbox build), `FeeOverAmountShare` 6021,
+`FeedIdImmutable` 6022 (`update_params` changing `pyth_feed_id`).
 6002, 6004–6016, 6018, 6019 and 6021 are used by `rescue`. Anchor's own constraint errors keep their codes:
 2001 `ConstraintHasOne`, 2012 `ConstraintAddress`, 2015 `ConstraintTokenOwner`.

@@ -122,7 +122,8 @@ export function parseArgs(argv: string[]): Command {
     throw new UsageError(`${cmd} takes ${spec.value ? `<${spec.value}>` : "no value"}`);
   if (!/^0x[0-9a-fA-F]{40}$/.test(f.hl ?? "")) throw new UsageError("--hl must be a 0x + 40 hex HyperCore address");
   const coin = f.coin?.toUpperCase() ?? "";
-  if (!PYTH_FEEDS[coin]) throw new UsageError(`--coin must be one of ${Object.keys(PYTH_FEEDS).join(", ")}`);
+  if (!Object.hasOwn(PYTH_FEEDS, coin))
+    throw new UsageError(`--coin must be one of ${Object.keys(PYTH_FEEDS).join(", ")}`);
   const c: Command = { cmd, hl: f.hl, coin, send: !!f.send };
   if (cmd === "set-shrink") {
     if (pos[0] !== "on" && pos[0] !== "off") throw new UsageError("set-shrink takes on or off");

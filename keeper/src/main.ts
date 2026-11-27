@@ -21,6 +21,7 @@ import {
   vaultAta,
 } from "../../sdk/src/program.js";
 import { loadConfig } from "./config.js";
+import { AccountBook } from "./book.js";
 import { startEvents } from "./events.js";
 import { Agent, HlReader, receivable } from "./hl.js";
 import { HERMES_URL, PRIORITY_MICRO_LAMPORTS, hermesPrice, postWithRescue } from "./pyth.js";
@@ -115,6 +116,7 @@ function chainFor(reserve: PublicKey, sandbox: boolean): RescueChain {
 const BACKUP_MS = 15_000;
 const positions = await receivable(cfg.positions, { testnet: cfg.testnetHl, emit: events.emit });
 if (!positions.length) throw new Error("no position can receive on HyperCore (see the error events)");
+const book = new AccountBook(); // one per process: positions on one address share its credits and testnet cap
 const watchers = positions.map((p) => {
   const reserve = reservePda(new PublicKey(p.owner), p.hlUser, coinFeed(p.coin));
   const sb = p.sandbox
@@ -136,6 +138,7 @@ const watchers = positions.map((p) => {
   // Sandbox: no agent, the position is simulated (so no top-up, and the shrink cuts the simulation).
   const agentKey = p.agentKeyEnv && !sb ? process.env[p.agentKeyEnv] : undefined; // never logged
   const rescuer = new Rescuer(p, {
+    book,
     chain: chainFor(reserve, !!sb),
     price: sb
       ? mockPriceSource(async () => {
