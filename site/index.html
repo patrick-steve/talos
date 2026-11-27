@@ -6,7 +6,7 @@
 <title>Talos: liquidation backup for perps traders</title>
 <meta name="description" content="On Oct 10, 2025, $19 billion of crypto positions were liquidated in one day. Talos keeps backup USDC in your Solana wallet and sends it to your Hyperliquid margin before a crash reaches your line.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Talos: don't lose a right trade">
+<meta property="og:title" content="Talos: never miss a right trade">
 <meta property="og:description" content="Backup USDC waits in your Solana wallet and lands in your Hyperliquid margin before a crash reaches your liquidation line.">
 <meta property="og:image" content="share.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -39,6 +39,13 @@
   --display-stretch: 104%;
   --ly-scale: 0.96;
 }
+  :root { --container: 100%; }
+  .st-rewind { right: calc(-1 * var(--gut)); }
+  .st-rw { width: calc(100% - 2 * var(--gut)); }
+  #demo, #moves, #proof { position: relative; isolation: isolate; }
+  #demo::before, #moves::before, #proof::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(60% 55% at 100% 0%, rgb(255 150 80 / .34), rgb(200 80 60 / .1) 45%, transparent 75%); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 <link rel="stylesheet" href="assets/ui/base.css">
 <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
@@ -102,8 +109,10 @@
   #story.is-act2 .st-act i { background: var(--blue); }
   .st-when { display: flex; align-items: center; gap: var(--s-3); font: 500 14px/20px var(--font-mono); color: var(--muted); margin: 0 0 var(--s-4); }
   .st-line { margin: 0; font: var(--heavy) clamp(36px, 3.2vw + 14px, 60px)/1 var(--font-display); font-stretch: var(--wide); letter-spacing: -0.04em; color: var(--ink); text-wrap: balance; }
+  .st-say { margin: 0; font: 400 clamp(28px, 1.9vw + 12px, 46px)/1.18 var(--font-display); letter-spacing: -0.02em; color: var(--muted); max-width: 20ch; text-wrap: pretty; }
+  .st-say b { font-weight: var(--heavy); color: var(--ink); }
   .st-beat .st-txt { margin: var(--s-5) 0 0; font-size: 18px; line-height: 28px; color: var(--ink); max-width: 34ch; }
-  .red { color: #ff8796; } .green { color: var(--green); } .blue { color: var(--blue-2); } .amber { color: var(--amber); }
+  .st-say .red, .st-say b .red { color: var(--red); } .red { color: #ff8796; } .green { color: var(--green); } .blue { color: var(--blue-2); } .amber { color: var(--amber); }
   .st-line .red { color: var(--red); }
   #story.is-live .st-beat--rewind .st-in { visibility: hidden; }
 
@@ -157,7 +166,9 @@
     .st-screen { padding: var(--s-3); }
     .st-pnl { font-size: 18px; line-height: 28px; }
     .st-top .px { font-size: 20px; line-height: 28px; } .st-clock b { font-size: 16px; line-height: 24px; }
-    .st-beat .st-txt { font-size: 16px; line-height: 24px; margin-top: var(--s-3); }
+    .st-say { margin: 0; font: 400 clamp(28px, 1.9vw + 12px, 46px)/1.18 var(--font-display); letter-spacing: -0.02em; color: var(--muted); max-width: 20ch; text-wrap: pretty; }
+  .st-say b { font-weight: var(--heavy); color: var(--ink); }
+  .st-beat .st-txt { font-size: 16px; line-height: 24px; margin-top: var(--s-3); }
     .st-when { margin-bottom: var(--s-2); }
   }
   @media (max-width: 639px) {
@@ -266,6 +277,13 @@
   @media (prefers-reduced-motion: reduce) {
     .res > span, .acct tr { transition: none; }
   }
+  :root { --container: 100%; }
+  .st-rewind { right: calc(-1 * var(--gut)); }
+  .st-rw { width: calc(100% - 2 * var(--gut)); }
+  #demo, #moves, #proof { position: relative; isolation: isolate; }
+  #demo::before, #moves::before, #proof::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(60% 55% at 100% 0%, rgb(255 150 80 / .34), rgb(200 80 60 / .1) 45%, transparent 75%); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -321,7 +339,7 @@
     <canvas class="layer" id="heroArt" aria-hidden="true"></canvas>
     <div class="wrap"><div class="hero-text hero__in">
       <p class="hero__notice">Oct 10, 2025: <b>$19 billion</b> of crypto positions liquidated in one day</p>
-      <h1 id="hero-h">Don't lose a<br> <span class="hl">right</span> trade.</h1>
+      <h1 id="hero-h">Never miss a<br> <span class="hl">right</span> trade.</h1>
       <div class="grid hero__foot">
         <div class="span-6">
           <p class="hero__lead">Talos is liquidation backup for perps traders. Your backup USDC waits in your Solana wallet and lands in your Hyperliquid margin before a crash reaches your line.</p>
@@ -364,16 +382,15 @@
         </div>
       </div>
         <div class="st-beat st-beat--first" data-b="0">
-          <div><h2 id="story-h">A liquidation, played twice</h2><span class="st-act"><i></i><span id="stAct">Without Talos</span></span></div>
-          <div class="st-in"><p class="st-when">Friday night</p><p class="st-line">You're right about SOL.</p><p class="st-txt">You go long, 10x, at $196.55. $1,000 of your money controls $10,000 of SOL. Then you go to bed.</p></div>
-        </div>
-        <div class="st-beat" data-b="1"><div class="st-in"><p class="st-when">05:12, Saturday</p><p class="st-line">The market <span class="red">breaks.</span></p><p class="st-txt">A shock sends SOL down 10% in minutes. Prices everywhere fall faster than anyone can react. You're asleep.</p></div></div>
-        <div class="st-beat" data-b="2"><div class="st-in"><p class="st-when">05:14, Saturday</p><p class="st-line"><span class="red">Liquidated.</span></p><p class="st-txt">SOL touches $181.25. The exchange closes your position to cover the loan. Your $1,000 is gone in one tick.</p></div></div>
-        <div class="st-beat" data-b="3"><div class="st-in"><p class="st-when">Monday</p><p class="st-line">SOL is back at <span class="amber">$208.</span></p><p class="st-txt">Above where you bought. You'd be up $618. <span class="red">You were right. It didn't matter.</span></p></div></div>
-        <div class="st-beat st-beat--rewind" data-b="r"><div class="st-in"><p class="st-when">Run it back</p><p class="st-line">Same night. Same prices. <span class="blue">With Talos.</span></p></div></div>
-        <div class="st-beat" data-b="4"><div class="st-in"><p class="st-when">05:12:29, same night</p><p class="st-line">Talos sees it <span class="blue">coming.</span></p><p class="st-txt">The price is racing toward your liquidation line. Talos fires the alarm before it gets there.</p></div></div>
-        <div class="st-beat" data-b="5"><div class="st-in"><p class="st-when">05:12:41, 12 seconds later</p><p class="st-line">The backup <span class="blue">lands.</span></p><p class="st-txt">$1,000 moves from your Solana wallet into your margin. Your liquidation line drops to $160.40, under the whole crash.</p></div></div>
-        <div class="st-beat" data-b="6"><div class="st-in"><p class="st-when">Monday</p><p class="st-line"><span class="green">Still in the trade.</span></p><p class="st-txt">The wick passes. Your position never closed. You were right, and this time it paid: <span class="green">+$618.</span></p></div></div>
+          <div><h2 id="story-h" class="sr-only">The story of one night</h2><span class="st-act"><i></i><span id="stAct">Without Talos</span></span></div>
+          <div class="st-in"><p class="st-when">Friday night</p><p class="st-say"><b>Imagine you were right about a trade.</b> You go long 10x on SOL, then you turn in for bed.</p></div></div>
+        <div class="st-beat" data-b="1"><div class="st-in"><p class="st-when">05:12, Saturday</p><p class="st-say"><b>While you slept, the market broke.</b> SOL falls 10% in minutes, but you're still asleep.</p></div></div>
+        <div class="st-beat" data-b="2"><div class="st-in"><p class="st-when">05:14, Saturday</p><p class="st-say"><b>The perp venue sees it and boom, you're <span class="red">liquidated.</span></b> Your $1,000 is gone, and so is the trade.</p></div></div>
+        <div class="st-beat" data-b="3"><div class="st-in"><p class="st-when">Monday</p><p class="st-say"><b>But SOL is back, above where you bought it.</b> You were right, but it <span class="red">didn't matter.</span></p></div></div>
+        <div class="st-beat st-beat--rewind" data-b="r"><div class="st-in"><p class="st-when">Run it back</p><p class="st-say"><b>Same night, same prices.</b> <span class="blue">This time with Talos.</span></p></div></div>
+        <div class="st-beat" data-b="4"><div class="st-in"><p class="st-when">05:12:29, same night</p><p class="st-say"><b>Talos sees it <span class="blue">coming.</span></b> The price races toward your liquidation line, and Talos fires the alarm before it gets there.</p></div></div>
+        <div class="st-beat" data-b="5"><div class="st-in"><p class="st-when">05:12:41, 12 seconds later</p><p class="st-say"><b>The backup <span class="blue">lands.</span></b> $1,000 moves from your Solana wallet into your margin, and your line drops to $160.40, under the whole crash.</p></div></div>
+        <div class="st-beat" data-b="6"><div class="st-in"><p class="st-when">Monday</p><p class="st-say"><b>You're <span class="green">still in the trade.</span></b> The wick passes, your position never closed, and this time being right paid <span class="green">+$618.</span></p></div></div>
       </div>
     </div>
   </section>
@@ -721,7 +738,7 @@ else {
     .to(st, { z: 1, fx: 500, fy: 260, duration: .5, ease: 'power2.inOut' }, 6.3)
     .to(st, { x: W, duration: .6, ease: 'power1.inOut' }, 6.3)
     .to(fx, { g: 1, a: .6, b: .5, duration: .6 }, 6.4)
-    .fromTo('#stStamp', { opacity: 0, scale: 1.4 }, { opacity: 1, scale: 1, duration: .1, ease: 'expo.out' }, 6.9);
+    ;
   gsap.set('.st-bar--t', { yPercent: -100 }); gsap.set('.st-bar--b', { yPercent: 100 });
   ScrollTrigger.create({ trigger: story, start: 'top top', end: 'bottom bottom', scrub: .5, animation: tl });
   render(); glowSet();
