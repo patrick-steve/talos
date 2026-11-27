@@ -641,3 +641,49 @@ a.wordmark {
     height: 2.5rem;
   }
 }
+
+/* Round 3: the honest limits sit under the finding, never over it: small mono, muted, "Simulation" first. */
+.check .check-caveat,
+.check .check-card-caveat {
+  font-size: var(--step--1);
+  color: var(--text-2);
+}
+
+/* The liq tag of a line the backup moved off the chart: dashed blue, since Talos moved it. */
+.check-chart .tag-off rect {
+  stroke: var(--stroke-act);
+  stroke-dasharray: 3 2;
+}
+
+/* The end check and the price tag arrive with the line, not before it: they fade in (the check also lands) over the
+   last stretch of the scroll-tied draw. */
+@supports (animation-timeline: view()) {
+  .check-chart .check-tail {
+    animation: check-tail linear both;
+    animation-timeline: view();
+    animation-range: cover 36% cover 42%;
+  }
+
+  .check-chart .check-open.check-tail {
+    animation-name: check-tail-land;
+  }
+
+  @keyframes check-tail {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes check-tail-land {
+    from {
+      opacity: 0;
+      transform: scale(0.5);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .check-chart .check-tail {
+    animation: none;
+  }
+}

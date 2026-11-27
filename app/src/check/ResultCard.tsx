@@ -12,7 +12,9 @@ import type { Checked, Replay } from "../../../sdk/src/replay.js";
 import { card, usd } from "./copy.js";
 
 const PAD = 14;
-const GUTTER = 104; // the right-edge tags, in px: room for "liq → $0.1495"
+const GUTTER = 88; // the right-edge tags, in px; it widens to fit the widest tag ("liq → $0.1495")
+const CH = 7.4; // one 12px JetBrains Mono character with the body's tracking: tags are sized to their text
+const TAG_PAD = 8;
 const INSET = 16; // the plot ends this far left of the tags, so the end mark never sits on one
 const BAR = 12; // the size bar under the plot
 const END = 9; // the real liquidation's disc, and the open mark at the replay's end
@@ -87,7 +89,13 @@ function MiniChart({ r }: { r: Checked }) {
   const off = moved && !slid ? (r.liqAfter < lo ? "down" : "up") : null;
   const liq: Point[] = [{ t: t0, price: r.liq.markPx }, ...(slid ? [{ t: r.landed!, price: r.liqAfter }] : [])];
   const prices = [...near, ...liq.map((p) => p.price)];
-  const R = W - GUTTER;
+  const last = pts[pts.length - 1].price;
+  const liqNow = slid ? r.liqAfter : r.liq.markPx;
+  const priceText = usd(last);
+  const liqText = off ? `liq → ${usd(r.liqAfter)}` : `liq ${usd(liqNow)}`;
+  const tagW = (s: string) => Math.ceil(s.length * CH) + 2 * TAG_PAD;
+  const gutter = Math.max(GUTTER, tagW(priceText) + 6, tagW(liqText) + 6);
+  const R = W - gutter;
   const bottom = H - PAD - (r.cuts.length ? BAR + PAD : 0) - 4;
   const x = scale([t0, t1], [PAD, R - INSET]);
   const [p0, p1] = [Math.min(...prices), Math.max(...prices)];
@@ -112,8 +120,6 @@ function MiniChart({ r }: { r: Checked }) {
   ].join("; ");
   const end = { cx: x(real), cy: y(r.liq.markPx) };
   const open = at(t1);
-  const last = pts[pts.length - 1].price;
-  const liqNow = slid ? r.liqAfter : r.liq.markPx;
   // Tags at the right edge, kept apart: the price where the replay ends, and the liquidation line it ends with.
   const priceY = y(last);
   // Off the chart, the liq tag pins to the edge the line left by, and says where it went.
@@ -181,7 +187,8 @@ function MiniChart({ r }: { r: Checked }) {
           )}
         </g>
         {kept && (
-          <g className="end end-open check-open">
+          // Fades in as the drawn line reaches the replay's end, not before it.
+          <g className="end end-open check-open check-tail">
             <circle r={END + 2} {...open} />
             <path
               d={GLYPH.saved}
@@ -197,17 +204,17 @@ function MiniChart({ r }: { r: Checked }) {
               </text>
             ),
           )}
-          <g className="tag tag-price" transform={`translate(${R + 4} ${priceY - TAG_H / 2})`}>
-            <rect width={GUTTER - 6} height={TAG_H} rx={3} />
-            <text x={6} y={14}>
-              {usd(last)}
+          <g className="tag tag-price check-tail" transform={`translate(${R + 4} ${priceY - TAG_H / 2})`}>
+            <rect width={tagW(priceText)} height={TAG_H} rx={3} />
+            <text x={TAG_PAD} y={14}>
+              {priceText}
             </text>
           </g>
           {
-            <g className="tag tag-liq" transform={`translate(${R + 4} ${liqY - TAG_H / 2})`}>
-              <rect width={GUTTER - 6} height={TAG_H} rx={3} />
-              <text x={6} y={14}>
-                {off ? `liq → ${usd(r.liqAfter)}` : `liq ${usd(liqNow)}`}
+            <g className={`tag tag-liq${off ? " tag-off" : ""}`} transform={`translate(${R + 4} ${liqY - TAG_H / 2})`}>
+              <rect width={tagW(liqText)} height={TAG_H} rx={3} />
+              <text x={TAG_PAD} y={14}>
+                {liqText}
               </text>
             </g>
           }

@@ -228,8 +228,8 @@ export function Check() {
         <div className="check-results">
           {summary!.checked > 0 && <Score results={done!.results} s={summary!} />}
           <p className="check-headline">{sum.headline}</p>
-          <p className="check-sub">{sum.sub}</p>
-          <p className="caveat">{sum.caveat}</p>
+          {sum.sub && <p className="check-sub">{sum.sub}</p>}
+          <p className="caveat check-caveat">{sum.caveat}</p>
           {sum.cap && <p className="aside">{sum.cap}</p>}
           <ChartKey />
           <div className="check-cards">

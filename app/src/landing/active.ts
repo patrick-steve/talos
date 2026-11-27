@@ -8,3 +8,13 @@ export function activeIndex(tops: number[], line: number): number {
   });
   return active;
 }
+
+/** The index of the centre nearest `mid`: on phones, the step whose words sit in the middle of the band under the
+ * pinned chart is the one the chart shows, so the picture and its words are on screen together. */
+export function nearestIndex(centres: number[], mid: number): number {
+  let best = 0;
+  centres.forEach((c, i) => {
+    if (Math.abs(c - mid) < Math.abs(centres[best] - mid)) best = i;
+  });
+  return best;
+}

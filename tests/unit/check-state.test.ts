@@ -173,3 +173,12 @@ test("copy rules: simulation on every result, no em dash, never an address", () 
   for (const line of [...Object.values(sum), copy.share(s), copy.share(null)].filter((x) => typeof x === "string"))
     assert.doesNotMatch(line as string, /0x/, line as string);
 });
+
+test("when every checked position lands in one bucket, the summary drops the breakdown", () => {
+  const all = summarize([REPLAYS[0], REPLAYS[1]]);
+  const t = copy.summary(all, 2, 2);
+  assert.equal(t.headline, "Talos would have kept 2 of your 2 liquidated positions open.");
+  assert.equal(t.sub, null);
+  assert.match(t.caveat, /^Simulation/);
+  assert.equal(copy.summary(summarize([REPLAYS[0], REPLAYS[6]]), 2, 2).sub, "1 couldn't check");
+});

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inCrash, outQuart, parseDuration } from "../../app/src/motion.js";
-import { activeIndex } from "../../app/src/landing/active.js";
+import { activeIndex, nearestIndex } from "../../app/src/landing/active.js";
 
 test("parseDuration reads ms and s, minified or not", () => {
   assert.equal(parseDuration("1.4s", 0), 1400);
@@ -37,4 +37,11 @@ test("the active step is Scene 1 above the first step, then the last one past th
   assert.equal(activeIndex([549, 900, 1300], 481), 0, "phone at the top: step 1 below the line still shows Scene 1");
   assert.equal(activeIndex([-400, 300, 900], 481), 1);
   assert.equal(activeIndex([-900, -400, 100], 481), 2);
+});
+
+test("on phones the active step is the one whose words sit nearest the middle of the band under the chart", () => {
+  // Stage foot at 472 on a 844 tall screen: the band's middle is 658.
+  assert.equal(nearestIndex([560, 900, 1270], 658), 0, "the page opens on Scene 1, its words just under the chart");
+  assert.equal(nearestIndex([300, 640, 1010], 658), 1, "a step whose words slid under the chart is no longer shown");
+  assert.equal(nearestIndex([-60, 300, 700], 658), 2);
 });

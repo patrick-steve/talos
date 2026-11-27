@@ -118,14 +118,14 @@
   padding-bottom: 30svh;
 }
 
-/* On phones a step is a little shorter than the window under the chart, its words at its foot: they rise into view as
-   the step becomes active and the next takes over before they slide under the chart. */
+/* On phones a step is as tall as the band under the pinned chart (56svh), its words centred in it: one step's words fill
+   the band at a time, and the step whose words sit in the band's middle is the one the chart shows. */
 .story-step {
-  min-height: 40svh;
-  padding-bottom: var(--space-6);
+  min-height: 44svh;
+  padding-block: var(--space-4);
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  justify-content: center;
   max-width: var(--measure);
 }
 
@@ -169,7 +169,7 @@
 }
 
 .story-step h2 {
-  font-size: var(--step-4);
+  font-size: var(--step-3); /* phones: a block that fits the band under the chart; step-4 from 900px */
   line-height: 1.04;
   margin: 0 0 var(--space-1);
 }
@@ -243,6 +243,10 @@
     display: block;
     min-height: 100svh;
     padding: 0 0 30svh;
+  }
+
+  .story-step h2 {
+    font-size: var(--step-4);
   }
 
   .story-step .story-kicker {

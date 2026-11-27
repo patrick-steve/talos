@@ -179,10 +179,11 @@ export function fitY(prices: number[], head = 0.08): Range {
 export function priceTicks([lo, hi]: Range, max = 5): number[] {
   const span = hi - lo;
   if (!(span > 0)) return [];
-  const steps = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100];
-  const step = steps.find((s) => span / s <= max) ?? steps[steps.length - 1];
+  // Nice steps at any magnitude (1, 2, 2.5, 5 x 10^k), so a BTC card gets as few rules as a SOL one.
+  const mag = 10 ** Math.floor(Math.log10(span / max));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => span / s <= max) ?? 10 * mag;
   const out: number[] = [];
-  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(Math.round(v * 100) / 100);
+  for (let k = Math.ceil(lo / step); k * step <= hi; k++) out.push(Number((k * step).toPrecision(12)));
   return out;
 }
 

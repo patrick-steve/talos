@@ -265,23 +265,24 @@ speaks its state word on change (WCAG 4.1.3).
 
 ## 7. Motion
 
-| Token           | Value                            | Use                                         |
-| --------------- | -------------------------------- | ------------------------------------------- |
-| `--dur-fast`    | 150ms                            | hover                                       |
-| `--dur-slow`    | 600ms                            | gauge arc changes                           |
-| `--dur-pulse`   | 1600ms                           | one acting pulse                            |
-| `--pulse-count` | 3                                | 4.8 s, then rests as the still ring         |
-| `--dur-scene`   | 900ms                            | a scroll scene settling into its end frame  |
-| `--dur-draw`    | 1400ms                           | a line drawing on                           |
-| `--dur-rewind`  | 700ms                            | the rewind's playhead sweeping back         |
-| `--dur-crash`   | 2600ms                           | the wick, accelerating, clock by the second |
-| `--dur-hold`    | 150ms                            | the held breath before the liquidation      |
-| `--dur-punch`   | 240ms                            | the liquidation's last second               |
-| `--dur-zoom`    | 1200ms                           | the x-scale between the night and the days  |
-| `--dur-beat`    | 180ms                            | one act 2 cut: the line runs to it          |
-| `--ease-out`    | `cubic-bezier(0.25, 1, 0.5, 1)`  | default (quart out)                         |
-| `--ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` | the rewind                                  |
-| `--ease-draw`   | `cubic-bezier(0.33, 1, 0.68, 1)` | draw-on                                     |
+| Token           | Value                            | Use                                          |
+| --------------- | -------------------------------- | -------------------------------------------- |
+| `--dur-fast`    | 150ms                            | hover                                        |
+| `--dur-slow`    | 600ms                            | gauge arc changes                            |
+| `--dur-pulse`   | 1600ms                           | one acting pulse                             |
+| `--pulse-count` | 3                                | 4.8 s, then rests as the still ring          |
+| `--dur-scene`   | 900ms                            | a scroll scene settling into its end frame   |
+| `--dur-draw`    | 1400ms                           | a line drawing on                            |
+| `--dur-rewind`  | 700ms                            | the rewind's playhead sweeping back          |
+| `--dur-crash`   | 2600ms                           | the wick, accelerating, clock by the second  |
+| `--dur-hold`    | 150ms                            | the held breath before the liquidation       |
+| `--dur-punch`   | 240ms                            | the liquidation's last second                |
+| `--dur-zoom`    | 1200ms                           | the x-scale between the night and the days   |
+| `--dur-beat`    | 180ms                            | one act 2 cut: the line runs to it           |
+| `--dur-glide`   | 400ms                            | the moved liq line and its tag counting down |
+| `--ease-out`    | `cubic-bezier(0.25, 1, 0.5, 1)`  | default (quart out)                          |
+| `--ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` | the rewind                                   |
+| `--ease-draw`   | `cubic-bezier(0.33, 1, 0.68, 1)` | draw-on                                      |
 
 Transform, opacity and clip only; no bounce, no layout properties.
 

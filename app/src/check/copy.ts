@@ -71,17 +71,19 @@ export const SAMPLE_LABEL = "Sample: Oct 10, 2025 crash, simulation, not your ad
 export function summary(s: Summary, shown: number, foundTotal: number, since: number | null = null) {
   const kept = s.saved + s.cut;
   const avg = s.avgKept === null ? "" : `, at ${pct(s.avgKept)} of size on average`;
-  const parts = [
+  const buckets = [
     `${s.saved} by the backup alone, at full size`,
     `${s.cut} only with the cuts${avg}`,
     `${s.tooFast} too fast for either`,
-    ...(s.unknown ? [`${s.unknown} couldn't check`] : []),
   ];
+  // When all checked land in one bucket the headline and the glyphs already say it: no breakdown under them.
+  const one = [s.saved, s.cut, s.tooFast].filter((n) => n === 0).length >= 2;
+  const parts = [...(one ? [] : buckets), ...(s.unknown ? [`${s.unknown} couldn't check`] : [])];
   return {
     headline: s.checked
       ? `Talos would have kept ${kept} of your ${plural(s.checked, "liquidated position")} open.`
       : `We couldn't check ${shown === 1 ? "this liquidation" : `any of these ${shown} liquidations`}.`,
-    sub: parts.join(" · "),
+    sub: parts.length ? parts.join(" · ") : null,
     caveat: `Simulation · backup assumed ${RESERVE_X}x each position's margin`,
     cap:
       foundTotal > shown
@@ -147,8 +149,8 @@ export function card(r: Replay, sample = false) {
     /** Both replays tell the same story (the backup alone was enough): the outcome word says it once. */
     same: r.outcome === "saved" && !r.cuts.length,
     caveat: sample
-      ? `Simulation · ${RESERVE_X}x backup, lands ${LAND_SECS} s after the alarm`
-      : `Simulation · margin about ${about(r.margin)} (implied) · ${RESERVE_X}x backup, lands ${LAND_SECS} s after the alarm`,
+      ? `Simulation · ${RESERVE_X}x backup at alarm + ${LAND_SECS} s`
+      : `Simulation · margin about ${about(r.margin)} · ${RESERVE_X}x backup at alarm + ${LAND_SECS} s`,
   };
 }
 

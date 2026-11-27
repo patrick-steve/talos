@@ -947,3 +947,54 @@ main > section > .body {
   stroke: none;
   fill: var(--text);
 }
+
+/* Round 3: the area under the price is a gradient (sand 10% at the line's peak to nothing at the floor), so the line
+   owns the plot and the elapsed time lives in its head, not in a panel. */
+.chart .area-price {
+  fill-opacity: 1;
+}
+
+/* The loss under the entry, from the wick through the cross: flashes, then settles to a 10% red. */
+.chart .area-hit {
+  fill-opacity: 0.5;
+}
+
+/* Once the backup moves the liq line out of frame, the old level steps back and the edge tag carries the new one. */
+.chart .liq {
+  transition: opacity var(--dur-slow) var(--ease-out);
+}
+
+.chart .liq-moved {
+  opacity: 0.45;
+}
+
+.chart .edge-tag {
+  animation: chart-fade var(--dur-fast) var(--ease-out) both;
+}
+
+.chart .edge-tag rect {
+  fill: var(--surface);
+  stroke: var(--stroke-act);
+  stroke-dasharray: 3 2;
+}
+
+.chart .edge-tag text {
+  fill: var(--text);
+}
+
+/* The days view's daily closes, each one a dot: the line between them is sampled, not traced. */
+.chart .close-dot {
+  fill: var(--surface);
+  stroke: var(--stroke-price);
+  stroke-width: 1.5px;
+}
+
+/* The liquidation lands twice: a second ring a beat behind the first, then stillness. */
+.chart .shock-2 {
+  animation-delay: var(--dur-fast);
+}
+
+.chart .size-label {
+  font-size: 11px;
+  fill: var(--text-2);
+}
