@@ -293,7 +293,7 @@ export function describe(e: KeeperEvent): Omit<LogItem, "t" | "sinceAlarm"> | nu
       return e.simulated === true
         ? {
             tone: "ok",
-            k: "credited (simulated)",
+            k: "credited",
             text: `${money(Number(e.usdc ?? 0))} added to the test position; Circle's forward is real`,
             link: "circle",
           }

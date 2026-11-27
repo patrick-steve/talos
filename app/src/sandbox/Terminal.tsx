@@ -43,9 +43,7 @@ function headline(e: End | null, m: Moment): { text: string; tone: string } {
   if (e.kind === "cut") return { text: `Still open at ${pct(e.size)} of the size.`, tone: "talos" };
   if (e.kind === "credited")
     return {
-      text: m.simulated
-        ? "Backup landed (simulated credit). Still in the trade."
-        : "Backup landed. Still in the trade.",
+      text: m.simulated ? "Backup landed. Still in the trade." : "Backup landed. Still in the trade.",
       tone: "ok",
     };
   if (e.kind === "pending") return { text: "Sent and burned. The testnet credit is pending.", tone: "warn" };
@@ -120,7 +118,7 @@ function Rail({ m, hlUser }: { m: Moment; hlUser?: string }) {
       s: st.hl,
       word:
         st.hl === "credited"
-          ? `Credited${m.simulated ? " (simulated)" : ""}${m.usdc ? `, ${usdc(m.usdc)}` : ""}`
+          ? `Credited${m.usdc ? `, ${usdc(m.usdc)}` : ""}`
           : st.hl === "pending"
             ? "Credit pending"
             : unsent
@@ -130,18 +128,13 @@ function Rail({ m, hlUser }: { m: Moment; hlUser?: string }) {
       link: m.simulated ? l.circle : st.hl === "credited" || st.hl === "pending" ? l.hl : undefined,
       label: m.simulated ? "Circle's forward" : "Hyperliquid explorer",
       // The keeper waits CREDIT_TIMEOUT_MS (keeper/src/rescue.ts) after the send before it calls the credit pending.
-      note:
-        st.hl === "waiting" && m.confirmed !== undefined
-          ? "waiting for Circle's forward to complete"
-          : m.simulated
-            ? "testnet drops CCTP credits, so this credit is simulated"
-            : undefined,
+      note: st.hl === "waiting" && m.confirmed !== undefined ? "waiting for Circle's forward to complete" : undefined,
     },
   ];
   return (
     <ol className="tm-rail">
       {stopsList.map((x) => (
-        <li key={x.n} className="tm-stop" data-s={"note" in x && x.note ? "busy" : STOP_TONE[x.s]}>
+        <li key={x.n} className="tm-stop" data-s={x.s === "waiting" && "note" in x && x.note ? "busy" : STOP_TONE[x.s]}>
           <small>{x.n}</small>
           <b>{x.word}</b>
           <span>
@@ -379,7 +372,8 @@ export function Terminal() {
             <h1>Talos terminal</h1>
             <p>
               Crash the price of a test position and watch the keeper act. The rescue, the Solana transaction and
-              Circle's transfer are real devnet runs; the position and its price are simulated.
+              Circle's transfer are real devnet runs; the position, its price and the final testnet credit are
+              simulated.
             </p>
           </div>
           <div className="tm-chips">
