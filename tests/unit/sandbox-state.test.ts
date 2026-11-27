@@ -264,3 +264,17 @@ test("terminal: a refusal repeated every tick is one log line with a count", () 
   assert.equal(s.log.length, 1);
   assert.deepEqual([s.log[0].n, s.log[0].t], [4, T + 3000]);
 });
+
+test("terminal: a keeper reset in the stream closes the moment, so a reload's replay stays reset", () => {
+  const replay = [...EVENTS.slice(0, EVENTS.findIndex((e) => e.type === "solana_confirmed") + 1)];
+  const last = replay.at(-1)!.t;
+  const s = [...replay, { type: "sandbox_price", t: last + 5000, price: 75, reset: true }]
+    .map(ev)
+    .reduce(reduce, live());
+  assert.equal(s.moment, null);
+  assert.equal(s.log.at(-1)!.k, "reset");
+  const later = reduce(s, ev({ type: "error", t: last + 120_000, error: "no HyperCore credit within 120 s" }));
+  assert.equal(later.moment, null, "the old rescue's late credit timeout opens nothing");
+  const crash = reduce(s, ev({ type: "sandbox_price", t: last + 9000, price: 60.42 }));
+  assert.equal(crash.log.at(-1)!.k, "test price", "a crash is not a reset");
+});

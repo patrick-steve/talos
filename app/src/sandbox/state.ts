@@ -209,6 +209,9 @@ function onEvent(s: State, e: KeeperEvent): State {
   switch (e.type) {
     case "watching":
       return { ...s, hlUser: String(e.hlUser), coin: typeof e.coin === "string" ? e.coin : s.coin };
+    case "sandbox_price":
+      // Reset on the keeper: the same as pressing it here, so a reload's replay does not reopen the old moment.
+      return e.reset === true ? { ...s, since: e.t + 1, moment: null, size: 1 } : s;
     case "backup":
       return {
         ...s,
@@ -254,7 +257,9 @@ export function describe(e: KeeperEvent): Omit<LogItem, "t" | "sinceAlarm"> | nu
     case "watching":
       return { tone: "muted", k: "watching", text: `${String(e.coin)} for ${String(e.hlUser).slice(0, 8)}…` };
     case "sandbox_price":
-      return { tone: "muted", k: "test price", text: `set to ${usd(e.price)}` };
+      return e.reset === true
+        ? { tone: "muted", k: "reset", text: `the test price is back at ${usd(e.price)}` }
+        : { tone: "muted", k: "test price", text: `set to ${usd(e.price)}` };
     case "alarm":
       return {
         tone: "alarm",
