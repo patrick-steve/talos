@@ -168,6 +168,9 @@ test("bad input is refused before any key, read or send", async () => {
     ["set-shrink", "on"],
     ["set-shrink", "on", "--hl", "0x123"],
     ["set-shrink", "on", "--hl", HL, "--shrink"],
+    ["set-caps", "--hl", HL],
+    ["set-caps", "--per-hour", "0", "--hl", HL],
+    ["set-caps", "--per-hour", "40", "--alarm", "5", "--hl", HL],
   ];
   for (const argv of bad) {
     const h = harness();
@@ -331,4 +334,21 @@ test("set-shrink refuses when there is no reserve, and signs nothing", async () 
     (e: Error) => e instanceof UsageError && e.message.includes(`no reserve at ${reserve.toBase58()}`),
   );
   assert.equal(h.calls.signed.length, 0);
+});
+
+test("set-caps rewrites the reserve's own params with only the given caps changed", async () => {
+  assert.deepEqual(parseArgs(["set-caps", "--per-hour", "40", "--hl", HL]).caps, {
+    maxPerRescue: undefined,
+    maxPerHour: 40_000_000n,
+    maxFeeCap: undefined,
+  });
+  const params = parseArgs(INIT).params!;
+  const want = updateParamsIx({ owner, reserve, params: { ...params, maxPerHour: 40_000_000n } });
+  const sent = harness(onChain(params));
+  await sent.go(["set-caps", "--per-hour", "40", "--hl", HL, "--send"]);
+  assert.equal(sent.calls.signed.length, 1);
+  assert.deepEqual(sent.calls.signed[0][0].data, want.data);
+  const dry = harness(onChain(params));
+  await dry.go(["set-caps", "--per-hour", "40", "--hl", HL]);
+  assert.equal(dry.calls.signed.length, 0, "a dry run unless --send");
 });
