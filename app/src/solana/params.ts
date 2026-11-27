@@ -155,6 +155,8 @@ export function explainError(e: unknown): string {
   const code = hex ? parseInt(hex[1], 16) : Number(/"Custom":\s*(\d+)/.exec(msg)?.[1] ?? NaN);
   const name = Object.entries(ERR).find(([, c]) => c === code)?.[0];
   if (name) return `The Talos program refused it: ${name} (${code}).`;
+  if (/block height exceeded|blockhash not found/i.test(msg))
+    return "The transaction expired before it landed; nothing moved. Try again.";
   // Checked after the program codes, so a program log that happens to say "denied" keeps its real cause.
   return /reject|denied|declined/i.test(msg) ? "The wallet did not sign." : msg;
 }
