@@ -12,6 +12,7 @@ import {
   initial,
   links,
   reduce,
+  REFUSED,
   stops,
   type Backup,
   type End,
@@ -28,12 +29,6 @@ const usd = (x?: number) => (x === undefined ? "–" : `$${x.toFixed(2)}`);
 const usdc = (x: number) => `${x.toFixed(2)} USDC`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const secs = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
-
-const REFUSED = {
-  empty: "the vault is empty",
-  cap: "the hour's cap is spent",
-  lifetime: "this testnet address reached Hyperliquid's lifetime deposit limit",
-} as const;
 
 /** The honest last word of a moment. */
 function headline(e: End | null, m: Moment): { text: string; tone: string } {
@@ -344,11 +339,15 @@ export function Terminal() {
   };
 
   /** The tour's Crash: Reset first, so the moment it opens is this crash's own, then Crash. */
-  const walk = async () => {
+  /** The tour's Crash: Reset first only when the price is already past the alarm (no new alarm would open), so it
+   *  never wipes another viewer's rescue that is still landing. */
+  const walk = async (resetFirst: boolean) => {
     setBusy("crash");
     try {
-      await press("reset");
-      dispatch({ kind: "reset" });
+      if (resetFirst) {
+        await press("reset");
+        dispatch({ kind: "reset" });
+      }
       await press("crash");
     } finally {
       setBusy(null);
@@ -422,7 +421,7 @@ export function Terminal() {
           </div>
         )}
 
-        <Tour s={s} end={e} said={head?.text} offline={offline} busy={busy !== null} crash={walk} />
+        <Tour s={s} said={(x, y) => headline(x, y).text} offline={offline} busy={busy !== null} crash={walk} />
 
         <div className="tm-grid">
           <section className="tm-card" aria-labelledby="tm-pos">

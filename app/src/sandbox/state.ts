@@ -412,3 +412,10 @@ export function sandboxReserve(health: unknown): string | null {
   const p = Array.isArray(ps) ? ps.find((x) => x?.sandbox === true && typeof x.reserve === "string") : undefined;
   return p ? (p.reserve as string) : null;
 }
+
+/** Why a backup could not pay, in words (Moment.refused). Shared by the terminal and the 60-second path. */
+export const REFUSED = {
+  empty: "the vault is empty",
+  cap: "the hour's cap is spent",
+  lifetime: "this testnet address reached Hyperliquid's lifetime deposit limit",
+} as const;

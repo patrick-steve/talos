@@ -22,11 +22,12 @@ keeper on a server ([health](https://52-175-126-142.sslip.io/api/health)).
 4. Click the Solana link: the transaction is on the devnet explorer, through Circle's real programs and every guard
    (caps, cooldown, fresh price, fixed destination).
 
-What's simulated: the position and the price trigger. The last credit shows as "Credited (simulated)" because
-Hyperliquid testnet currently drops CCTP deposits
-([hyperliquid-dex/node#177](https://github.com/hyperliquid-dex/node/issues/177)); on mainnet the same transfer was
-credited in 8.5 s. If someone pressed Crash in the last hour, the hourly cap is spent and you see the fallback instead:
-Talos trims the position 25% rather than letting it be liquidated. Details: [docs/sandbox.md](docs/sandbox.md).
+What's simulated: the position, the price trigger and the last credit. Hyperliquid testnet currently drops CCTP
+deposits ([hyperliquid-dex/node#177](https://github.com/hyperliquid-dex/node/issues/177)), so once Circle's forward
+completes the keeper credits the simulated position, and the terminal links Circle's forward instead of Hyperliquid;
+on mainnet the same transfer was credited in 8.5 s. The reserve is shared: each crash is a real rescue while the hour's
+caps allow, and once they are spent the next crash trims the test position 25% instead of sending. Details:
+[docs/sandbox.md](docs/sandbox.md).
 
 **The full flow with your own wallet (about 5 minutes):** [/app](https://run-talos.vercel.app/app) → connect Phantom
 on devnet and an EVM wallet on Hyperliquid testnet → pick an open position → sign once on Solana → it opens

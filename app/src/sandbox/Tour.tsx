@@ -1,9 +1,9 @@
 // The 60-second path (F-42), on top of the terminal: connect → protect → crash → dashboard. Connect and protect are
-// simulated and say so; Crash is the terminal's real devnet rescue; the last step shows that rescue as a dashboard
-// card, from the same keeper stream. With a real wallet the same steps are /app and /dashboard.
-import { useState } from "react";
-import { links, type End, type Moment, type State } from "./state";
-import { progress, start, STEPS, type Step, type Tour as T } from "./walk";
+// simulated and say so; Crash is the terminal's real devnet keeper; the last step shows what that crash did as a
+// dashboard card, from the same keeper stream. With a real wallet the same steps are /app and /dashboard.
+import { useEffect, useState } from "react";
+import { end, links, REFUSED, type End, type Moment, type State } from "./state";
+import { CRASH_WAIT_MS, owns, progress, start, STEPS, type Step, type Tour as T } from "./walk";
 
 const usd = (x?: number) => (x === undefined ? "–" : `$${x.toFixed(2)}`);
 const usdc = (x?: number) => (x === undefined ? "–" : `${x.toFixed(2)} USDC`);
@@ -18,26 +18,36 @@ const TITLE: Record<Step, string> = {
 
 interface Props {
   s: State;
-  end: End | null;
-  /** The moment's last word, from the terminal's headline. */
-  said?: string;
+  /** The terminal's headline for a moment's end. */
+  said: (e: End, m: Moment) => string;
   offline: boolean;
   busy: boolean;
-  /** Reset, then Crash, on the keeper: resolves once both went out, rejects with the keeper's words. */
-  crash: () => Promise<void>;
+  /** Crash on the keeper, after a Reset when the price is already past the alarm (or no new alarm would open).
+   *  Resolves once it went out, rejects with the keeper's words. */
+  crash: (resetFirst: boolean) => Promise<void>;
 }
 
-/** The rescue as /dashboard's log shows it: alarm → sent → Solana → Circle → credited, then the trim if any. */
+/** The chip over the dashboard card: what the crash came to, never "done" for a rescue that sent nothing. */
+function chip(e: End | null): { text: string; real: boolean } {
+  if (!e) return { text: "Talos is acting", real: false };
+  if (e.kind === "credited") return { text: "Backup landed", real: true };
+  if (e.kind === "cut") return { text: "Trimmed 25%", real: true };
+  if (e.kind === "pending") return { text: "Sent, credit pending", real: true };
+  return { text: "Nothing sent", real: false };
+}
+
+/** The crash as /dashboard's log shows it: alarm → sent → Solana → Circle → credited, or why nothing went out. */
 function Rescue({ m, e, hlUser }: { m: Moment; e: End | null; hlUser?: string }) {
   const l = links(m.sig, hlUser);
   const rows: { k: string; v: string; href?: string }[] = [{ k: "Alarm", v: "price crossed your alarm" }];
-  if (m.refused)
-    rows.push({ k: "Not sent", v: m.refused === "empty" ? "the backup is empty" : "the hour's cap is spent" });
+  if (m.dryRun && m.sent === undefined) rows.push({ k: "Dry run", v: "the keeper alarmed and sends nothing" });
+  if (m.refused) rows.push({ k: "Not sent", v: REFUSED[m.refused] });
   if (m.sent !== undefined) rows.push({ k: "Sent", v: usdc(m.amount) });
-  if (m.confirmed !== undefined) rows.push({ k: "Solana", v: "confirmed", href: l.solana });
+  if (m.confirmed !== undefined) rows.push({ k: "Solana", v: "confirmed on devnet", href: l.solana });
   if (m.sig) rows.push({ k: "Circle", v: "burned for a fast transfer", href: l.circle });
   if (m.credited !== undefined)
     rows.push({ k: "Credited", v: `${usdc(m.usdc)}${m.simulated ? " (simulated on testnet)" : ""}` });
+  if (m.creditPending) rows.push({ k: "Pending", v: "the testnet credit hasn't arrived" });
   for (const c of m.cuts) rows.push({ k: "Trimmed", v: `25%, liquidation now ${usd(c.liqPx)}` });
   if (m.failed) rows.push({ k: "Stopped", v: m.failed });
   if (!e) rows.push({ k: "…", v: "next step on its way" });
@@ -63,22 +73,50 @@ function Rescue({ m, e, hlUser }: { m: Moment; e: End | null; hlUser?: string })
   );
 }
 
-export function Tour({ s, end: e, said, offline, busy, crash }: Props) {
+export function Tour({ s, said, offline, busy, crash }: Props) {
   const [t, setT] = useState<T>(start);
+  // The crash's own moment, kept as last seen: the terminal's can be cleared by another viewer's Reset.
+  const [mine, setMine] = useState<Moment | null>(null);
   const [failure, setFailure] = useState("");
-  const m = s.moment;
-  const { active, done } = progress(t, m, e !== null);
+  const [waited, setWaited] = useState(false);
+  // Follow the moment this crash opened, and only that one (state adjusted while rendering, React's pattern for
+  // state derived from props: no effect, no extra render pass).
+  if (s.moment && s.moment !== mine && owns(t, s.moment)) {
+    setMine(s.moment);
+    if (t.opened === undefined) setT({ ...t, opened: s.moment.t0 });
+  }
+  const e = mine ? end(mine) : null;
+  const { active, done } = progress(t, e !== null);
   const b = s.backup;
+  const crossed = s.price !== undefined && s.alarmPrice !== undefined && s.price <= s.alarmPrice;
+
+  // No moment within CRASH_WAIT_MS: let the judge press again instead of waiting forever.
+  useEffect(() => {
+    if (t.pressedAt === undefined || t.opened !== undefined) return;
+    const id = setTimeout(() => {
+      setT((x) => (x.opened === undefined ? { ...x, pressedAt: undefined } : x));
+      setWaited(true);
+    }, CRASH_WAIT_MS);
+    return () => clearTimeout(id);
+  }, [t.pressedAt, t.opened]);
 
   const goCrash = async () => {
     setFailure("");
+    setWaited(false);
+    const at = s.seen;
     try {
-      await crash();
-      setT((x) => ({ ...x, crashed: true }));
+      // A price already past the alarm opens no new alarm, so put it back first; otherwise leave other viewers be.
+      await crash(crossed);
+      setT((x) => ({ ...x, pressedAt: at }));
     } catch (err) {
       setFailure(err instanceof Error ? err.message : String(err));
     }
   };
+
+  const waiting = t.pressedAt !== undefined && t.opened === undefined;
+  const c = chip(e);
+  const status =
+    active === null ? `Done. ${c.text}.` : active === "dashboard" ? c.text : waiting ? "Waiting for the alarm." : "";
 
   return (
     <section className="tm-card tr" aria-labelledby="tr-h">
@@ -95,11 +133,15 @@ export function Tour({ s, end: e, said, offline, busy, crash }: Props) {
           >
             <i aria-hidden="true">{done[k] ? "✓" : i + 1}</i>
             {TITLE[k]}
+            {done[k] && <span className="tm-sr">, done</span>}
           </li>
         ))}
       </ol>
+      <p className="tm-sr" role="status">
+        {status}
+      </p>
 
-      <div className="tr-panel" aria-live="polite">
+      <div className="tr-panel">
         {active === "connect" && (
           <>
             <p>
@@ -144,7 +186,7 @@ export function Tour({ s, end: e, said, offline, busy, crash }: Props) {
             <button
               type="button"
               className="tm-btn"
-              disabled={offline || !b}
+              disabled={offline || !b || s.liqPx === undefined || s.alarmPrice === undefined}
               onClick={() => setT((x) => ({ ...x, protected: true }))}
             >
               Sign and protect
@@ -152,32 +194,41 @@ export function Tour({ s, end: e, said, offline, busy, crash }: Props) {
             </button>
             <p className="tm-fine">
               In <a href="/app">/app</a> this is one Solana signature that creates your reserve and deposits the backup.
-              Here you borrow our funded devnet test reserve, so the next step is real.
+              Here you borrow our funded devnet test reserve, run by the real keeper.
             </p>
           </>
         )}
 
         {active === "crash" && (
           <>
-            <p>Protected. Now crash the price: the keeper sends a real devnet rescue through Circle's CCTP V2.</p>
+            <p>
+              Protected. Now crash the price. While the hour's caps allow, the keeper sends a real devnet rescue through
+              Circle's CCTP V2; once they're spent, it trims the test position 25% instead.
+            </p>
             <button
               type="button"
               className="tm-btn tm-btn--crash"
-              disabled={offline || busy || t.crashed}
+              disabled={offline || busy || waiting}
               onClick={goCrash}
             >
-              {t.crashed ? "Waiting for the alarm…" : busy ? "Crashing…" : "Crash the price"}
-              <span className="tm-tag">real devnet</span>
+              {waiting ? "Waiting for the alarm…" : busy ? "Crashing…" : "Crash the price"}
+              <span className="tm-tag">live keeper</span>
             </button>
-            <p className="tm-error">{failure && `The keeper refused: ${failure}`}</p>
+            <p className="tm-error">
+              {failure
+                ? `The keeper refused: ${failure}`
+                : waited
+                  ? "No alarm opened. The keeper waits 30 s between rescues; press again."
+                  : ""}
+            </p>
           </>
         )}
 
-        {(active === "dashboard" || active === null) && m && (
+        {(active === "dashboard" || active === null) && mine && (
           <div className="tr-dash">
             <div className="tr-dash__h">
               <b>Your dashboard</b>
-              <span className={e ? "tm-chip tm-chip--real" : "tm-chip"}>{e ? "Rescue done" : "Talos is acting"}</span>
+              <span className={c.real ? "tm-chip tm-chip--real" : "tm-chip"}>{c.text}</span>
             </div>
             <dl className="tr-sum tr-sum--row">
               <div>
@@ -193,8 +244,8 @@ export function Tour({ s, end: e, said, offline, busy, crash }: Props) {
                 <dd>{usd(s.price)}</dd>
               </div>
             </dl>
-            <Rescue m={m} e={e} hlUser={s.hlUser} />
-            {e && said && <p className="tr-said">{said}</p>}
+            <Rescue m={mine} e={e} hlUser={s.hlUser} />
+            {e && <p className="tr-said">{said(e, mine)}</p>}
             {active === null && (
               <p className="tm-fine">
                 That's the whole loop. With your own wallet it's <a href="/app">/app</a> then{" "}

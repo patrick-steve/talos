@@ -734,7 +734,7 @@
   color: var(--tm-ink);
 }
 .tr-steps li[data-s="on"] i {
-  background: var(--tm-blue);
+  background: #2a5ff0; /* white on it is 5.3:1; --tm-blue is 3.7:1 */
   color: #fff;
 }
 .tr-steps li[data-s="done"] {
@@ -755,8 +755,11 @@
   max-width: 68ch;
 }
 .tr .tm-btn:not(.tm-btn--crash) {
-  background: var(--tm-blue);
+  background: #2a5ff0; /* the app's primary (onboard.css .ob-primary): white on it is 5.3:1 */
   color: #fff;
+}
+.tr .tm-btn:not(.tm-btn--crash):hover:not(:disabled) {
+  background: #2453d6;
 }
 .tr-sum {
   display: flex;

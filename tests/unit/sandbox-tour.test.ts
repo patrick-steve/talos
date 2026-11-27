@@ -1,36 +1,44 @@
-// The 60-second path on /sandbox (F-42): each step needs the ones before it, a crash counts only once its moment
-// opens, and the dashboard step is done once that moment ends.
+// The 60-second path on /sandbox (F-42): each step needs the ones before it; the crash step follows only the moment
+// its own press opened, and keeps it when another viewer's Reset clears the terminal's; /health names the reserve.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sandboxReserve } from "../../app/src/sandbox/state.js";
-import { progress, start } from "../../app/src/sandbox/walk.js";
+import { owns, progress, start } from "../../app/src/sandbox/walk.js";
 
-const moment = { t0: 1 };
+const ready = { ...start, connected: true, protected: true };
 
-test("the walk starts at connect", () => {
-  assert.equal(progress(start, null, false).active, "connect");
-});
-
-test("connect, then protect, then crash", () => {
-  assert.equal(progress({ ...start, connected: true }, null, false).active, "protect");
-  assert.equal(progress({ ...start, connected: true, protected: true }, null, false).active, "crash");
+test("the walk starts at connect, then protect, then crash", () => {
+  assert.equal(progress(start, false).active, "connect");
+  assert.equal(progress({ ...start, connected: true }, false).active, "protect");
+  assert.equal(progress(ready, false).active, "crash");
 });
 
 test("a step without the ones before it does not count", () => {
-  const p = progress({ connected: false, protected: true, crashed: true }, moment, true);
+  const p = progress({ connected: false, protected: true, pressedAt: 1, opened: 5 }, true);
   assert.equal(p.active, "connect");
   assert.deepEqual(p.done, { connect: false, protect: false, crash: false, dashboard: false });
 });
 
-test("a moment from someone else's crash does not count until the tour's own crash went out", () => {
-  assert.equal(progress({ connected: true, protected: true, crashed: false }, moment, true).active, "crash");
+test("no press, no moment of its own: someone else's rescue never completes the crash step", () => {
+  assert.equal(owns(ready, { t0: 10_000 }), false);
+  assert.equal(owns({ ...ready, pressedAt: 10_000 }, { t0: 5_000 }), false); // opened well before the press
 });
 
-test("the crash counts once its moment opens; the dashboard once it ends", () => {
-  const t = { connected: true, protected: true, crashed: true };
-  assert.equal(progress(t, null, false).active, "crash");
-  assert.equal(progress(t, moment, false).active, "dashboard");
-  const p = progress(t, moment, true);
+test("the first moment after the press is the tour's, then only that one", () => {
+  const pressed = { ...ready, pressedAt: 10_000 };
+  assert.equal(owns(pressed, { t0: 10_500 }), true);
+  assert.equal(owns(pressed, { t0: 9_000 }), true); // a back-dated rescue_sent within the slack
+  const opened = { ...pressed, opened: 10_500 };
+  assert.equal(owns(opened, { t0: 10_500 }), true);
+  assert.equal(owns(opened, { t0: 70_000 }), false); // a later crash is not this one
+  assert.equal(owns(opened, null), false);
+});
+
+test("the crash counts once its moment opened, the dashboard once it ended, and a cleared moment changes neither", () => {
+  const opened = { ...ready, pressedAt: 10_000, opened: 10_500 };
+  assert.equal(progress({ ...ready, pressedAt: 10_000 }, false).active, "crash");
+  assert.equal(progress(opened, false).active, "dashboard");
+  const p = progress(opened, true);
   assert.equal(p.active, null);
   assert.ok(Object.values(p.done).every(Boolean));
 });
