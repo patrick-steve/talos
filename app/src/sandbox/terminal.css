@@ -696,3 +696,123 @@
 .tm-proven a:hover {
   text-decoration: underline;
 }
+
+/* F-42: the 60-second path above the terminal. */
+.tr {
+  margin-bottom: 16px;
+}
+.tr-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.tr-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--tm-line-2);
+  border-radius: 8px;
+  font: 600 14px/20px var(--tm-font);
+  color: var(--tm-muted);
+}
+.tr-steps i {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--tm-line);
+  font: 600 12px/1 var(--tm-mono);
+  font-style: normal;
+}
+.tr-steps li[data-s="on"] {
+  border-color: var(--tm-blue);
+  color: var(--tm-ink);
+}
+.tr-steps li[data-s="on"] i {
+  background: var(--tm-blue);
+  color: #fff;
+}
+.tr-steps li[data-s="done"] {
+  color: var(--tm-green);
+}
+.tr-steps li[data-s="done"] i {
+  background: rgb(61 220 159 / 0.12);
+}
+.tr-panel {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  font: 400 16px/24px var(--tm-font);
+  color: var(--tm-ink);
+}
+.tr-panel > p {
+  margin: 0;
+  max-width: 68ch;
+}
+.tr .tm-btn:not(.tm-btn--crash) {
+  background: var(--tm-blue);
+  color: #fff;
+}
+.tr-sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+}
+.tr-sum dt {
+  font: 500 12px/16px var(--tm-mono);
+  color: var(--tm-muted);
+}
+.tr-sum dd {
+  margin: 0;
+  font: 600 16px/24px var(--tm-mono);
+}
+.tr-dash {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  padding: 16px;
+  border: 1px solid var(--tm-line-2);
+  border-radius: 12px;
+}
+.tr-dash__h {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.tr-log {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 400 14px/20px var(--tm-font);
+}
+.tr-log li {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  gap: 8px;
+}
+.tr-log b {
+  font: 600 12px/20px var(--tm-mono);
+  color: var(--tm-muted);
+}
+.tr-log a,
+.tr-panel a {
+  color: var(--tm-blue-2);
+}
+.tr-said {
+  margin: 0;
+  font-weight: 600;
+}
+@media (max-width: 639px) {
+  .tr-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

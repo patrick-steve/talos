@@ -1,8 +1,38 @@
 # Talos
 
-Backup USDC for Hyperliquid perps, kept in your own Solana wallet. When a position nears liquidation, Talos sends the
-backup straight into your Hyperliquid perps balance over Circle's CCTP V2 fast transfer. When you close, you sweep
-what is left back to Solana.
+**Never miss a right trade.** In a fast crash like Oct 10, 2025, traders who were right about the direction got
+liquidated in minutes, then watched the price come back. Talos is for Hyperliquid perps traders who hold through
+volatility: backup USDC waits in your own Solana wallet, and when a position nears liquidation, Talos sends it straight
+into your Hyperliquid perps balance over Circle's CCTP V2 fast transfer. When you close, you sweep what is left back
+to Solana.
+
+**Live now (Solana devnet):** the site at https://run-talos.vercel.app, a judge sandbox at
+[/sandbox](https://run-talos.vercel.app/sandbox), onboarding at [/app](https://run-talos.vercel.app/app), a trader
+dashboard at [/dashboard](https://run-talos.vercel.app/dashboard), the program
+[`G1mvfq7…1JPY`](https://explorer.solana.com/address/G1mvfq7VmbYgbNZnceTptk5VJSpFJa3Pj9NQQx8r1JPY?cluster=devnet) and the
+keeper on a server ([health](https://52-175-126-142.sslip.io/api/health)).
+
+## Try it in 60 seconds (no wallet needed)
+
+1. Open **[run-talos.vercel.app/sandbox](https://run-talos.vercel.app/sandbox)**. You see a test SOL long, its live
+   price, the alarm and liquidation lines, and the backup the program holds.
+2. Press **Crash the price**. The test price drops just inside the alarm.
+3. Watch the rescue arrive as three stops with a stopwatch: **Solana** (a real devnet `rescue` transaction),
+   **Circle** (the real CCTP V2 burn, attestation and forward to Hyperliquid testnet), **Hyperliquid** (the credit).
+4. Click the Solana link: the transaction is on the devnet explorer, through Circle's real programs and every guard
+   (caps, cooldown, fresh price, fixed destination).
+
+What's simulated: the position and the price trigger. The last credit shows as "Credited (simulated)" because
+Hyperliquid testnet currently drops CCTP deposits
+([hyperliquid-dex/node#177](https://github.com/hyperliquid-dex/node/issues/177)); on mainnet the same transfer was
+credited in 8.5 s. If someone pressed Crash in the last hour, the hourly cap is spent and you see the fallback instead:
+Talos trims the position 25% rather than letting it be liquidated. Details: [docs/sandbox.md](docs/sandbox.md).
+
+**The full flow with your own wallet (about 5 minutes):** [/app](https://run-talos.vercel.app/app) → connect Phantom
+on devnet and an EVM wallet on Hyperliquid testnet → pick an open position → sign once on Solana → it opens
+[/dashboard](https://run-talos.vercel.app/dashboard), live. This needs devnet USDC, an open Hyperliquid testnet position
+(min order $10), and an address with Hyperliquid mainnet history (Circle's testnet rule). Crash only drives the sandbox
+position, so a real reserve waits for a real market move.
 
 > **Unaudited, experimental hackathon code.** Don't deposit more than you can lose. During the hackathon the deployer
 > holds the program's upgrade authority. See the [limits](docs/security-model.md#limits-said-plainly).

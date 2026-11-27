@@ -404,3 +404,11 @@ export function links(sig?: string, hlUser?: string) {
     hl: hlUser && `https://app.hyperliquid-testnet.xyz/explorer/address/${hlUser}`,
   };
 }
+
+/** The sandbox position's reserve from the keeper's /health, or null. The keeper also watches real reserves (F-34);
+ *  without this filter their ticks and backups interleave with the test position's on this page. */
+export function sandboxReserve(health: unknown): string | null {
+  const ps = (health as { positions?: { reserve?: unknown; sandbox?: unknown }[] } | null)?.positions;
+  const p = Array.isArray(ps) ? ps.find((x) => x?.sandbox === true && typeof x.reserve === "string") : undefined;
+  return p ? (p.reserve as string) : null;
+}

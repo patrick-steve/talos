@@ -6,6 +6,7 @@
 import { useEffect, useReducer, useState } from "react";
 import { connect, KEEPER_URL, press } from "./keeper";
 import { Log } from "./Log";
+import { Tour } from "./Tour";
 import {
   end,
   initial,
@@ -342,6 +343,18 @@ export function Terminal() {
     }
   };
 
+  /** The tour's Crash: Reset first, so the moment it opens is this crash's own, then Crash. */
+  const walk = async () => {
+    setBusy("crash");
+    try {
+      await press("reset");
+      dispatch({ kind: "reset" });
+      await press("crash");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const m = s.moment;
   const e = m ? end(m) : null;
   const head = m ? headline(e, m) : null;
@@ -408,6 +421,8 @@ export function Terminal() {
             </button>
           </div>
         )}
+
+        <Tour s={s} end={e} said={head?.text} offline={offline} busy={busy !== null} crash={walk} />
 
         <div className="tm-grid">
           <section className="tm-card" aria-labelledby="tm-pos">
