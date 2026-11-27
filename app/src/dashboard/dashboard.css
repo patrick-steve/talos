@@ -1,23 +1,33 @@
 /* /dashboard, on top of the terminal's look and the onboarding's form pieces (../sandbox/terminal.css,
-   ../onboard/onboard.css). One card per reserve, numbers in the mono font, no colours of its own. */
+   ../onboard/onboard.css). Per reserve: a header, two panels (the position, the backup), the rescue log and one
+   action bar. Numbers in the mono font with tabular figures; no colours of its own. */
 .db-wrap {
   display: grid;
-  gap: 16px;
-  max-width: 880px;
+  gap: 24px;
+  max-width: 1120px;
 }
+.db-wrap > h1 + .ob-lede {
+  margin-bottom: 8px;
+}
+
+/* The reserve card. */
 .db-card {
   display: grid;
-  gap: 16px;
+  gap: 24px;
+  padding: 24px;
 }
 .db-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
 }
 .db-head h2 {
   margin-right: auto;
-  font: 600 20px/28px var(--tm-font);
+  font: 600 24px/32px var(--tm-font);
+}
+.db-head [data-side] {
+  font-weight: 500;
 }
 .db-head [data-side="long"] {
   color: var(--tm-green);
@@ -25,10 +35,31 @@
 .db-head [data-side="short"] {
   color: var(--tm-red-2);
 }
+.db-ids {
+  flex-basis: 100%;
+  margin: 0;
+  font: 400 14px/20px var(--tm-mono);
+  color: var(--tm-muted);
+}
+.db-ids a,
+.db-log a,
+.db-callout a,
+.db-ok a {
+  color: var(--tm-blue-2);
+  text-decoration: none;
+  background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
+  transition: background-size 0.3s var(--tm-curve);
+}
+.db-ids a:hover,
+.db-log a:hover,
+.db-callout a:hover,
+.db-ok a:hover {
+  background-size: 100% 1px;
+}
 .db-badge {
-  padding: 2px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--tm-amber);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(255 176 86 / 0.12);
   color: var(--tm-amber);
   font: 500 12px/16px var(--tm-mono);
 }
@@ -36,15 +67,242 @@
   background: var(--tm-bg);
 }
 .db-note {
-  margin-top: -8px !important;
+  margin: -12px 0 0;
   font-size: 14px;
 }
-.db-facts dd {
-  font-variant-numeric: tabular-nums;
+
+/* The two panels: same height, same inner rhythm. */
+.db-panels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
 }
-.db-sub {
+.db-panel {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--tm-line);
+  border-radius: 12px;
+  background: var(--tm-bg);
+}
+.db-panel h3,
+.db-log h3 {
+  margin: 0;
+  font: 500 12px/16px var(--tm-mono);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--tm-muted);
+}
+.db-big {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0;
+}
+.db-big b {
+  font: 600 48px/52px var(--tm-mono);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--tm-ink);
+}
+.db-big span {
+  color: var(--tm-muted);
+}
+
+/* Distance meter: the bar is the cushion, the tick is the alarm. */
+.db-meter {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--tm-line);
+}
+.db-meter i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--tm-green);
+  transition: width 0.6s var(--tm-curve);
+}
+.db-meter[data-low] i {
+  background: var(--tm-amber);
+}
+.db-meter s {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--tm-amber);
+}
+.db-state {
+  margin: 0;
+  font-size: 14px;
+  color: var(--tm-muted);
+}
+
+.db-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--tm-line);
+}
+.db-stats dt,
+.db-rows dt {
   font: 500 12px/16px var(--tm-mono);
   color: var(--tm-muted);
+}
+.db-stats dd {
+  margin: 4px 0 0;
+  font: 600 20px/28px var(--tm-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.db-rows {
+  display: grid;
+  margin: 0;
+}
+.db-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--tm-line);
+}
+.db-rows dt {
+  line-height: 20px;
+}
+.db-rows dd {
+  margin: 0;
+  text-align: right;
+  font: 400 14px/20px var(--tm-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.db-callout {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 12px 16px;
+  border-left: 2px solid var(--tm-amber);
+  border-radius: 0 8px 8px 0;
+  background: rgb(255 176 86 / 0.06);
+}
+.db-callout p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--tm-amber);
+}
+
+.db-log {
+  display: grid;
+  gap: 12px;
+}
+
+/* One action bar: withdraw on the left, the reserve's other controls on the right, all 44px tall. */
+.db-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  padding-top: 24px;
+  border-top: 1px solid var(--tm-line);
+}
+.db-actions .tm-btn {
+  height: 44px;
+  text-decoration: none;
+}
+.db-field {
+  display: grid;
+  gap: 6px;
+  font: 500 14px/20px var(--tm-font);
+}
+.db-input {
+  display: flex;
+  align-items: center;
+  width: 240px;
+  height: 44px;
+  border: 1px solid var(--field-border, var(--tm-line-2));
+  border-radius: 8px;
+  background: var(--tm-bg);
+}
+.db-input:focus-within {
+  outline: 2px solid var(--tm-ink);
+  outline-offset: 2px;
+}
+.db-input input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--tm-ink);
+  font: 400 16px/24px var(--tm-mono);
+  outline: none;
+}
+.db-max {
+  height: 32px;
+  margin-right: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--tm-line);
+  color: var(--tm-ink);
+  font: 600 12px/16px var(--tm-mono);
+  cursor: pointer;
+  transition: background-color 0.3s var(--tm-curve);
+}
+.db-max:hover:not(:disabled) {
+  background: var(--tm-line-2);
+}
+.db-max:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.db-gap {
+  flex: 1;
+}
+.db-hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 14px;
+}
+.ob-primary:disabled {
+  background: var(--tm-line);
+  color: var(--tm-muted);
+  opacity: 1;
+}
+.db-ok {
+  color: var(--tm-green);
+}
+
+/* Bring USDC back: text left, the action right. */
+.db-sweep {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  padding: 24px;
+}
+.db-sweep__text {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+.db-sweep__text h2 {
+  font: 600 20px/28px var(--tm-font);
+}
+.db-sweep__text p {
+  margin: 0;
+  color: var(--tm-muted);
+}
+.db-sweep__act {
+  display: grid;
+  align-content: start;
+  gap: 12px;
 }
 .db-row {
   display: flex;
@@ -55,10 +313,88 @@
 .db-row .tm-btn {
   text-decoration: none;
 }
-.db-ok {
-  color: var(--tm-green);
-  font-size: 14px;
+
+@media (max-width: 899px) {
+  .db-panels,
+  .db-sweep {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
-.db-ok a {
-  color: var(--tm-blue-2);
+@media (max-width: 639px) {
+  .db-card,
+  .db-sweep {
+    padding: 16px;
+  }
+  .db-big b {
+    font-size: 36px;
+    line-height: 40px;
+  }
+  .db-field,
+  .db-input,
+  .db-actions .tm-btn {
+    width: 100%;
+  }
+  .db-gap {
+    display: none;
+  }
+}
+
+/* Round two: the position panel fills its height with the stats at the foot; the unit sits smaller than the number;
+   the alarm tick carries its word. */
+.db-panel:first-child .db-stats {
+  margin-top: auto;
+}
+.db-panel:first-child {
+  grid-template-rows: auto auto auto auto 1fr;
+}
+.db-big small {
+  margin-left: 4px;
+  font: 600 20px/28px var(--tm-mono);
+  letter-spacing: 0;
+  color: var(--tm-muted);
+}
+.db-meter {
+  margin-bottom: 16px;
+}
+.db-meter s {
+  text-decoration: none;
+}
+.db-meter s small {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  font: 500 12px/16px var(--tm-mono);
+  color: var(--tm-amber);
+  white-space: nowrap;
+}
+.db-panel:first-child .db-stats {
+  align-self: end;
+}
+@media (max-width: 639px) {
+  .db-stats dd {
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .db-rows > div {
+    display: grid;
+    gap: 2px;
+  }
+  .db-rows dd {
+    text-align: left;
+  }
+}
+/* Grid tracks never grow past the card: long numbers wrap or shrink, never push the card wider than the phone. */
+.db-wrap,
+.db-card,
+.db-panel {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 359px) {
+  .db-stats {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.db-field {
+  grid-template-columns: minmax(0, 1fr);
 }

@@ -37,7 +37,18 @@ export function Nav({
         </nav>
         <span className="tm-conn" data-c={config ? "live" : error ? "offline" : "connecting"}>
           <i aria-hidden="true" />
-          {config ? `Hyperliquid ${venue} · Solana ${config.cluster}` : error ? "Keeper offline" : "Connecting…"}
+          {config ? (
+            <>
+              <span className="ob-net-long">Hyperliquid </span>
+              <span className="ob-net-mid">{venue} · </span>
+              <span className="ob-net-long">Solana </span>
+              {config.cluster}
+            </>
+          ) : error ? (
+            "Keeper offline"
+          ) : (
+            "Connecting…"
+          )}
         </span>
       </div>
     </header>
