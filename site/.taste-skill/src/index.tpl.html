@@ -706,11 +706,11 @@ else {
     .fromTo('.st-screen', { x: 0 }, { keyframes: { x: [0, -12, 10, -7, 4, 0] }, duration: .25 }, 2)
     .to(deadX, { attr: { opacity: 1 }, duration: .08 }, 2)
     // Monday: pull back to the whole weekend, the ghost of the trade you would have had
-    .to('#stStamp', { opacity: 0, duration: .25 }, 2.6)
-    .to(st, { z: 1, fx: 500, fy: 260, duration: .5, ease: 'power2.inOut' }, 2.6)
-    .to(st, { ghost: .95, duration: .3 }, 2.7)
-    .to(fx, { r: .35, a: 1, duration: .6 }, 2.6)
-    .to(st, { x: W, duration: .8, ease: 'power1.inOut' }, 2.65)
+    .to('#stStamp', { opacity: 0, duration: .2 }, 2.35)
+    .to(st, { z: 1, fx: 500, fy: 260, duration: .45, ease: 'power2.inOut' }, 2.35)
+    .to(st, { ghost: .95, duration: .3 }, 2.45)
+    .to(fx, { r: .35, a: 1, duration: .5 }, 2.35)
+    .to(st, { x: W, duration: .6, ease: 'power1.inOut' }, 2.4)
     // run it back: letterbox, the words light one at a time, the chart winds back behind them
     .set('#stRewind', { visibility: 'visible' }, 3.45)
     .to('#stRewind', { opacity: 1, duration: .25 }, 3.5)
