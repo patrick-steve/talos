@@ -296,6 +296,50 @@ function Log({ log }: { log: LogItem[] }) {
   );
 }
 
+/** Where each step of the loop has run for real, outside this screen too (tasks/marketing/07-from-the-build.md). */
+const PROVEN: { step: string; where: string; href?: string }[] = [
+  { step: "Solana rescue", where: "devnet, on every Crash here" },
+  { step: "Circle burn and forward to Hyperliquid", where: "devnet to Hyperliquid testnet, on every Crash here" },
+  {
+    step: "USDC credited on Hyperliquid",
+    where: "mainnet: 10 USDC from a Solana wallet into a perps balance in 8.5 s",
+    href: "https://solscan.io/tx/21euaoadesCNG3a6m1Dx2JgMizossJeGpLVatwf9DZpAGyrcgWQJzNiRFEZzcNcij9fJcqshKRW5aDa5dy4weD6p",
+  },
+  {
+    step: "Agent adds margin, liquidation moves",
+    where: "Hyperliquid testnet: 1 USDC on a 10x SOL long moved liquidation from $66.81 to $60.23",
+  },
+];
+
+function Proven() {
+  return (
+    <section className="tm-card tm-proven" aria-labelledby="tm-pv">
+      <div className="tm-card__h">
+        <h2 id="tm-pv">Proven live, step by step</h2>
+        <span className="tm-chip tm-chip--real">Real runs</span>
+      </div>
+      <ul>
+        {PROVEN.map((p) => (
+          <li key={p.step}>
+            <b>{p.step}</b>
+            <span>
+              {p.where}
+              {p.href && (
+                <>
+                  {" "}
+                  <a href={p.href} target="_blank" rel="noreferrer">
+                    Solana tx ↗
+                  </a>
+                </>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function Terminal() {
   const [s, dispatch] = useReducer(reduce, undefined, () => initial(Date.now()));
   const [attempt, setAttempt] = useState(0); // Retry opens a fresh stream
@@ -506,6 +550,7 @@ export function Terminal() {
           )}
           <Log log={s.log} />
         </section>
+        <Proven />
       </main>
     </div>
   );

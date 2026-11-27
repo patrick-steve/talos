@@ -457,7 +457,8 @@
   .pc h3 { margin: 0; font: 600 18px/28px var(--font-display); font-stretch: 100%; letter-spacing: -0.01em; }
   .pc p { margin: 0; color: var(--muted); font-size: 14px; line-height: 20px; }
   .pc .chip { justify-self: start; }
-  @media (max-width: 1023px) { .pcs > .pc { grid-column: 1 / -1; } }
+  @media (max-width: 1023px) { .pcs > .pc { grid-column: span 6; } }
+  @media (max-width: 639px) { .pcs > .pc { grid-column: 1 / -1; } }
 
   /* questions */
   .qa { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2) var(--s-4); margin-top: var(--s-7); align-items: start; }
@@ -722,9 +723,10 @@
         <p class="t-lead">The parts that run today, measured. Your backup stays in your wallet until it is needed.</p>
       </div>
       <div class="grid pcs" data-moment="counter-rolls">
-        <article class="span-4 lw-card pc"><p class="pc-n"><span class="t-stat">8.5</span><small> s</small></p><h3>Mainnet transfer of 10 USDC</h3><p>From a Solana wallet into a Hyperliquid account, end to end.</p><span class="chip"><i></i>Mainnet</span></article>
-        <article class="span-4 lw-card pc"><p class="pc-n"><span class="t-stat">1.1</span><small> s</small></p><h3>Alarm to confirmed rescue</h3><p>Crash the price in the Talos terminal on devnet and the rescue confirms on Solana. <a class="link" href="/sandbox">Try it</a></p><span class="chip">Devnet</span></article>
-        <article class="span-4 lw-card pc"><p class="pc-n"><span>1</span><small> destination</small></p><h3>Backup goes only to your account</h3><p>The program writes your own Hyperliquid address into every transfer, caps each rescue and each hour, and caps fees at 5% of what moves.</p><span class="chip">Program rule, tested</span></article>
+        <article class="span-3 lw-card pc"><p class="pc-n"><span class="t-stat">8.5</span><small> s</small></p><h3>Mainnet transfer of 10 USDC</h3><p>From a Solana wallet into a Hyperliquid account, end to end.</p><span class="chip"><i></i>Mainnet</span></article>
+        <article class="span-3 lw-card pc"><p class="pc-n"><span class="t-stat">1.1</span><small> s</small></p><h3>Alarm to confirmed rescue</h3><p>Crash the price in the Talos terminal on devnet and the rescue confirms on Solana. <a class="link" href="/sandbox">Try it</a></p><span class="chip">Devnet</span></article>
+        <article class="span-3 lw-card pc"><p class="pc-n"><span>1</span><small> destination</small></p><h3>Backup goes only to your account</h3><p>The program writes your own Hyperliquid address into every transfer, caps each rescue and each hour, and caps fees at 5% of what moves.</p><span class="chip">Program rule, tested</span></article>
+        <article class="span-3 lw-card pc"><p class="pc-n"><span>1</span><small> USDC added</small></p><h3>Liquidation $66.81 → $60.23</h3><p>A Talos agent key added margin to a 10x SOL long on Hyperliquid, and Hyperliquid moved the liquidation price at once. The same key could not withdraw.</p><span class="chip">Hyperliquid testnet</span></article>
       </div>
     </div>
   </section>
@@ -737,7 +739,7 @@
       </div>
       <div class="qa">
         <details><summary>Who holds my backup USDC?</summary><p>A Talos vault on Solana holds it, not us and not a venue. Only you can withdraw from it, any time, even while it is paused.</p></details>
-        <details><summary>Can the keeper send my money somewhere else?</summary><p>No. The keeper never names a destination. The program writes your own Hyperliquid address, fixed at setup, into every transfer, and caps each rescue and each hour. A stolen keeper key could still spend Circle fees, capped on chain at 5% of what each rescue moves.</p></details>
+        <details><summary>Can the keeper send my money somewhere else?</summary><p>No. The keeper never names a destination. The program writes your own Hyperliquid address, fixed at setup, into every transfer, and caps each rescue and each hour. A stolen keeper key could still spend Circle fees, capped on chain at 5% of what each rescue moves. On Hyperliquid the agent key can add margin and trade, and on testnet it was refused when it tried to withdraw or send funds away.</p></details>
         <details><summary>When does a rescue fire?</summary><p>Only when a fresh, verified Pyth price for that market has crossed your alarm, which sits above your liquidation line. The keeper can nudge the alarm, but only by a small, capped step at a time.</p></details>
         <details><summary>What if the keeper is down?</summary><p>Then nothing fires, and you are exactly where you would be without Talos. Your backup stays in place and you can withdraw it.</p></details>
         <details><summary>What happens when the backup runs out?</summary><p>If you opted in, Talos closes a quarter of the position at a time and keeps the rest open. If you did not, the trade behaves as it would without Talos.</p></details>
