@@ -95,9 +95,14 @@ const max = (a: bigint, b: bigint) => (b > a ? b : a);
 const ceilDiv = (a: bigint, b: bigint) => (a + b - 1n) / b;
 export const feedHex = (p: ReserveParams) => "0x" + Buffer.from(p.pythFeedId).toString("hex");
 
+/** What the rescue window still allows this hour: max_per_hour less what the current window spent. */
+const hourlyLeftOf = (r: ReserveAccount, nowS: bigint) =>
+  r.params.maxPerHour - (nowS - r.windowStart < RESCUE_WINDOW_SECS ? r.windowSpent : 0n);
+
 export class Rescuer {
   private inFlight = false;
   private lastShrink = -Infinity;
+  private lastBackup = "";
 
   constructor(
     private readonly c: WatchConfig,
@@ -112,6 +117,33 @@ export class Rescuer {
       await this.run(ctx);
     } finally {
       this.inFlight = false;
+      await this.backup(ctx.reserve);
+    }
+  };
+
+  /** The backup as the program holds it, for the terminal: emitted only when it changed, so the log and the replay
+   *  keep one line per change. Never rejects; a failed read waits for the next call. */
+  backup = async (reserve: string) => {
+    try {
+      const { chain, emit, now } = this.d;
+      const r = await chain.readReserve();
+      const vault = await chain.vaultBalance(r.mint);
+      const e = {
+        type: "backup" as const,
+        vault,
+        maxPerRescue: r.params.maxPerRescue,
+        maxPerHour: r.params.maxPerHour,
+        hourlyLeft: max(0n, hourlyLeftOf(r, BigInt(Math.floor(now() / 1000)))),
+        shrinkOptIn: r.params.shrinkOptIn,
+        paused: r.paused,
+        ...(this.d.testnetHl && { testnetLifetimeLeft: max(0n, TESTNET_LIFETIME_LIMIT - r.totalRescued) }),
+      };
+      const key = JSON.stringify(e, (_, v) => (typeof v === "bigint" ? v.toString() : v));
+      if (key === this.lastBackup) return;
+      this.lastBackup = key;
+      emit({ ...e, reserve });
+    } catch {
+      // an RPC hiccup: the next call reads again
     }
   };
 
@@ -127,7 +159,7 @@ export class Rescuer {
     if (r.lastRescueTs > 0n && nowS - r.lastRescueTs < BigInt(r.params.cooldownSecs)) return; // one still landing
 
     const vault = await chain.vaultBalance(r.mint);
-    const hourlyLeft = r.params.maxPerHour - (nowS - r.windowStart < RESCUE_WINDOW_SECS ? r.windowSpent : 0n);
+    const hourlyLeft = hourlyLeftOf(r, nowS);
     // The window counts amount + maxFee, so leave room for the largest fee the program would accept.
     const feeRoom = min(
       r.params.maxFeeCap,

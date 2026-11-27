@@ -103,6 +103,7 @@ function chainFor(reserve: PublicKey, sandbox: boolean): RescueChain {
 }
 
 // Testnet: an address with no mainnet state would burn the rescue into a silent failure, so it is not watched.
+const BACKUP_MS = 15_000;
 const positions = await receivable(cfg.positions, { testnet: cfg.testnetHl, emit: events.emit });
 if (!positions.length) throw new Error("no position can receive on HyperCore (see the error events)");
 const watchers = positions.map((p) => {
@@ -145,6 +146,9 @@ const watchers = positions.map((p) => {
     simCut: sb?.cut,
     testnetHl: cfg.testnetHl,
   });
+  // The terminal shows the backup and its limits: read once now, then every BACKUP_MS (emitted only on change).
+  void rescuer.backup(reserve.toBase58());
+  setInterval(() => void rescuer.backup(reserve.toBase58()), BACKUP_MS);
   return new Watcher(p, {
     dryRun,
     sandbox: !!sb,

@@ -95,7 +95,9 @@ price and its cut.
 The sandbox program runs on devnet at `G1mvfq7VmbYgbNZnceTptk5VJSpFJa3Pj9NQQx8r1JPY`, with a funded reserve and the
 keeper on a server; its first runs are in [rescue-log.md](rescue-log.md#live-runs). A judge:
 
-1. Open the app's `/sandbox` page; it streams `/api/events`.
+1. Open the app's `/sandbox` page, the Talos terminal; it streams `/api/events`. It shows the test position and its
+   price with the alarm and liquidation lines, the backup and its limits (from the keeper's `backup` event), the
+   rescue as three stops (Solana, Circle, Hyperliquid) with a stopwatch, and the keeper's steps as a log.
 2. Press crash (or `curl -X POST <host>/api/crash`). Watch `sandbox_price`, `alarm`, `rescue_sent`, `solana_confirmed`, `hl_credited` and
    `margin_added` arrive with their `secondsSinceAlarm`.
 3. Check the devnet transaction and the testnet perps balance.

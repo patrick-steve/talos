@@ -177,7 +177,7 @@ function rig(
       t: (now += advanceMs),
     });
   const of = (type: string) => events.filter((e) => e.type === type);
-  return { alarm, events, logs, sends, agentCalls, of, now: () => now };
+  return { alarm, events, logs, sends, agentCalls, of, now: () => now, rescuer };
 }
 
 test("one alarm: rescue_sent, solana_confirmed, hl_credited, margin_added in order, one log line with t0..t4", async () => {
@@ -308,7 +308,8 @@ test("one transfer in flight: concurrent alarms, on-chain cooldown, three failur
 
   const cooling = rig({ reserve: reserveAccount({}, { lastRescueTs: NOW_S - 10n }) });
   await cooling.alarm();
-  assert.deepEqual([cooling.sends.length, cooling.events.length], [0, 0]);
+  const said = cooling.events.filter((e) => e.type !== "backup"); // the backup snapshot follows every alarm
+  assert.deepEqual([cooling.sends.length, said.length], [0, 0]);
 
   const failing = rig({ sends: ["throw", "throw", "throw"] });
   await failing.alarm();
@@ -545,4 +546,22 @@ test("testnet: stops short of Hyperliquid's $1,000 lifetime credit cap per addre
   const main = rig({ reserve: reserveAccount({}, { totalRescued: 5_000n * USDC }) });
   await main.alarm();
   assert.equal(main.sends[0].amount, 50n * USDC);
+});
+
+test("backup: the terminal gets the reserve and its limits, once per change", async () => {
+  const g = rig({ reserve: reserveAccount({}, { totalRescued: 900n * USDC }), vault: 37n * USDC, testnetHl: true });
+  await g.rescuer.backup("RES");
+  await g.rescuer.backup("RES"); // nothing changed: no second line
+  const [b, ...more] = g.of("backup");
+  assert.equal(more.length, 0);
+  assert.equal(b.reserve, "RES");
+  assert.equal(b.vault, 37n * USDC);
+  assert.equal(b.testnetLifetimeLeft, 50n * USDC);
+  assert.equal(typeof b.shrinkOptIn, "boolean");
+  await g.alarm(); // a rescue spends from the hour and the vault read repeats: a new snapshot only if it changed
+  assert.ok(g.of("backup").length <= 2);
+
+  const main = rig();
+  await main.rescuer.backup("RES");
+  assert.equal(main.of("backup")[0].testnetLifetimeLeft, undefined); // mainnet has no lifetime limit
 });

@@ -23,6 +23,7 @@ export type EventType =
   | "reserve_empty"
   | "refused_cap"
   | "shrunk"
+  | "backup" // the reserve and its limits, emitted on change (Rescuer.backup)
   // judge sandbox (keeper/src/sandbox.ts)
   | "sandbox_price";
 
