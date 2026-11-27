@@ -184,11 +184,37 @@ npm run agent-check
 ```
 
 B-05. Approves a fresh agent named `talos-check` on the perps TESTNET and tries what matters for Talos: isolated
-leverage, open and close a ~$12 order, `updateIsolatedMargin`, then `withdraw3`, `usdSend` and `agentSendAsset` to a
-stranger (all must be refused) and, with `HL_TESTNET_VAULT` set, a `vaultTransfer`. It prints a table and flags
-surprises. It needs `HL_TESTNET_MAIN_PRIVATE_KEY` with about 20 testnet USDC in perps. Before any client is built it
-exits 1 without that key or with `HL_NETWORK` set to anything but `testnet`, and its transport is hard-wired to testnet.
-Not run yet: it needs the user's testnet key.
+leverage (10x), open an ~$11 SOL long, `updateIsolatedMargin` +1 USDC, a 25% reduce-only trim, close, then `withdraw3`,
+`usdSend` and `agentSendAsset` to a stranger (all must be refused) and, with `HL_TESTNET_VAULT` set, a `vaultTransfer`.
+It prints Hyperliquid's own liquidation price after the open, the margin and the trim, a table, and flags surprises.
+It needs `HL_TESTNET_MAIN_PRIVATE_KEY` (with or without `0x`) with about 3 testnet USDC; on a classic account spot USDC
+is moved to perps first, a unified account margins perps from spot directly. Before any client is built it exits 1
+without that key or with `HL_NETWORK` set to anything but `testnet`, and its transport is hard-wired to testnet.
+
+### First run (Nov 27, 2026)
+
+Main `0x5d55…21CA` (unified account, 3 testnet USDC), agent `0x05Ff…36e1`, SOL 10x isolated, 0.16 SOL:
+
+| Step                                                 | Hyperliquid's liquidation price | Margin    |
+| ---------------------------------------------------- | ------------------------------- | --------- |
+| after the open                                       | 66.81                           | 1.12 USDC |
+| after the agent adds 1 USDC (`updateIsolatedMargin`) | **60.23**                       | 2.13 USDC |
+
+| Action                                     | Expected | Got     | Venue's words                                                                                                 |
+| ------------------------------------------ | -------- | ------- | ------------------------------------------------------------------------------------------------------------- |
+| approveAgent (main)                        | allowed  | allowed | ok                                                                                                            |
+| agent: updateLeverage SOL isolated 10x     | allowed  | allowed | ok                                                                                                            |
+| agent: open ~$11 SOL long                  | allowed  | allowed | filled 0.16                                                                                                   |
+| agent: updateIsolatedMargin +1 USDC        | allowed  | allowed | ok                                                                                                            |
+| agent: trim 25% (0.04 SOL, reduce-only)    | allowed  | refused | "Order must have minimum value of $10": the size, not a permission (the cut is $2.75)                         |
+| agent: withdraw3 1 USDC to a stranger      | refused  | refused | "Must deposit before performing actions. User: <agent>": the venue treats it as the agent's own empty account |
+| agent: usdSend 1 USDC to a stranger        | refused  | refused | same as withdraw3                                                                                             |
+| agent: agentSendAsset 1 USDC to a stranger | refused  | refused | "Agent can only send asset to same user or their sub-accounts."                                               |
+| agent: close the long (reduce-only)        | allowed  | allowed | filled 0.16                                                                                                   |
+
+So an agent key can add isolated margin and Hyperliquid moves the liquidation price at once, and it cannot move
+funds out of the account. The trim was refused only for the venue's $10 minimum on an $11 position; a 25% cut needs a
+position of $40 or more. The vault transfer was not tried (no `HL_TESTNET_VAULT`).
 
 ## Hook
 
