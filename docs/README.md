@@ -71,6 +71,7 @@ it exists and how it was checked.
 - [F-39](prd/F-39-wallet-send.md): the app signs with the wallet and sends through its own RPC, so a wallet on mainnet cannot strand a devnet transaction.
 - [F-40](prd/F-40-reapprove.md): after a reload, an agent Hyperliquid already lists is not signed again.
 - [F-41](prd/F-41-topup-caps-connect-timeout.md): a top-up raises the caps to the whole backup, and a wallet connect that never answers ends after 45 s.
+- [F-42](prd/F-42-judge-path.md): "Try it in 60 seconds" on /sandbox (connect, protect, crash, dashboard) and the terminal streams only the sandbox reserve.
 - [F-25](prd/F-25-design-system-v2.md): design system v2: chart layer, gauge outcomes and size, form tokens, bounded motion, small logo.
 - [F-23](prd/F-23-address-check.md): "Would Talos have saved you?" check, replaying an address's real liquidations.
 - [F-24](prd/F-24-landing-rest-sandbox.md): landing scenes 7-12, the /sandbox rescue moment, and the app served from the server.
