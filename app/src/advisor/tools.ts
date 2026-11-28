@@ -2,6 +2,7 @@
 // Vercel function (deploy/api/agent.ts) runs them for Claude; the browser runs the same calls again on its own inputs
 // to rebuild every step and check every number, so nothing the server computes is shown. No I/O, no signer: the last
 // tool only returns a pre-filled form.
+import "../solana/buffer.js"; // before sdk/src/program.js, which uses Buffer as it loads
 import { allowedFrom, OCT10, TRIM_PCT, type Facts } from "../../../sdk/src/advice.js";
 import { MAINT } from "../../../sdk/src/lanes.js";
 import { PYTH_FEEDS } from "../../../sdk/src/program.js";
