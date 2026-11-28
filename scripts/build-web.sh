@@ -10,6 +10,8 @@ npm run build --prefix app
 mkdir -p web-dist && find web-dist -mindepth 1 -maxdepth 1 ! -name .vercel -exec rm -rf {} +
 cp -r site/. web-dist/
 rm -rf web-dist/.taste-skill web-dist/shots web-dist/tiles web-dist/.gitignore
+# F-49: a landing value still waiting for real output is marked data-ph (and styled by a [data-ph] rule); never ship one.
+if grep -q 'data-ph' web-dist/index.html; then echo "landing: placeholders left (data-ph); fill them with real output first" >&2; exit 1; fi
 # F-47: the landing's six head stylesheets go out as one file, in the same order (one round trip before first paint
 # instead of six). site/ keeps the kit's own files, so the tasteskill checker still reads what it shipped.
 css=(system.css ui/cards.css motion/motion.css backgrounds/backgrounds.css layout/layout.css icons/icon.css)
