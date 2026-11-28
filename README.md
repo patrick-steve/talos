@@ -217,9 +217,18 @@ only if the backup runs out) lost under 0.5%.
 **What does a rescue cost?**
 About $0.25 plus 0.01% in Circle fees, capped by the owner. Solana's own fee is a fraction of a cent.
 
+**How does Talos make money?**
+On mainnet, Talos will take 0.3% of each rescue it executes, with a minimum of $0.25 and a maximum of $25, inside the
+same `rescue` instruction. Deposits, idle money and withdrawals stay free. A typical rescue of about $450 (a 2x backup
+for the median replayed liquidation) costs about $1.35, against the $105 that liquidation cost. Liquidation-protection
+tools on Ethereum charge about the same: DeFi Saver takes 0.05-0.3% per automated action, and Summer.fi takes 0.2% plus
+0.05% per trigger. When the backup runs out, the trim order also carries a Talos builder code at 0.05%, Phantom's
+rate. Wallets that embed the SDK get half the rescue fee, so a "Protect" toggle earns them money as well as keeping
+traders they'd otherwise lose to a liquidation. The fee isn't on devnet yet; today a rescue costs only Circle's fee.
+
 **What if Circle downgrades the fast transfer?**
 That happens when the fee offered is too low, so the keeper re-quotes Circle's fee on every rescue, inside the owner's
-cap. Worst case it becomes a standard transfer at about 28 s.
+cap, so the transfer stays fast.
 
 **What if the keeper is down?**
 Nothing fires, and you're exactly where you'd be without Talos: your money stays withdrawable in the vault. Because the
@@ -232,11 +241,39 @@ We measured a fresh Pyth price within about 0.1% of Hyperliquid's mark. The prog
 No pool, no premium, no underwriter. It moves your own money between your own accounts by rules you set.
 
 **Doesn't this just help people over-leverage?**
-It turns "liquidated by noise" into "survived noise". If you're wrong in a trend you still lose, in a controlled way.
+It turns "liquidated by noise" into "survived noise".
 
 **Why wouldn't a wallet just build this?**
 They could, and we'd like them to. The program and SDK are open source; any Solana wallet can add a "Protect this
 position" toggle with one call.
+
+**In a market-wide crash every long needs its backup at once. Doesn't one shared pot run dry?**
+Talos doesn't use a shared pot, by design. We modelled pooling before building: across BTC, ETH and SOL longs, one
+shared reserve saves 82% of capital in a calm month but only 1–2% on a day like Oct 10, because everything falls
+together. So every reserve is its own program account, tied to one owner, one Hyperliquid address and one market, and
+it's sized for that position's own worst move. A market-wide crash can't make positions compete for the same dollars.
+The Oct 10 replay is exactly that test: SOL, BTC and ETH, long and short, 864 positions through the same crash, and
+Talos with trim lost none. Trim is what keeps the backup small: Talos doesn't need enough money to outlast the crash,
+only enough to buy time before it cuts a quarter. When Talos protects positions across several venues (roadmap), each
+position keeps its own slice; pooling is used only where it really works, on mixed long/short books, which needed 40%
+less capital even on Oct 10.
+
+**Why would someone move money to Solana for this?**
+Most don't have to: it's already there. Solana holds about $13.4B of stablecoins, and about 85% of it, roughly $11B,
+sits idle in wallets rather than in DeFi. 5.25M wallets hold USDC on Solana. Meanwhile perps trading has moved off
+Solana: about $9.5B of open interest on Hyperliquid against about $0.17B on Jupiter Perps. Talos joins the two. The
+trader's money rests on Solana and goes to the exchange only for the seconds a rescue needs; when the trade closes it
+comes home. Each rescue sends trading collateral _out from_ Solana and brings it back, so Solana becomes the trader's
+home account wherever they trade. On top of that, Solana gives the parked backup things an exchange balance can't
+offer:
+
+- **It can earn while it waits.** USDC lending on Solana pays about 4.2–4.5% today (Jupiter Lend, Kamino). Margin
+  posted to a position earns nothing (roadmap).
+- **It can be collateral Hyperliquid won't take.** Hyperliquid's portfolio margin accepts only HYPE and BTC. A Talos
+  reserve can hold SOL or JitoSOL behind a short or a hedge, where it rises exactly when the short needs it: a median
+  +15% by the time a 3x SOL short hits its alarm (roadmap).
+- **One balance backs every venue.** Instead of pre-funding margin on each exchange "just in case", one Solana vault
+  sends money to whichever venue needs it.
 
 ---
 
@@ -249,7 +286,7 @@ byte for byte. Going live is a deploy, not a rewrite:
 1. Deploy the mainnet build (already built and tested: it pins Circle's mainnet programs and refuses mock prices).
 2. Move the upgrade authority to a multisig, then freeze it.
 3. Point the keeper at mainnet RPC and Hyperliquid mainnet. Same code, one config.
-4. Security review, then open with small caps per reserve.
+4. Open with small caps per reserve, then raise them.
 
 ## Roadmap
 
@@ -268,7 +305,10 @@ byte for byte. Going live is a deploy, not a rewrite:
    with zero integration code.
 6. **Permissionless keepers.** The program already checks the price and fixes the destination, so anyone can be allowed
    to trigger a rescue.
-7. **Business model:** a small fee taken only when a rescue succeeds.
+7. **Business model: 0.3% per executed rescue** ($0.25 minimum, $25 maximum), taken on-chain in the `rescue`
+   instruction and counted inside the owner's caps. Nothing is charged on idle money. Wallets that embed the SDK get
+   half, and once keepers are permissionless, part of the fee pays whoever triggers the rescue. Later, a pooled credit
+   line replaces the pre-funded backup, priced off live volatility. See "How does Talos make money?" above.
 
 ---
 
@@ -324,14 +364,36 @@ npx tsx sim/oct10-alarm.ts SOLUSDT && npx tsx sim/oct10-lanes.ts   # Oct 10 repl
 
 CI runs lint, typecheck, unit tests, the web app build and the Rust checks on every PR.
 
+## Who built it
+
+Talos is built by [@patrick-steve](https://github.com/patrick-steve), who works where this problem sits: between
+crypto and the maths of risk.
+
+- **Web3 developer.** About two years building dApps and protocols, and a winner of the TOKEN2049 Origins hackathon.
+- **Operations researcher** at the NUS Institute of Operations Research and Analytics.
+
+Looking at the liquidations, the problem was a classic OR one: keep a buffer alive against random shocks when moving
+capital to it takes time and costs money. That's the structure of cash management, inventory with a lead time, and
+ruin theory with capital injections. Before writing any code, each of those fields was mapped onto the problem and its
+rules were tested on 1-second prices across a normal month and the Oct 10 crash. Two defences came out of it, and
+Talos ships both:
+
+1. **Top up, at the right moment, with the right amount.** The alarm comes from barrier and ruin theory: fire when the
+   distance to liquidation falls under `max(floor, 20·σ·√(τ + 1 s))`, the worst move expected while the money is in
+   flight, with floors calibrated on crash data. Send the backup as one lump rather than a trickle, with one transfer in
+   flight at a time. On Oct 10 it saved exactly as many positions as parking the same money on the exchange, while the
+   money stayed off it.
+2. **Trim when capital runs out.** At 20x in a real crash, no affordable top-up is enough. The research showed that
+   cutting 25% at each alarm and topping up 1x margin was one of only two policies that lost no positions in any
+   test, including Oct 10 at 20x with 30 s transfers. So Talos tops up first and trims only if the backup runs out.
+
 ## Built before vs during the hackathon
 
 - **Before:** research only. Transfer-latency measurements across 110 real CCTP transfers, the 477-liquidation replay,
-  the Oct 10 crash simulations, the Phantom trader sample, the Pyth-vs-Hyperliquid price study, and a first Jupiter
-  Perps CPI test (Nov 25, 2026).
-- **During:** everything in this repo. A working prototype was written on Nov 26, 2026 in a separate local repo; this
-  repo re-implements it feature by feature through 50+ reviewed pull requests: the program, keeper, SDK, web app, onboarding, dashboard, sandbox and deploy. The git history
-  has every step.
+  the operations-research models and crash simulations, the Phantom trader sample, the Pyth-vs-Hyperliquid price study,
+  and a first Jupiter Perps CPI test.
+- **During:** everything in this repo, built feature by feature through 50+ reviewed pull requests: the program,
+  keeper, SDK, web app, onboarding, dashboard, sandbox and deploy. The git history has every step.
 
 ## License
 
