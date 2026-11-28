@@ -78,7 +78,7 @@ export function assess(o: Open, sigma: number, stress: Stress): Omit<Facts, "ran
       trimPct: TRIM_PCT,
     };
   }
-  // A position the test calls safe gets no backup suggestion: 0 USDC and no caps.
+  // A position that needs no backup in the replay gets no suggestion: 0 USDC and no caps.
   const risky = oct10?.bare === "liquidated" || d < RISKY_ALARMS * a;
   const backupUsdc = risky ? usdc(backupX) : 0;
   const caps = fullBackupCaps(toBaseUnits(backupUsdc), toBaseUnits(APP_DEFAULTS.maxFeeUsdc));

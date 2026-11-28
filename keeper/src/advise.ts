@@ -17,7 +17,7 @@ The input is JSON: one object per position, already ranked and sized by determin
 2 to 4 short, plain sentences: how close it is to liquidation, what the Oct 10, 2025 replay shows (oct10.bare is the
 result with no backup; oct10.verdict "backup" means the suggested backup of oct10.backupX times its margin survives,
 "trims" means it also needed 25% trims, "lost" means nothing tried survived), and what is suggested (backupUsdc, the
-alarm price and the caps). If risky is false, say the test found no need for a backup.
+alarm price and the caps). If risky is false, say the replay found no need for a backup; never call a position safe.
 Rules: use only numbers that appear in the input, written as digits exactly as they appear there, each with its unit:
 percents (the *Pct fields) with %, multiples (leverage, backupX) with x, USDC amounts (backupUsdc, maxPerRescue,
 maxPerHour) as "N USDC", prices (mark, liqPx, alarmPrice) with $. Write the date as Oct 10, 2025. Never compute,

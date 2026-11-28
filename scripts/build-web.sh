@@ -28,5 +28,7 @@ clash=$(cd app/dist && find . -type f ! -name index.html ! -name favicon.svg | w
 if [[ -n $clash ]]; then echo "app/dist and site/ both have: $clash" >&2; exit 1; fi
 (cd app/dist && find . -type f ! -name index.html ! -name favicon.svg -exec cp --parents {} ../../web-dist/ \;)
 cp deploy/vercel.json web-dist/vercel.json
+# F-46: the advisor's one function, bundled with its dependencies (ANTHROPIC_API_KEY is a Vercel environment variable).
+npx esbuild deploy/api/advise.ts --bundle --platform=node --format=esm --target=node20 --outfile=web-dist/api/advise.mjs   --banner:js="import { createRequire } from 'module'; const require = createRequire(import.meta.url);" --log-level=warning
 echo "deploy: cd web-dist && vercel deploy --prod   (linked to the talos project)"
 echo "web-dist ready: $(find web-dist -type f | wc -l) files"
