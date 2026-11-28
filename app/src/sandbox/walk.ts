@@ -1,9 +1,10 @@
-// The 60-second path on /sandbox (F-42): connect → protect → crash → dashboard, the same four steps as /app and
+// The 60-second path on /sandbox (F-42): connect → advise → protect → crash → dashboard, the steps of /app and
 // /dashboard. Connect and protect are simulated (no wallet, no signature: the judge borrows the funded test reserve);
+// advise is the real Talos Advisor on the test position (F-46), and it may be skipped;
 // Crash is the terminal's real devnet keeper, and the dashboard step shows what it did as /dashboard would.
 
-export type Step = "connect" | "protect" | "crash" | "dashboard";
-export const STEPS: Step[] = ["connect", "protect", "crash", "dashboard"];
+export type Step = "connect" | "advise" | "protect" | "crash" | "dashboard";
+export const STEPS: Step[] = ["connect", "advise", "protect", "crash", "dashboard"];
 
 /** How long the crash step waits for its moment before it lets the judge press again (no alarm opened: a cooldown, a
  *  dry-run keeper, a skipped rescue). The keeper ticks every second and confirms on devnet in about 1 s. */
@@ -14,6 +15,7 @@ const SLACK_MS = 2_000;
 
 export interface Tour {
   connected: boolean;
+  advised: boolean; // the advisor's suggestion was used, or the step skipped
   protected: boolean;
   /** Keeper-clock time of the latest event when the tour's own Crash went out; absent until then. */
   pressedAt?: number;
@@ -22,7 +24,7 @@ export interface Tour {
   opened?: number;
 }
 
-export const start: Tour = { connected: false, protected: false };
+export const start: Tour = { connected: false, advised: false, protected: false };
 
 /** Does this moment belong to the tour's crash? The first moment that opens after the press does; later, only that
  *  same moment (its updates as steps arrive). */
@@ -35,8 +37,9 @@ export function owns(t: Tour, moment: { t0: number } | null): boolean {
  *  counts once its moment opened; the dashboard step once that moment ended. */
 export function progress(t: Tour, ended: boolean): { active: Step | null; done: Record<Step, boolean> } {
   const connect = t.connected;
-  const protect = connect && t.protected;
+  const advise = connect && t.advised;
+  const protect = advise && t.protected;
   const crash = protect && t.opened !== undefined;
-  const done: Record<Step, boolean> = { connect, protect, crash, dashboard: crash && ended };
+  const done: Record<Step, boolean> = { connect, advise, protect, crash, dashboard: crash && ended };
   return { active: STEPS.find((s) => !done[s]) ?? null, done };
 }

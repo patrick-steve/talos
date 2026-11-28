@@ -17,6 +17,7 @@ import {
   type EvmWallet,
   type PositionRow,
 } from "../hl/index.js";
+import { Advisor } from "../advisor/Advisor.js";
 import { KEEPER_URL } from "../sandbox/keeper.js";
 import { APPROVAL_COPY, MIN_BACKUP_USDC, SIGN_UP_PROGRESS, STEPS } from "./copy.js";
 import { nextAction, parseAmount, sessionFor, stepOf, type Session } from "./flow.js";
@@ -347,6 +348,24 @@ export function Onboard() {
                   </tbody>
                 </table>
               </div>
+            )}
+            {rows && rows.length > 0 && (
+              <Advisor
+                positions={rows.flatMap((r) =>
+                  r.status === "ok" && r.liqPx !== null
+                    ? [{ coin: r.coin, side: r.side, size: r.size, mark: r.mark, liqPx: r.liqPx }]
+                    : [],
+                )}
+                keeperUrl={KEEPER_URL}
+                onUse={(f) => {
+                  // Fills the form below and nothing else: the alarm and caps it shows are the ones fund() signs.
+                  const r = rows.find((x) => `${x.coin}-${x.side}` === f.id);
+                  if (!r) return;
+                  setPick(r);
+                  setAmount(String(f.backupUsdc));
+                  setShrink(true);
+                }}
+              />
             )}
             {!pick && (
               <button

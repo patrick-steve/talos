@@ -13,6 +13,8 @@ import { ComputeBudgetProgram, Connection, Keypair, PublicKey, Transaction, type
 import { forwardStatus, quoteMaxFee } from "../../sdk/src/cctp.js";
 import { IRIS_TESTNET } from "../../sdk/src/sweep.js";
 import { PROGRAM_ID, decodeReserve, mockPricePda, rescueIx, vaultAta } from "../../sdk/src/program.js";
+import Anthropic from "@anthropic-ai/sdk";
+import { adviseRoute, claudeExplainer } from "./advise.js";
 import { AgentStore, parseStoreKey } from "./agents.js";
 import { loadConfig, reserveOf, type WatchConfig } from "./config.js";
 import { REFUSED_RETRY_MS, keeperFilters, reconcile, toPositions, type LiveView } from "./discover.js";
@@ -304,9 +306,28 @@ if (store && keeper) {
   setInterval(() => void discover(store, keeper), DISCOVER_MS);
 } else if (!live.size) throw new Error("no position can receive on HyperCore (see the error events)");
 
+// F-46: the advisor's phrasing, only with a key. It reads and phrases; it shares nothing with the rescue path.
+const ADVISE_PER_MIN = 6; // per caller
+const ADVISE_ALL_PER_MIN = 60; // all callers: bounds the API bill
+const ADVISE_ALL_PER_DAY = 2_000;
+if (process.env.ANTHROPIC_API_KEY) {
+  const minute = rateLimiter(ADVISE_ALL_PER_MIN, 60_000);
+  const day = rateLimiter(ADVISE_ALL_PER_DAY, 86_400_000);
+  Object.assign(
+    routes,
+    adviseRoute({
+      explain: claudeExplainer(new Anthropic()),
+      allow: rateLimiter(ADVISE_PER_MIN, 60_000),
+      allowAll: () => minute("all") && day("all"),
+      log: (l) => console.error(l),
+    }),
+  );
+}
+
 console.log(`events on http://127.0.0.1:${events.port}/events`);
 if (sandboxes.length) console.log(`sandbox: POST http://127.0.0.1:${events.port}/{crash,reset,price}`);
 console.log(`health on http://127.0.0.1:${events.port}/health`);
+if (process.env.ANTHROPIC_API_KEY) console.log("advisor: POST /advise");
 if (store) console.log(`sign-up: POST /agent and /register, GET /config; discovery every ${DISCOVER_MS / 1000} s`);
 console.log(`watching ${live.size} position(s), tick ${cfg.tickMs} ms${dryRun ? " (DRY RUN)" : ""}`);
 if (keeper) console.log(`keeper ${keeper.publicKey.toBase58()}, rescue log ${rescueLog}`);

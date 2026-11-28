@@ -20,6 +20,17 @@ a keeper only presses the button.
 
 **Tracks:** Best App Overall, Best DeFi, Best Agentic.
 
+### Talos Advisor (Agentic)
+
+In [/app](https://run-talos.vercel.app/app) and [/sandbox](https://run-talos.vercel.app/sandbox), **Ask the advisor**
+reads your open Hyperliquid positions and ranks them by liquidation risk with Talos's own math: distance to
+liquidation, leverage, today's alarm distance from live volatility, and a replay of each position through its coin's
+worst hour of Oct 10, 2025 on the lanes engine. For each risky one it suggests a backup in USDC, the alarm price and
+the caps, with the evidence ("through Oct 10 it would have been liquidated; with a 1x backup it survives"). Claude
+(`claude-opus-5-5`, server-side on the keeper) turns those numbers into two to four plain sentences; any sentence with
+a number that isn't in the computed result with the same unit is dropped, and without Claude the ranked numbers still show. **Use this**
+fills the protect form. The advisor never signs, holds no key and never touches the rescue path: you sign.
+
 ---
 
 ## Judge it in 60 seconds
@@ -303,10 +314,11 @@ byte for byte. Going live is a deploy, not a rewrite:
 2. **The parked backup earns while it waits.** Most of the reserve lent on Solana (Kamino, Jupiter Lend), with an
    instant slice in plain USDC for the first rescue. The keeper pulls the rest back as the position nears its line.
    Margin parked on an exchange can't do this.
-3. **The Talos AI advisor (Agentic).** An agent reads your Hyperliquid account, finds the trades a crash could kill,
-   sizes the backup from the replay data, and drafts the protection for you to sign. It never signs and never touches
-   the rescue path. Exposed as an MCP server so any trading agent can protect the positions it opens: _"Trading agents
-   open positions. Talos is how they keep them alive."_
+3. **The Talos Advisor ships; the MCP server is next.** The advisor (above) already reads your account, ranks the
+   trades a crash would kill and drafts the protection you sign. Next: the same tools as an MCP server, so any trading
+   agent can protect the positions it opens (_"Trading agents open positions. Talos is how they keep them alive."_).
+   Then, opt-in: autonomous protection within caps the owner signs, and portfolio-wide pooling. Still never
+   auto-signing, and never a chat box in front of the rescue path.
 4. **A Talos wallet, non-custodial.** Sign in with a passkey and get a Solana wallet and a Hyperliquid key in one place.
    One setup step instead of two wallets.
 5. **"Protect this position" as a Solana Action / Blink**, so any Actions-capable wallet or X post shows the toggle

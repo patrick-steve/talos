@@ -1,0 +1,55 @@
+/* F-46, the advisor panel: inside /app's pick step and /sandbox's tour. Tokens from tokens.css, chips from terminal.css. */
+.adv {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3, 0.75rem) 0;
+  padding: var(--space-3, 0.75rem);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+}
+.adv-h {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+.adv-h h3 {
+  margin: 0;
+}
+.adv-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.adv-list > li {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+}
+.adv-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.adv-risky {
+  color: var(--error);
+}
+.adv-ev,
+.adv-said {
+  margin: 0;
+  max-width: 70ch;
+}
+.adv-ev {
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+  color: var(--text-2);
+}
+.adv-list button {
+  justify-self: start;
+}
