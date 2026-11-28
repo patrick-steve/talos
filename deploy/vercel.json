@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": false,
+  "functions": { "api/advise.mjs": { "maxDuration": 30 } },
   "rewrites": [
     { "source": "/sandbox", "destination": "/sandbox.html" },
     { "source": "/sandbox/", "destination": "/sandbox.html" },

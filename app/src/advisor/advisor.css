@@ -53,3 +53,28 @@
 .adv-list button {
   justify-self: start;
 }
+/* F-48, the agent's trail: one line per tool call, as it streams in. */
+.adv-trail {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-left: 1.25rem;
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+  color: var(--text-2);
+}
+.adv-thinking {
+  list-style: none;
+  margin-left: -1.25rem;
+  animation: adv-pulse 1.2s ease-in-out infinite;
+}
+@keyframes adv-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .adv-thinking {
+    animation: none;
+  }
+}
