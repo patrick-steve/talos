@@ -434,11 +434,19 @@ Talos ships both:
 
 ## Built before vs during the hackathon
 
-- **Before:** research only. Transfer-latency measurements across 110 real CCTP transfers, the 477-liquidation replay,
-  the operations-research models and crash simulations, the Phantom trader sample, the Pyth-vs-Hyperliquid price study,
-  and a first Jupiter Perps CPI test.
-- **During:** everything in this repo, built feature by feature through 50+ reviewed pull requests: the program,
-  keeper, SDK, web app, onboarding, dashboard, sandbox and deploy. The git history has every step.
+The build window was Nov 27–29, 2026. Times below are UTC+8, the timezone of every commit.
+
+- **Before, research (Nov 2026):** transfer-latency measurements across 110 real CCTP transfers, the 477-liquidation
+  replay, the operations-research models and crash simulations, the Phantom trader sample, the Pyth-vs-Hyperliquid price
+  study, and a first Jupiter Perps CPI test.
+- **Before, code (the evening of Nov 26, 20:03–23:42):** this repo was started the night before the build window. The
+  first 15 commits, the repo skeleton and pull requests #1–#14, built the first version of the core: the reserve
+  account and owner instructions, the alarm engine, the rescue instruction (Pyth check, caps, CCTP V2 burn to
+  HyperCore), the sweep back to Solana, the CCTP encoding and verifier scripts, the Oct 10 replays, the keeper's
+  watcher and rescue executor, the SDK's `protect` / `onRescue` API, the devnet sandbox build and the owner CLI.
+- **During (Nov 27–29):** pull requests #15–#70, 56 reviewed pull requests: the security model, the fee cap and
+  later program changes, most keeper and SDK work, and all of the web app, onboarding, Talos agent, dashboard, sandbox
+  site, landing page and deploy. Each commit's timestamp is in the git history.
 
 ## License
 
