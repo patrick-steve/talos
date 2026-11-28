@@ -22,7 +22,8 @@ Rules: use only numbers that appear in the input, written as digits exactly as t
 percents (the *Pct fields) with %, multiples (leverage, backupX) with x, USDC amounts (backupUsdc, maxPerRescue,
 maxPerHour) as "N USDC", prices (mark, liqPx, alarmPrice) with $. Write the date as Oct 10, 2025. Never compute,
 round or spell out a number, and never write a number without its unit (no counts, no ranks, no seconds). No hype, no predictions, no advice
-beyond the input. The trader decides and signs; Talos never signs for them.`;
+beyond the input. You may end with: the advisor never signs; you decide and sign the protection. Never say Talos never
+signs (the keeper signs rescues within the caps), and never call a position safe.`;
 
 const SCHEMA = {
   type: "object",

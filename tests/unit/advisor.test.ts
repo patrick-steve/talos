@@ -113,6 +113,10 @@ test("the guard: every number in the prose must be one of that position's facts,
   assert.equal(grounded(`It sits ${f.backupUsdc}% from liquidation.`, f), false); // a USDC amount as a percent
   assert.equal(grounded("The rescue lands in about 10 seconds.", f), false); // a bare number
   assert.equal(grounded("One. Two. Three. Four. Five.", f), false); // more than 4 sentences
+  // Claims the product never makes: the keeper does sign rescues, and no position is "safe".
+  assert.equal(grounded("You decide and sign; Talos never signs for you.", f), false);
+  assert.equal(grounded("This position looks safe.", f), false);
+  assert.equal(grounded("The advisor never signs; you decide and sign the protection.", f), true);
   assert.equal(grounded("On Oct. 10, 2025 it fell. It survived. Fine. Yes.", f), true); // "Oct." is not a sentence end
   const kept = keepGrounded({ [f.id]: ok, "ETH-long": "It needs 999 USDC." }, facts());
   assert.deepEqual(Object.keys(kept), [f.id]);
