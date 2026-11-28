@@ -32,6 +32,12 @@ a keeper only presses the button.
 4. Click the Solana link. It's a real devnet `rescue` transaction through Circle's real CCTP V2 programs, with every
    guard enforced on-chain.
 
+> **Why the last step says "simulated":** Hyperliquid's testnet drops CCTP deposits. Circle completes the transfer and
+> forwards it to Hyperliquid's deposit wallet, but the credit never reaches the HyperCore balance (an open Hyperliquid
+> bug: [hyperliquid-dex/node#177](https://github.com/hyperliquid-dex/node/issues/177)). So the sandbox simulates only
+> that final credit; the Solana rescue and Circle's burn and forward are real. On mainnet, where the credit works, our
+> real Solana → Hyperliquid transfer landed in a perps balance **8.5 s** after the Solana block (see [Proof](#proof)).
+
 The full product with your own wallets takes about 5 minutes:
 [/app](https://run-talos.vercel.app/app) → connect a Solana wallet → connect the EVM wallet you trade with on
 Hyperliquid testnet → pick a position → sign once → watch it on [/dashboard](https://run-talos.vercel.app/dashboard).
