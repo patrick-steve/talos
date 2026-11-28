@@ -1,4 +1,4 @@
-// The README's "For wallets" snippet, run verbatim in LiteSVM against Circle's mainnet CCTP V2 programs:
+// The README's "SDK" snippet, run verbatim in LiteSVM against Circle's mainnet CCTP V2 programs:
 // protect() -> wallet signs -> getReserve() -> a rescue fires -> onRescue() hears it -> setPaused() / withdraw().
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -46,7 +46,7 @@ const keeper = keeperKey.publicKey;
 const notices: RescueNotice[] = [];
 const notify = (r: RescueNotice) => notices.push(r);
 
-// ---- README "For wallets", verbatim ----
+// ---- README "SDK", verbatim ----
 import { Transaction } from "@solana/web3.js";
 import { onRescue, protect } from "@talos/sdk";
 
@@ -198,9 +198,9 @@ test("setPaused pauses; withdraw takes the last 10 USDC back while paused", asyn
   assert.equal(h.tokenBalance(traderUsdc), USDC(145)); // the BTC reserve still holds its 5
 });
 
-test("README's For wallets block appears verbatim in this file", () => {
+test("README's SDK block appears verbatim in this file", () => {
   const self = readFileSync(new URL(import.meta.url), "utf8");
-  const b = /## For wallets[\s\S]*?```ts\n([\s\S]*?)```/.exec(
+  const b = /## SDK[\s\S]*?```ts\n([\s\S]*?)```/.exec(
     readFileSync(new URL("../../README.md", import.meta.url), "utf8"),
   );
   assert.ok(b, "README has the ts block");

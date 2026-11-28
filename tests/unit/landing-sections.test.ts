@@ -34,11 +34,11 @@ test("what the cuts cost comes from the summary cells", () => {
   assert.match(copy.PROOF.reading(rows, cost)[1], /about 27% \(SOL 20x longs\) to 75% \(/);
 });
 
-test("the SDK snippet is the README's ts block under For wallets, verbatim", () => {
-  const block = readme.split("## For wallets")[1].split("```ts\n")[1].split("\n```")[0];
+test("the SDK snippet is the README's ts block under SDK, verbatim", () => {
+  const block = readme.split("## SDK")[1].split("```ts\n")[1].split("\n```")[0];
   assert.equal(snippet(readme), block);
   assert.match(snippet(readme), /^import \{ Transaction \} from "@solana\/web3\.js";/);
-  assert.throws(() => snippet("# no wallets section"), /no ts block/);
+  assert.throws(() => snippet("# no SDK section"), /no ts block/);
 });
 
 const all = [

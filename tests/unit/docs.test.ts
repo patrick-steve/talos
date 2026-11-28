@@ -18,8 +18,7 @@ function links(file: string): string[] {
 
 const broken = (file: string) => links(file).filter((p) => !existsSync(p));
 
-// README still links into docs/, which is no longer in git; re-enable once the README is rewritten as the single entry point.
-test("every relative link in README.md resolves", { skip: "README rewrite pending" }, () => {
+test("every relative link in README.md resolves", () => {
   assert.deepEqual(broken("README.md"), []);
 });
 

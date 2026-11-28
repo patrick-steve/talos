@@ -50,9 +50,9 @@ export function cutCost(cells: Cell[]) {
   };
 }
 
-/** The `ts` block under the README's "For wallets" heading, so the page shows exactly what the SDK test runs. */
+/** The `ts` block under the README's "SDK" heading, so the page shows exactly what the SDK test runs. */
 export function snippet(readme: string): string {
-  const m = /^## For wallets\n[\s\S]*?^```ts\n([\s\S]*?)^```$/m.exec(readme);
-  if (!m) throw new Error("README has no ts block under ## For wallets");
+  const m = /^## SDK\b.*\n[\s\S]*?^```ts\n([\s\S]*?)^```$/m.exec(readme);
+  if (!m) throw new Error("README has no ts block under ## SDK");
   return m[1].trimEnd();
 }
