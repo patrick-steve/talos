@@ -17,7 +17,8 @@
 <meta name="page-type" content="software">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,400..700&family=Geist+Mono:wght@400..500&display=swap" rel="stylesheet">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,400..700&family=Geist+Mono:wght@400..500&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,400..700&family=Geist+Mono:wght@400..500&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="assets/system.css">
 <link rel="stylesheet" href="assets/ui/cards.css">
 <link rel="stylesheet" href="assets/motion/motion.css">
@@ -27,9 +28,9 @@
 <style>
 :root {
   --p-bg: #070b17; --p-surface: #0d1429; --p-ink: #eef2fa; --p-muted: #9aa6bd;
-  --p-accent: #2f6bff; --p-accent-ink: #ffffff; --p-action: #2f6bff; --p-action-ink: #ffffff;
+  --p-accent: #2d69fc; --p-accent-ink: #ffffff; --p-action: #2d69fc; --p-action-ink: #ffffff;
   --p-inv-bg: #eef2fa; --p-inv-surface: #dbdfe8; --p-inv-ink: #070b17; --p-inv-muted: #535864;
-  --p-inv-accent: #2f6bff; --p-inv-accent-ink: #ffffff; --p-inv-action: #2f6bff; --p-inv-action-ink: #ffffff;
+  --p-inv-accent: #2d69fc; --p-inv-accent-ink: #ffffff; --p-inv-action: #2d69fc; --p-inv-action-ink: #ffffff;
   --font-display: "Mona Sans", system-ui, sans-serif;
   --font-text: "Mona Sans", system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -378,7 +379,7 @@
   /* the page below the story: flat black */
   #solana, #moves, #try, #proof, #faq, footer.closing {
     --bg: #000; --surface: #181818; --ink: #eef2fa; --muted: #ababab; --line: #272727; --line-strong: #313131;
-    --blue: #4c7dff; --blue-2: #a9c1ff; --action: #2f6bff; --action-ink: #fff; --accent: #4c7dff;
+    --blue: #4c7dff; --blue-2: #a9c1ff; --action: #2d69fc; --action-ink: #fff; --accent: #4c7dff;
     background: #000; color: var(--ink); }
   #solana::before, #moves::before, #proof::before { display: none; }
   .lw-card { border-radius: 16px; background: #181818; border: 1px solid #272727; }
@@ -490,7 +491,7 @@
      route or a check, grey dashed is roadmap. Sizes on the 12/14/16/18/20/24/30/36/48/60 steps, spacing on the scale. */
   #home, #hub, #start, #rescue, #build, #next {
     --bg: #000; --surface: #181818; --ink: #eef2fa; --muted: #ababab; --line: #272727; --line-strong: #313131;
-    --blue: #4c7dff; --blue-2: #a9c1ff; --action: #2f6bff; --action-ink: #fff; --accent: #4c7dff;
+    --blue: #4c7dff; --blue-2: #a9c1ff; --action: #2d69fc; --action-ink: #fff; --accent: #4c7dff;
     background: #000; color: var(--ink); }
   .chip--road { background: transparent; border: 1px dashed #3a3a3a; color: var(--muted); }
 
@@ -586,7 +587,7 @@
   .tg { display: inline-block; width: 32px; height: 18px; border-radius: 999px; background: #3a3a3a; position: relative; vertical-align: middle; }
   .tg::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: #d0d0d0; }
   .tg.on { background: var(--green); } .tg.on::after { left: 17px; background: #fff; }
-  .win__b { display: block; margin-top: var(--s-4); padding: var(--s-3); border-radius: 8px; background: var(--blue); color: #fff; text-align: center; font: 600 16px/24px var(--font-text); }
+  .win__b { display: block; margin-top: var(--s-4); padding: var(--s-3); border-radius: 8px; background: var(--action); color: #fff; text-align: center; font: 600 16px/24px var(--font-text); }
   .amt { display: flex; align-items: baseline; gap: var(--s-2); margin-bottom: var(--s-3); padding-bottom: var(--s-2); border-bottom: 2px solid var(--blue); }
   .amt .mono { font-size: 36px; line-height: 40px; color: var(--ink); } .amt span:last-child { color: var(--muted); }
   /* at rest (static rows, phones, reduced motion) each drawn screen keeps its key rows, so it fits its row */
@@ -873,7 +874,7 @@
     <div class="seam" aria-hidden="true"><span class="seam__k"><b>01</b>Why Solana</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
     <div class="wrap">
       <p class="t-label home__k"><img src="assets/icons/solana.svg" alt="" width="16" height="16">Why Solana</p>
-      <p class="mo-wh__text">Trade anywhere. <strong>Keep your money on Solana.</strong> Your backup waits in a Solana vault, off every exchange. It goes to the venue that needs it in the seconds it's needed, then it comes home.</p>
+      <p class="mo-wh__text" role="group">Trade anywhere. <strong>Keep your money on Solana.</strong> Your backup waits in a Solana vault, off every exchange. It goes to the venue that needs it in the seconds it's needed, then it comes home.</p>
     </div>
   </section>
 
@@ -1494,10 +1495,6 @@ else {
   // the proof's timing bars run their distance as the proof arrives
   gsap.utils.toArray('#proof .lat__bar').forEach((b, i) => gsap.fromTo(b, { scaleX: 0 }, { scaleX: 1, ease: 'none',
     scrollTrigger: { trigger: '#proof', start: 'top ' + (70 - i * 10) + '%', end: 'top ' + (25 - i * 10) + '%', scrub: .6 } }));
-  // the close: the last line comes forward
-  const close = document.getElementById('close-h');
-  if (close) gsap.fromTo(close, { scale: .9, opacity: .2, transformOrigin: '0% 100%' }, { scale: 1, opacity: 1, ease: 'none',
-    scrollTrigger: { trigger: '#contact', start: 'top 85%', end: 'top 25%', scrub: .6 } });
   addEventListener('load', () => ScrollTrigger.refresh());
 })();
 })();
