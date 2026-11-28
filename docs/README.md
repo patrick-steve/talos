@@ -73,6 +73,7 @@ it exists and how it was checked.
 - [F-41](prd/F-41-topup-caps-connect-timeout.md): a top-up raises the caps to the whole backup, and a wallet connect that never answers ends after 45 s.
 - [F-42](prd/F-42-judge-path.md): "Try it in 60 seconds" on /sandbox (connect, protect, crash, dashboard) and the terminal streams only the sandbox reserve.
 - [F-43](prd/F-43-dashboard-redesign.md): the dashboard laid out for "am I safe?": distance to liquidation and the backup up front, one action bar.
+- [F-44](prd/F-44-full-width.md): /dashboard and /app at full width.
 - [F-25](prd/F-25-design-system-v2.md): design system v2: chart layer, gauge outcomes and size, form tokens, bounded motion, small logo.
 - [F-23](prd/F-23-address-check.md): "Would Talos have saved you?" check, replaying an address's real liquidations.
 - [F-24](prd/F-24-landing-rest-sandbox.md): landing scenes 7-12, the /sandbox rescue moment, and the app served from the server.

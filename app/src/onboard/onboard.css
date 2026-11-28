@@ -2,9 +2,8 @@
    One column, a step bar, one primary (blue) button per step. */
 .ob-wrap {
   width: 100%;
-  max-width: 760px;
   margin: 0 auto;
-  padding: 40px 16px 64px;
+  padding: 40px clamp(16px, 4vw, 48px) 64px;
 }
 .ob h1 {
   font: 700 36px/40px var(--tm-font);
