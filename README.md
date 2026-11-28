@@ -1,4 +1,6 @@
-# Talos
+<p align="center"><img src=".github/brand/banner.png" alt="Talos: trade anywhere, keep your money on Solana" width="100%"></p>
+
+# <img src=".github/brand/logo.svg" alt="" width="36" height="36"> Talos
 
 **Never miss a right trade.**
 
