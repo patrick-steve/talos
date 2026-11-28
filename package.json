@@ -31,6 +31,7 @@
     "check": "npm run lint && npm run typecheck && npm run test:unit && npm run lint:rust && npm run test:program && npm run app:lint && npm run app:build"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@nktkas/hyperliquid": "^0.33.3",
     "@pythnetwork/hermes-client": "^3.1.0",
     "@pythnetwork/pyth-solana-receiver": "^0.17.0",

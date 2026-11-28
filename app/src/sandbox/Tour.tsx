@@ -2,6 +2,9 @@
 // simulated and say so; Crash is the terminal's real devnet keeper; the last step shows what that crash did as a
 // dashboard card, from the same keeper stream. With a real wallet the same steps are /app and /dashboard.
 import { useEffect, useState } from "react";
+import type { Facts } from "../../../sdk/src/advice.js";
+import { Advisor } from "../advisor/Advisor.js";
+import { KEEPER_URL } from "./keeper";
 import { end, links, REFUSED, type End, type Moment, type State } from "./state";
 import { CRASH_WAIT_MS, owns, progress, start, STEPS, type Step, type Tour as T } from "./walk";
 
@@ -11,6 +14,7 @@ const short = (a?: string) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : "–");
 
 const TITLE: Record<Step, string> = {
   connect: "Connect",
+  advise: "Advise",
   protect: "Protect",
   crash: "Crash",
   dashboard: "Dashboard",
@@ -78,6 +82,7 @@ export function Tour({ s, said, offline, busy, crash }: Props) {
   // The crash's own moment, kept as last seen: the terminal's can be cleared by another viewer's Reset.
   const [mine, setMine] = useState<Moment | null>(null);
   const [failure, setFailure] = useState("");
+  const [draft, setDraft] = useState<Facts | null>(null); // the advisor's suggestion, shown on the protect step
   const [waited, setWaited] = useState(false);
   // Follow the moment this crash opened, and only that one (state adjusted while rendering, React's pattern for
   // state derived from props: no effect, no extra render pass).
@@ -155,11 +160,40 @@ export function Tour({ s, said, offline, busy, crash }: Props) {
           </>
         )}
 
+        {active === "advise" && (
+          <>
+            <p>
+              Ask the Talos Advisor about the demo account's open position. It reads it, replays it through Oct 10, 2025
+              and drafts the protection; you still sign.
+            </p>
+            {s.price === undefined || s.liqPx === undefined ? (
+              <p className="tm-fine">Waiting for the keeper's first price…</p>
+            ) : (
+              <Advisor
+                // The test position is 1 SOL long (keeper config); s.size is what is left of it after trims.
+                positions={[{ coin: s.coin ?? "SOL", side: "long", size: s.size, mark: s.price, liqPx: s.liqPx }]}
+                keeperUrl={KEEPER_URL}
+                onUse={(f) => {
+                  setDraft(f);
+                  setT((x) => ({ ...x, advised: true }));
+                }}
+              />
+            )}
+            <button
+              type="button"
+              className="tm-btn tm-btn--ghost"
+              onClick={() => setT((x) => ({ ...x, advised: true }))}
+            >
+              Skip
+            </button>
+          </>
+        )}
+
         {active === "protect" && (
           <>
             <p>
               Connected: demo Solana wallet, Hyperliquid testnet <code>{short(s.hlUser)}</code>. Your open position and
-              the protection Talos sets up:
+              the protection {draft ? "the advisor drafted" : "Talos sets up"}:
             </p>
             <dl className="tr-sum">
               <div>
@@ -172,15 +206,15 @@ export function Tour({ s, said, offline, busy, crash }: Props) {
               </div>
               <div>
                 <dt>Alarm</dt>
-                <dd>{usd(s.alarmPrice)}</dd>
+                <dd>{usd(draft?.alarmPrice ?? s.alarmPrice)}</dd>
               </div>
               <div>
                 <dt>Backup</dt>
-                <dd>{usdc(b?.vault)}</dd>
+                <dd>{usdc(draft?.backupUsdc ?? b?.vault)}</dd>
               </div>
               <div>
                 <dt>Most per rescue</dt>
-                <dd>{usdc(b?.maxPerRescue)}</dd>
+                <dd>{usdc(draft?.maxPerRescue ?? b?.maxPerRescue)}</dd>
               </div>
             </dl>
             <button
@@ -194,7 +228,8 @@ export function Tour({ s, said, offline, busy, crash }: Props) {
             </button>
             <p className="tm-fine">
               In <a href="/app">/app</a> this is one Solana signature that creates your reserve and deposits the backup.
-              Here you borrow our funded devnet test reserve, run by the real keeper.
+              Here you borrow our funded devnet test reserve, run by the real keeper
+              {draft && b ? `: it holds ${usdc(b.vault)} and sends up to ${usdc(b.maxPerRescue)} per rescue` : ""}.
             </p>
           </>
         )}
