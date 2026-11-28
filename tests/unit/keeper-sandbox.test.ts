@@ -194,6 +194,8 @@ test("config: sandbox needs cluster devnet and testnetHl; bad fields fail; genes
   assert.equal(cfg.cluster, "devnet");
   assert.deepEqual(cfg.positions[0].sandbox, LONG);
   assert.deepEqual(loadConfig(write(sb({ size: 2 }))).positions[0].sandbox, { ...LONG, size: 2 });
+  // marginUsdc reaches the position (it used to be dropped here, so every credit used the 10 USDC default).
+  assert.deepEqual(loadConfig(write(sb({ marginUsdc: 100 }))).positions[0].sandbox, { ...LONG, marginUsdc: 100 });
 
   function sb(o: object) {
     return { ...good, positions: [{ ...good.positions[0], sandbox: { ...LONG, ...o } }] };
@@ -215,6 +217,7 @@ test("config: sandbox needs cluster devnet and testnetHl; bad fields fail; genes
     [{ ...good, positions: [{ ...good.positions[0], sandbox: 1 }] }, /sandbox must be an object/],
     [{ ...good, positions: [good.positions[0], good.positions[0]] }, /with sandbox must hold one position/],
   ];
+  bad.push([sb({ marginUsdc: 0 }), /sandbox.marginUsdc/]);
   for (const [c, msg] of bad) assert.throws(() => loadConfig(write(c)), msg);
 
   await assert.rejects(assertDevnet({ getGenesisHash: async () => MAINNET_GENESIS }), /not devnet/);
@@ -548,4 +551,28 @@ test("F-29: no forward within 120 s is the credit-timeout error the app reads as
   await h.alarm();
   assert.equal(h.events.filter((e) => e.type === "hl_credited").length, 0);
   assert.match(String(h.events.find((e) => e.type === "error")!.error), /^no HyperCore credit within 120 s/);
+});
+
+test("repeated rescues can't walk the sandbox price toward zero: a drifted position is put back before the crash", async () => {
+  // The bug this guards: each crash lands just inside the current line, and each simulated credit moves the line, so
+  // five rescues took the live sandbox from 75 to 1.82.
+  const { sb } = sandbox(LONG, true);
+  const prices: number[] = [];
+  for (let i = 0; i < 20; i++) {
+    prices.push((await sb.crash()).price);
+    sb.topUp(9.7);
+  }
+  const span = LONG.startPrice - LONG.liqPx;
+  for (const p of prices) assert.ok(p > LONG.liqPx - span, `crash price ${p} stays near the configured line`);
+  assert.ok(Math.abs(sb.liqPx - LONG.liqPx) <= span / 2 + (9.7 * span) / 10, "the line stays within its bound");
+
+  // Small moves are kept: one credit with a realistic margin leaves the next crash relative to the moved line.
+  const real = sandbox({ side: "long", startPrice: 192, liqPx: 175, marginUsdc: 100 }, true).sb;
+  await real.crash();
+  const { liqPx } = real.topUp(9.7);
+  assert.ok(
+    Math.abs(liqPx - (175 - 9.7 / (100 / 17))) < 1e-3,
+    `a 9.7 USDC credit moves the line about $1.65, got ${liqPx}`,
+  );
+  assert.equal((await real.crash()).price, round4(liqPx * (1 + floorFor("SOL") / 2)));
 });

@@ -110,8 +110,22 @@ export class Sandbox {
     return { liqPx: this.liqPx };
   };
 
-  /** Just inside the alarm: half the coin's floor away from the current liquidation price, on the danger side. */
+  /** Whether rescues and cuts have carried the line more than half the configured start-to-liquidation span from where
+   *  it was configured. Each crash lands just inside the current line, so without a bound repeated presses walk the
+   *  whole position down (75 → 60 → 45 → … → 1.82) and the page shows prices no market has. */
+  drifted() {
+    const { startPrice, liqPx: liq0 } = this.s;
+    return Math.abs(this.liqPx - liq0) > Math.abs(startPrice - liq0) / 2;
+  }
+
+  /** Just inside the alarm: half the coin's floor away from the current liquidation price, on the danger side.
+   *  A drifted position is put back to its configured size and line first, so a crash always happens near the
+   *  configured prices. */
   crash() {
+    if (this.drifted()) {
+      this.size = this.s.size ?? 1;
+      this.liqPx = this.s.liqPx;
+    }
     const d = floorFor(this.c.coin) / 2;
     return this.setPrice(Number((this.liqPx * (this.s.side === "long" ? 1 + d : 1 - d)).toFixed(4)));
   }

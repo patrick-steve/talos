@@ -95,7 +95,15 @@ function sandbox(field: string, v: unknown): SandboxConfig {
   if (side === "long" ? startPrice <= liqPx : startPrice >= liqPx)
     fail(`${field}.startPrice`, `must be on the safe side of liqPx for a ${side}`);
   if (s.size !== undefined && !positive(s.size)) fail(`${field}.size`, `must be > 0, got ${s.size}`);
-  return { side, liqPx, startPrice, ...(s.size !== undefined && { size: s.size as number }) };
+  if (s.marginUsdc !== undefined && !positive(s.marginUsdc))
+    fail(`${field}.marginUsdc`, `must be > 0, got ${s.marginUsdc}`);
+  return {
+    side,
+    liqPx,
+    startPrice,
+    ...(s.size !== undefined && { size: s.size as number }),
+    ...(s.marginUsdc !== undefined && { marginUsdc: s.marginUsdc as number }),
+  };
 }
 
 export function loadConfig(path: string | URL = process.env.KEEPER_CONFIG ?? DEFAULT_PATH): KeeperConfig {
