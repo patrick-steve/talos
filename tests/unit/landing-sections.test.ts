@@ -58,6 +58,7 @@ const all = [
   ...copy.TRUST.columns.flatMap(([h, items]) => [h, ...items]),
   ...copy.TRUST.limits,
   ...Object.values(copy.TRY),
+  ...Object.values(copy.PATHS).flatMap((p) => [p.tag, p.body, p.cta]),
   copy.WALLETS.title,
   ...copy.ANSWERS(84, 864, 0).flat(),
   copy.FOOTER.tagline,

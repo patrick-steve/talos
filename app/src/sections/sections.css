@@ -331,7 +331,43 @@
 
 .try .cta {
   text-decoration: none;
+  margin-top: auto;
+}
+
+/* The fork at the end of the band: demo in the terminal, or straight to the dashboard. */
+.paths {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 52rem;
   margin-top: var(--space-3);
+}
+
+.path {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.path-tag {
+  font: 700 var(--step-0) / 1.3 var(--font-body);
+  color: var(--text);
+}
+
+.path p:not(.path-tag) {
+  color: var(--text-2);
+}
+
+/* The second way in stays a button but does not compete with the blue: blue marks only where Talos acts. */
+.cta.cta-quiet {
+  color: var(--text);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--text-2);
 }
 
 .try-gauge {

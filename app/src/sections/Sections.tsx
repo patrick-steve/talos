@@ -203,7 +203,7 @@ function Trust() {
 }
 
 function Try() {
-  const { title, body, caveat, cta } = copy.TRY;
+  const { title, body, caveat } = copy.TRY;
   return (
     <Scene id="test-mode" className="try band">
       {(inView) => (
@@ -213,9 +213,22 @@ function Try() {
             <h2 id="test-mode-title">{title}</h2>
             <p>{body}</p>
             <p className="caveat">{caveat}</p>
-            <a className="cta" href="/sandbox">
-              {cta}
-            </a>
+            <div className="paths">
+              <div className="path">
+                <p className="path-tag">{copy.PATHS.demo.tag}</p>
+                <p>{copy.PATHS.demo.body}</p>
+                <a className="cta" href={copy.PATHS.demo.href}>
+                  {copy.PATHS.demo.cta}
+                </a>
+              </div>
+              <div className="path">
+                <p className="path-tag">{copy.PATHS.use.tag}</p>
+                <p>{copy.PATHS.use.body}</p>
+                <a className="cta cta-quiet" href={copy.PATHS.use.href}>
+                  {copy.PATHS.use.cta}
+                </a>
+              </div>
+            </div>
           </div>
           {/* The gauge mounts in view so its three acting beats play while someone is looking. */}
           <div className="try-gauge" aria-hidden="true">
