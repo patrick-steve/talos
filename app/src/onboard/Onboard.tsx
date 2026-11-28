@@ -356,13 +356,13 @@ export function Onboard() {
                     ? [{ coin: r.coin, side: r.side, size: r.size, mark: r.mark, liqPx: r.liqPx }]
                     : [],
                 )}
-                onUse={(f) => {
+                onUse={(d) => {
                   // Fills the form below and nothing else: the alarm and caps it shows are the ones fund() signs.
-                  const r = rows.find((x) => `${x.coin}-${x.side}` === f.id);
+                  const r = rows.find((x) => `${x.coin}-${x.side}` === d.positionId);
                   if (!r) return;
                   setPick(r);
-                  setAmount(String(f.backupUsdc));
-                  setShrink(true);
+                  setAmount(String(d.backupUsdc));
+                  setShrink(d.trim);
                 }}
               />
             )}

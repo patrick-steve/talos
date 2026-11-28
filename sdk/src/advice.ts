@@ -1,6 +1,6 @@
-// F-46, the Talos Advisor's contract between the deterministic step (app/src/advisor/engine.ts) and the phrasing
-// step (keeper/src/advise.ts): the facts one position's explanation may use, their validation, and the guard that
-// every number the model states appears in those facts. Pure, so the app, the keeper and tests/unit share it.
+// F-46/F-48, the Talos Advisor's number guard: one position's facts (app/src/advisor/engine.ts), and the check that
+// every number the agent writes appears, with its unit, in the facts or in what its tools returned for that position
+// (app/src/advisor/tools.ts). Pure, so the browser, the Vercel function and tests/unit share it.
 
 export type Verdict = "survives" | "backup" | "trims" | "lost";
 
@@ -35,61 +35,6 @@ export interface Facts {
   maxPerHour: number;
 }
 
-export const MAX_POSITIONS = 10;
-const COIN = /^[A-Z0-9]{1,12}$/;
-const VERDICTS: Verdict[] = ["survives", "backup", "trims", "lost"];
-
-function num(x: unknown, what: string, max = 1e9): number {
-  if (typeof x !== "number" || !Number.isFinite(x) || x < 0 || x > max) throw new Error(`${what} must be a number`);
-  return x;
-}
-
-/** The request body as facts, rebuilt field by field: nothing the caller sends reaches the model unless it is one of
- *  these fields, and every string is an enum, a coin symbol or a fixed date. Throws on anything else. */
-export function parseFacts(body: unknown): Facts[] {
-  const list = (body as { positions?: unknown } | null)?.positions;
-  if (!Array.isArray(list) || list.length < 1 || list.length > MAX_POSITIONS)
-    throw new Error(`positions must be 1 to ${MAX_POSITIONS} items`);
-  return list.map((raw, i) => {
-    const p = (raw ?? {}) as Record<string, unknown>;
-    const coin = String(p.coin);
-    if (!COIN.test(coin)) throw new Error(`positions[${i}].coin is not a coin symbol`);
-    if (p.side !== "long" && p.side !== "short") throw new Error(`positions[${i}].side must be long or short`);
-    const o = p.oct10 as Record<string, unknown> | null | undefined;
-    let oct10: Facts["oct10"] = null;
-    if (o) {
-      if (o.date !== OCT10) throw new Error(`positions[${i}].oct10.date`);
-      if (o.bare !== "survived" && o.bare !== "liquidated") throw new Error(`positions[${i}].oct10.bare`);
-      if (!VERDICTS.includes(o.verdict as Verdict)) throw new Error(`positions[${i}].oct10.verdict`);
-      oct10 = {
-        date: OCT10,
-        movePct: num(o.movePct, "movePct", 100),
-        bare: o.bare,
-        verdict: o.verdict as Verdict,
-        backupX: num(o.backupX, "backupX", 100),
-        trimPct: TRIM_PCT,
-      };
-    }
-    return {
-      id: `${coin}-${p.side}`,
-      rank: num(p.rank, "rank", MAX_POSITIONS),
-      coin,
-      side: p.side,
-      risky: p.risky === true,
-      leverage: num(p.leverage, "leverage", 1000),
-      mark: num(p.mark, "mark"),
-      liqPx: num(p.liqPx, "liqPx"),
-      distancePct: num(p.distancePct, "distancePct", 10_000), // a short's liquidation can sit far above its mark
-      alarmPct: num(p.alarmPct, "alarmPct", 100),
-      oct10,
-      backupUsdc: num(p.backupUsdc, "backupUsdc"),
-      alarmPrice: num(p.alarmPrice, "alarmPrice"),
-      maxPerRescue: num(p.maxPerRescue, "maxPerRescue"),
-      maxPerHour: num(p.maxPerHour, "maxPerHour"),
-    };
-  });
-}
-
 export type Unit = "%" | "x" | "USDC" | "$" | "";
 
 /** Every number written in `s` with its unit, canonical: "$1,000.50" -> ["1000.5", "$"], "18.7%" -> ["18.7", "%"],
@@ -101,18 +46,31 @@ export function numbersIn(s: string): [string, Unit][] {
   ]);
 }
 
-/** Which facts each unit may state: a percent is a distance, a move or the trim; a multiple a leverage or the backup;
- *  a USDC or $ amount the backup or a cap; a $ also a price. A bare number is never allowed (the date is removed first). */
-function allowed(f: Facts): Record<Unit, Set<string>> {
-  const s = (xs: (number | undefined)[]) => new Set(xs.filter((x) => x !== undefined).map(String));
-  const usdc = [f.backupUsdc, f.maxPerRescue, f.maxPerHour];
-  return {
-    "%": s([f.distancePct, f.alarmPct, f.oct10?.movePct, f.oct10?.trimPct]),
-    x: s([f.leverage, f.oct10?.backupX]),
-    USDC: s(usdc),
-    $: s([...usdc, f.mark, f.liqPx, f.alarmPrice]),
-    "": new Set(),
+type Allowed = Record<Unit, Set<string>>;
+
+/** Which unit each result field is stated in: a percent is a distance, a move or the trim; a multiple a leverage or
+ *  the backup; a USDC amount the backup or a cap (also as $); a $ a price. Other fields give no number. */
+function unitsOf(key: string): Unit[] {
+  if (key.endsWith("Pct")) return ["%"];
+  if (key === "leverage" || key === "backupX") return ["x"];
+  if (key === "backupUsdc" || key === "maxPerRescue" || key === "maxPerHour") return ["USDC", "$"];
+  if (key === "mark" || key === "liqPx" || key === "alarmPrice") return ["$"];
+  return [];
+}
+
+/** The numbers these objects (facts, tool results) allow, by unit, from their own fields and nested objects. A bare
+ *  number is never allowed (the date is removed before the check). */
+export function allowedFrom(objects: unknown[]): Allowed {
+  const ok: Allowed = { "%": new Set(), x: new Set(), USDC: new Set(), $: new Set(), "": new Set() };
+  const walk = (o: unknown) => {
+    if (!o || typeof o !== "object") return;
+    for (const [k, v] of Object.entries(o)) {
+      if (typeof v === "number" && Number.isFinite(v)) for (const u of unitsOf(k)) ok[u].add(String(v));
+      else walk(v);
+    }
   };
+  objects.forEach(walk);
+  return ok;
 }
 
 /** Claims the product never makes (tasks/design/product-truth.md): a position is never "safe" and nothing is
@@ -120,25 +78,17 @@ function allowed(f: Facts): Record<Unit, Set<string>> {
  *  signs). Numbers are checked exactly; claims only against this list, so the prompt remains the main guard. */
 const FALSE_CLAIMS = /\bsafe\b|\bguarantee|\brisk[- ]free\b|\bTalos (?:never|won't|will not|doesn't|does not) sign/i;
 
-/** True when every number in `text` is one of its facts with the matching unit, the text makes none of the false
- *  claims above, and it is 1 to 4 sentences of plain prose. Limits: facts sharing a unit can be swapped (a 9x leverage
- *  stated as a 9x backup), and a spelled-out number ("twice") is not caught; the prompt forbids both, and the
- *  deterministic line always shows beside it. */
-export function grounded(text: string, facts: Facts): boolean {
+/** True when every number in `text` is allowed with its unit, the text makes none of the false claims above, and
+ *  it is 1 to 4 sentences of plain prose. Limits: numbers sharing a unit can be swapped (a 9x leverage stated as a 9x
+ *  backup), and a spelled-out number ("twice") is not caught; the prompt forbids both, and the engine's numbers always
+ *  show beside it. */
+export function groundedIn(text: string, ok: Allowed): boolean {
   if (FALSE_CLAIMS.test(text)) return false;
   const body = text.replace(/\b(?:Oct(?:ober)?\.? 10,? 2025|Oct(?:ober)?\.? 10)\b/g, "Oct-10");
-  const ok = allowed(facts);
   const sentences = body.split(/[.!?](?:\s|$)/).filter((x) => x.trim()).length;
   const nums = numbersIn(body.replace(/Oct-10/g, ""));
   return text.length <= 800 && sentences >= 1 && sentences <= 4 && nums.every(([n, u]) => ok[u].has(n));
 }
 
-/** The model's texts that pass the guard, by position id; the rest are dropped and that position shows no prose. */
-export function keepGrounded(texts: Record<string, string>, facts: Facts[]): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const f of facts) {
-    const t = texts[f.id];
-    if (typeof t === "string" && grounded(t, f)) out[f.id] = t.trim();
-  }
-  return out;
-}
+/** `groundedIn` against one position's facts. */
+export const grounded = (text: string, facts: Facts) => groundedIn(text, allowedFrom([facts]));

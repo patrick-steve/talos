@@ -23,13 +23,18 @@ a keeper only presses the button.
 ### Talos Advisor (Agentic)
 
 In [/app](https://run-talos.vercel.app/app) and [/sandbox](https://run-talos.vercel.app/sandbox), **Ask the advisor**
-reads your open Hyperliquid positions and ranks them by liquidation risk with Talos's own math: distance to
-liquidation, leverage, today's alarm distance from live volatility, and a replay of each position through its coin's
-worst hour of Oct 10, 2025 on the lanes engine. For each risky one it suggests a backup in USDC, the alarm price and
-the caps, with the evidence ("through Oct 10 it would have been liquidated; with a 1x backup it survives"). Claude
-(`claude-opus-5-5`, server-side on the keeper) turns those numbers into two to four plain sentences; any sentence with
-a number that isn't in the computed result with the same unit is dropped, and without Claude the ranked numbers still show. **Use this**
-fills the protect form. The advisor never signs, holds no key and never touches the rescue path: you sign.
+starts an agent: Claude (`claude-opus-5-5`, in a Vercel function) with five read-only tools over Talos's own engine.
+`get_positions` reads your open Hyperliquid positions, ranked by liquidation risk. `check_protectable` confirms the
+market has a Pyth feed. `replay_oct10` replays a position through its coin's worst hour of Oct 10, 2025 on the same
+lanes engine that decides real rescues, with a backup and optional trims. `size_backup` gives the USDC, alarm and caps
+you would sign. `draft_protection` pre-fills the protect form. Claude decides what to look at: a 1x backup liquidated, so it
+tries 2x; still liquidated, so it turns trims on. It stops once every risky position has a draft, and at most after
+8 tool calls or 20 s. Each step streams to the panel as it runs ("Replaying SOL long 9x through Oct 10, 2025 with a 1x
+backup� survived."), and the browser re-runs every call itself, so every number on screen is computed locally. Any
+sentence of Claude's with a number that no tool returned for that position is dropped. If the agent fails or runs out
+of time, the panel shows the deterministic ranking and recommendation instead. **Use this** fills the protect form.
+The agent can't sign, holds no key and never touches the keeper or the rescue path: it investigates and drafts, and
+you sign.
 
 ---
 
@@ -334,8 +339,8 @@ byte for byte. Going live is a deploy, not a rewrite:
 2. **The parked backup earns while it waits.** Most of the reserve lent on Solana (Kamino, Jupiter Lend), with an
    instant slice in plain USDC for the first rescue. The keeper pulls the rest back as the position nears its line.
    Margin parked on an exchange can't do this.
-3. **The Talos Advisor ships; the MCP server is next.** The advisor (above) already reads your account, ranks the
-   trades a crash would kill and drafts the protection you sign. Next: the same tools as an MCP server, so any trading
+3. **The Talos Advisor ships; the MCP server is next.** The advisor agent (above) already reads your account, replays
+   the trades a crash would kill and drafts the protection you sign. Next: the same five tools as an MCP server, so any trading
    agent can protect the positions it opens (_"Trading agents open positions. Talos is how they keep them alive."_).
    Then, opt-in: autonomous protection within caps the owner signs, and portfolio-wide pooling. Still never
    auto-signing, and never a chat box in front of the rescue path.

@@ -2,8 +2,8 @@
 // simulated and say so; Crash is the terminal's real devnet keeper; the last step shows what that crash did as a
 // dashboard card, from the same keeper stream. With a real wallet the same steps are /app and /dashboard.
 import { useEffect, useState } from "react";
-import type { Facts } from "../../../sdk/src/advice.js";
 import { Advisor } from "../advisor/Advisor.js";
+import type { Draft } from "../advisor/tools.js";
 import { end, links, REFUSED, type End, type Moment, type State } from "./state";
 import { CRASH_WAIT_MS, owns, progress, start, STEPS, type Step, type Tour as T } from "./walk";
 
@@ -81,7 +81,7 @@ export function Tour({ s, said, offline, busy, crash }: Props) {
   // The crash's own moment, kept as last seen: the terminal's can be cleared by another viewer's Reset.
   const [mine, setMine] = useState<Moment | null>(null);
   const [failure, setFailure] = useState("");
-  const [draft, setDraft] = useState<Facts | null>(null); // the advisor's suggestion, shown on the protect step
+  const [draft, setDraft] = useState<Draft | null>(null); // the advisor's suggestion, shown on the protect step
   const [waited, setWaited] = useState(false);
   // Follow the moment this crash opened, and only that one (state adjusted while rendering, React's pattern for
   // state derived from props: no effect, no extra render pass).
