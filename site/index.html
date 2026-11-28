@@ -738,13 +738,15 @@
   .advp dt { font-size: 12px; line-height: 16px; color: var(--muted); }
   .advp dd { margin: var(--s-1) 0 0; font: 500 16px/24px var(--font-mono); color: var(--ink); white-space: nowrap; }
   .advp__sim { margin: calc(var(--s-2) * -1) 0 0; font: 500 12px/16px var(--font-mono); color: var(--muted); }
+  .advp__ai { margin: 0; font: 400 15px/24px var(--font-text); color: var(--ink); max-width: 62ch; padding-left: var(--s-3); border-left: 2px solid var(--line); }
+  .advp__tag { display: block; margin-top: var(--s-1); font: 500 12px/16px var(--font-mono); color: var(--muted); }
   .advp__use { justify-self: start; display: inline-flex; align-items: center; gap: var(--s-1); min-height: 40px; padding: 0 var(--s-4); border-radius: 8px; border: 1px dashed #3a3a3a; color: var(--muted); font-weight: 600; font-size: 14px; }
   .advp__use i { font-style: normal; font-weight: 400; }
   @media (max-width: 1023px) { .advs > * { grid-column: 1 / -1; } }
   @media (min-width: 640px) and (max-width: 1023px) { #advisor { --h: 2; } }
   @media (max-width: 639px) { #hub .why > li:nth-child(3), #start .mo-pc__step:not(:nth-child(2)) > p { display: none; } }
   #home > .wrap { padding-bottom: var(--s-10); }
-  @media (max-width: 639px) { #hub, #advisor, #proof, #try, #next { --hm: 2; } .close-btns { align-self: stretch; } .close-btns .btn { white-space: normal; } .advp { padding: var(--s-5); } .advs__layers div { grid-template-columns: 1fr; gap: 0; } .advs__go .btn { width: 100%; justify-content: center; } }
+  @media (max-width: 639px) { #hub, #advisor, #proof, #try, #next { --hm: 2; } .close-btns { align-self: stretch; } .close-btns .btn { white-space: normal; } .advp { padding: var(--s-5); } .advp__ai { font-size: 14px; line-height: 22px; } .advp li { gap: var(--s-3); } .advs__layers div { grid-template-columns: 1fr; gap: 0; } .advs__go .btn { width: 100%; justify-content: center; } }
 </style>
 <style>
   /* ================================================================ section seams (F-35, the user's ask): one recurring hand-over.
@@ -1022,9 +1024,9 @@
         </dl>
         <div class="advs__go"><a class="btn btn--primary" href="/sandbox">Try it in the sandbox<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><span>No wallet needed</span></div>
       </div>
-      <!-- F-46's panel (app/src/advisor/Advisor.tsx), ready state, numbers only (no Claude sentence is quoted: none is live yet). Numbers: engine.ts rank() + evidence() on the sandbox's
+      <!-- F-46's panel (app/src/advisor/Advisor.tsx), ready state. The quote is an excerpt of one real /api/advise answer from production on Nov 28 2026 for this position (wording varies per call). Numbers: engine.ts rank() + evidence() on the sandbox's
            test position at its reset price (1 SOL long, mark $192, liquidation $175, SOL's 1.4% alarm floor), Nov 28 2026. -->
-      <div class="span-6 start-7 lw-card advp ui" role="img" aria-label="The Talos Advisor on the sandbox's test position: rank 1, SOL long at 9x, protect this. 8.9% from liquidation against a 1.4% alarm distance. In a simulated replay of the worst hour of Oct 10, 2025, an 18.8% move, it would have been liquidated; with a 1x backup it survives. Suggested: a 22 USDC backup, alarm at $177.485, at most 22 USDC per rescue and 22.5 USDC per hour.">
+      <div class="span-6 start-7 lw-card advp ui" role="img" aria-label="The Talos Advisor on the sandbox's test position: rank 1, SOL long at 9x, protect this. 8.9% from liquidation against a 1.4% alarm distance. In a simulated replay of the worst hour of Oct 10, 2025, an 18.8% move, it would have been liquidated; with a 1x backup it survives. Suggested: a 22 USDC backup, alarm at $177.485, at most 22 USDC per rescue and 22.5 USDC per hour. An example of Claude's explanation, numbers checked: Your SOL long at 9x leverage has a mark of $192 and a liquidation price of $175, which leaves 8.9% of room. ... you decide and sign.">
         <div class="advp__h" aria-hidden="true"><b>Talos Advisor</b><span class="chip">reads and suggests, never signs</span></div>
         <p class="advp__src" aria-hidden="true">/sandbox · test position at its reset price · alarm at SOL's 1.4% floor</p>
         <ol aria-hidden="true">
@@ -1032,6 +1034,7 @@
             <div class="advp__row">1. SOL long <span class="chip chip--risk">protect this</span><span class="advp__lev">9x</span></div>
             <p class="advp__ev">8.9% from liquidation, 1.4% is the alarm distance today. Through the worst hour of Oct 10, 2025 (a move of 18.8%) it would have been liquidated; with a 1x backup it survives.</p>
             <p class="advp__sim">Oct 10 replay: a simulation on real prices.</p>
+            <p class="advp__ai">&ldquo;Your SOL long at 9x leverage has a mark of $192 and a liquidation price of $175, which leaves 8.9% of room. &hellip; you decide and sign.&rdquo; <span class="advp__tag">Example from Claude, numbers checked</span></p>
             <dl>
               <div><dt>Backup</dt><dd>22 USDC</dd></div>
               <div><dt>Alarm</dt><dd>$177.485</dd></div>
