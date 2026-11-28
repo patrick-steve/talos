@@ -115,10 +115,17 @@ function allowed(f: Facts): Record<Unit, Set<string>> {
   };
 }
 
-/** True when every number in `text` is one of its facts with the matching unit, and the text is 1 to 4 sentences of
- *  plain prose. Limits: facts sharing a unit can be swapped (a 9x leverage stated as a 9x backup), and a spelled-out
- *  number ("twice") is not caught; the prompt forbids both, and the deterministic line always shows beside it. */
+/** Claims the product never makes (tasks/design/product-truth.md): a position is never "safe" and nothing is
+ *  guaranteed, and the keeper does sign rescues within the caps, so "Talos never signs" is false (the advisor never
+ *  signs). Numbers are checked exactly; claims only against this list, so the prompt remains the main guard. */
+const FALSE_CLAIMS = /\bsafe\b|\bguarantee|\brisk[- ]free\b|\bTalos (?:never|won't|will not|doesn't|does not) sign/i;
+
+/** True when every number in `text` is one of its facts with the matching unit, the text makes none of the false
+ *  claims above, and it is 1 to 4 sentences of plain prose. Limits: facts sharing a unit can be swapped (a 9x leverage
+ *  stated as a 9x backup), and a spelled-out number ("twice") is not caught; the prompt forbids both, and the
+ *  deterministic line always shows beside it. */
 export function grounded(text: string, facts: Facts): boolean {
+  if (FALSE_CLAIMS.test(text)) return false;
   const body = text.replace(/\b(?:Oct(?:ober)?\.? 10,? 2025|Oct(?:ober)?\.? 10)\b/g, "Oct-10");
   const ok = allowed(facts);
   const sentences = body.split(/[.!?](?:\s|$)/).filter((x) => x.trim()).length;
