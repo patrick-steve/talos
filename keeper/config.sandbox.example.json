@@ -9,7 +9,7 @@
       "owner": "<reserve owner pubkey on devnet>",
       "hlUser": "0x<perps TESTNET address that receives the rescue, 40 hex>",
       "coin": "SOL",
-      "sandbox": { "side": "long", "liqPx": 60, "startPrice": 75 }
+      "sandbox": { "side": "long", "liqPx": 175, "startPrice": 192, "marginUsdc": 100 }
     }
   ]
 }
