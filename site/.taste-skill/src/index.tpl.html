@@ -739,14 +739,14 @@
   .advp dl div { padding: var(--s-3); border-radius: 10px; background: #111; border: 1px solid var(--line); }
   .advp dt { font-size: 12px; line-height: 16px; color: var(--muted); }
   .advp dd { margin: var(--s-1) 0 0; font: 500 16px/24px var(--font-mono); color: var(--ink); white-space: nowrap; }
-  .advp__sim { margin: calc(var(--s-2) * -1) 0 0; font: 500 12px/16px var(--font-mono); color: var(--muted); }
+  .advp__sim { display: block; font: italic 500 11px/16px var(--font-mono); color: var(--muted); }
   .advp__use { justify-self: start; display: inline-flex; align-items: center; gap: var(--s-1); min-height: 40px; padding: 0 var(--s-4); border-radius: 8px; border: 1px dashed #3a3a3a; color: var(--muted); font-weight: 600; font-size: 14px; }
   .advp__use i { font-style: normal; font-weight: 400; }
   @media (max-width: 1023px) { .advs > * { grid-column: 1 / -1; } }
   @media (min-width: 640px) and (max-width: 1023px) { #advisor { --h: 2; } }
   @media (max-width: 639px) { #hub .why > li:nth-child(3), #start .mo-pc__step:not(:nth-child(2)) > p { display: none; } }
   #home > .wrap { padding-bottom: var(--s-10); }
-  @media (max-width: 639px) { #hub, #advisor, #proof, #try, #next { --hm: 2; } .close-btns { align-self: stretch; } .close-btns .btn { white-space: normal; } .advp { padding: var(--s-5); } .advp__trail { gap: var(--s-1); } .advp__rec { gap: var(--s-3); } .advs__layers div { grid-template-columns: 1fr; gap: 0; } .advs__go .btn { width: 100%; justify-content: center; } }
+  @media (max-width: 639px) { #hub, #advisor, #proof, #try, #next { --hm: 2; } .close-btns { align-self: stretch; } .close-btns .btn { white-space: normal; } .advp { padding: var(--s-5); } .advp__h .chip { white-space: normal; } .advp__trail { gap: var(--s-1); } .advp__rec { gap: var(--s-3); } .advs__layers div { grid-template-columns: 1fr; gap: 0; } .advs__go .btn { width: 100%; justify-content: center; } }
 </style>
 <style>
   /* ================================================================ section seams (F-35, the user's ask): one recurring hand-over.
@@ -1016,7 +1016,7 @@
     <div class="wrap grid advs">
       <div class="span-6 advs__text">
         <h2 id="advisor-h">Which trade needs a backup? Ask the advisor.</h2>
-        <p class="t-lead">The Talos Advisor is an agent with read-only tools. It reads your Hyperliquid SOL, BTC and ETH positions, replays the ones at risk through the worst hour of Oct 10, 2025 with a backup to see if they survive, and drafts the protection.</p>
+        <p class="t-lead">The Talos Advisor is an agent with read-only tools. It reads your Hyperliquid SOL, BTC and ETH positions, replays the ones at risk with a backup through a simulation of the worst hour of Oct 10, 2025, and drafts the protection.</p>
         <p class="advs__trust">It investigates and drafts. You sign. It never touches your money.</p>
         <dl class="advs__layers">
           <div><dt>Advisor</dt><dd>Investigates your positions with read-only tools and drafts the backup. It can't sign or move money.</dd></div>
@@ -1026,19 +1026,18 @@
       </div>
       <!-- F-48's agent panel (app/src/advisor/Advisor.tsx + tools.ts), done state: one real production run, 2026-11-28T15:17:18Z,
            on the sandbox's test position at its reset price (1 SOL long, mark $192, liquidation $175), sent by the F-48 session.
-           Each trail line is tools.ts stepLine(), written by code from the tool's own result, never by the model. Claude chose
+           Trimmed: the panel's engine evidence line, its "Agent's draft" line and Claude's reason are left out. Each trail line is tools.ts stepLine(), written by code from the tool's own result, never by the model. Claude chose
            the calls; the replay and the check were asked in one turn and the replay streamed first. The alarm follows live SOL
            volatility at ask time. -->
-      <div class="span-6 start-7 lw-card advp ui" role="img" aria-label="The Talos Advisor agent on the sandbox's test position, one real run. Step 1: reading your open positions, 1 found, 1 at risk. Step 2: replaying SOL long 9x through Oct 10, 2025 with a 1x backup, a simulation on real prices: survived. Step 3: checking SOL can be protected: yes, it has a Pyth feed and an Oct 10 replay. Step 4: drafting the protection for SOL long, a 22 USDC backup; nothing is signed. The draft: SOL long at 9x, protect this, a 22 USDC backup, alarm at $177.48, at most 22 USDC per rescue and 22.5 USDC per hour.">
+      <div class="span-6 start-7 lw-card advp ui" role="img" aria-label="The Talos Advisor, an agent that reads and drafts and never signs, on the sandbox's test position: one real run, Nov 28. Step 1: reading your open positions, 1 found, 1 at risk. Step 2: replaying SOL long 9x through Oct 10, 2025 with a 1x backup, a simulation on real prices: survived. Step 3: checking SOL can be protected: yes, it has a Pyth feed and an Oct 10 replay. Step 4: drafting the protection for SOL long, a 22 USDC backup; nothing is signed. The draft, ranked 1: SOL long at 9x, protect this, a 22 USDC backup, alarm at $177.48, at most 22 USDC per rescue and 22.5 USDC per hour. You can use it in the sandbox.">
         <div class="advp__h" aria-hidden="true"><b>Talos Advisor</b><span class="chip">an agent: reads and drafts, never signs</span></div>
         <p class="advp__src" aria-hidden="true">/sandbox · test position at its reset price · one real run, Nov 28</p>
         <ol class="advp__trail" aria-hidden="true">
           <li>Reading your open positions&hellip; 1 found, 1 at risk.</li>
-          <li>Replaying SOL long 9x through Oct 10, 2025 with a 1x backup&hellip; survived.</li>
+          <li>Replaying SOL long 9x through Oct 10, 2025 with a 1x backup&hellip; survived.<i class="advp__sim">Oct 10 replay: a simulation on real prices.</i></li>
           <li>Checking SOL can be protected&hellip; yes, it has a Pyth feed and an Oct 10 replay.</li>
           <li>Drafting the protection for SOL long: 22 USDC backup. Nothing is signed.</li>
         </ol>
-        <p class="advp__sim" aria-hidden="true">Oct 10 replay: a simulation on real prices.</p>
         <div class="advp__rec" aria-hidden="true">
           <div class="advp__row">1. SOL long <span class="chip chip--risk">protect this</span><span class="advp__lev">9x</span></div>
           <dl>
