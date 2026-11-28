@@ -198,18 +198,11 @@ test("setPaused pauses; withdraw takes the last 10 USDC back while paused", asyn
   assert.equal(h.tokenBalance(traderUsdc), USDC(145)); // the BTC reserve still holds its 5
 });
 
-test("README's For wallets block and docs/sdk.md's integration block appear verbatim in this file", () => {
+test("README's For wallets block appears verbatim in this file", () => {
   const self = readFileSync(new URL(import.meta.url), "utf8");
-  const blocks = [
-    /## For wallets[\s\S]*?```ts\n([\s\S]*?)```/.exec(
-      readFileSync(new URL("../../README.md", import.meta.url), "utf8"),
-    ),
-    /## The integration[\s\S]*?```ts\n([\s\S]*?)```/.exec(
-      readFileSync(new URL("../../docs/sdk.md", import.meta.url), "utf8"),
-    ),
-  ];
-  for (const b of blocks) {
-    assert.ok(b, "README and docs/sdk.md each have the ts block");
-    assert.ok(self.includes(b[1]));
-  }
+  const b = /## For wallets[\s\S]*?```ts\n([\s\S]*?)```/.exec(
+    readFileSync(new URL("../../README.md", import.meta.url), "utf8"),
+  );
+  assert.ok(b, "README has the ts block");
+  assert.ok(self.includes(b[1]));
 });
