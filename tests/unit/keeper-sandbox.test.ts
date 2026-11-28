@@ -192,7 +192,8 @@ test("config: sandbox needs cluster devnet and testnetHl; bad fields fail; genes
   const good = { ...example, positions: [{ ...example.positions[0], owner: OWNER, hlUser: HL_USER }] };
   const cfg = loadConfig(write(good));
   assert.equal(cfg.cluster, "devnet");
-  assert.deepEqual(cfg.positions[0].sandbox, LONG);
+  // The example ships realistic SOL numbers (the film and the landing show SOL near $192).
+  assert.deepEqual(cfg.positions[0].sandbox, { side: "long", liqPx: 175, startPrice: 192, marginUsdc: 100 });
   assert.deepEqual(loadConfig(write(sb({ size: 2 }))).positions[0].sandbox, { ...LONG, size: 2 });
   // marginUsdc reaches the position (it used to be dropped here, so every credit used the 10 USDC default).
   assert.deepEqual(loadConfig(write(sb({ marginUsdc: 100 }))).positions[0].sandbox, { ...LONG, marginUsdc: 100 });
