@@ -132,6 +132,22 @@ export const TRY = {
   cta: "Open the crash button",
 };
 
+/** The two ways off the landing: a demo in the terminal, or straight to the dashboard to use Talos. */
+export const PATHS = {
+  demo: {
+    tag: "Want a demo?",
+    body: "Open the Talos terminal: a test position on devnet with the crash button. Nothing to connect.",
+    cta: "Go to the terminal demo",
+    href: "/sandbox",
+  },
+  use: {
+    tag: "Ready to use Talos?",
+    body: "Go straight to the dashboard: connect your wallet, add the backup and watch your position.",
+    cta: "Go to the dashboard",
+    href: "/dashboard",
+  },
+} as const;
+
 export const WALLETS = {
   title: "Any Solana wallet can add Talos to a position in about 10 lines.",
   body: "protect() builds one signature that creates the reserve, deposits the backup and sets the alarm; onRescue() tells you when a rescue lands. Add shrink: true to turn on the cut.",

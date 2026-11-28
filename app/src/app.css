@@ -83,6 +83,46 @@ main,
   font: var(--step-1) / 1 var(--font-display);
 }
 
+.masthead-paths {
+  margin-left: auto;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.masthead-paths a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+  font-size: var(--step--1);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.masthead-paths a:hover {
+  border-color: var(--text-2);
+}
+
+.masthead-paths a.mp-use {
+  border-color: var(--text-2);
+  font-weight: 700;
+}
+
+.mp-label {
+  color: var(--text-2);
+  font: var(--step--1) / 1 var(--font-mono);
+  font-weight: 400;
+}
+
+@media (max-width: 30rem) {
+  .mp-label {
+    display: none;
+  }
+}
+
 .masthead-note {
   margin-left: auto;
   color: var(--text-2);
