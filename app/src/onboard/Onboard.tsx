@@ -356,7 +356,6 @@ export function Onboard() {
                     ? [{ coin: r.coin, side: r.side, size: r.size, mark: r.mark, liqPx: r.liqPx }]
                     : [],
                 )}
-                keeperUrl={KEEPER_URL}
                 onUse={(f) => {
                   // Fills the form below and nothing else: the alarm and caps it shows are the ones fund() signs.
                   const r = rows.find((x) => `${x.coin}-${x.side}` === f.id);

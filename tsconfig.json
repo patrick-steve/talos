@@ -11,6 +11,6 @@
     "types": ["node"],
     "paths": { "@talos/sdk": ["./sdk/src/index.ts"] }
   },
-  "include": ["sdk/src", "keeper/src", "scripts/src", "sim", "tests"],
+  "include": ["sdk/src", "keeper/src", "scripts/src", "sim", "tests", "deploy/api"],
   "exclude": ["node_modules", "sim/out", "sim/jupiter-cpi"]
 }

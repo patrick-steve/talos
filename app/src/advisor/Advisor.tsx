@@ -3,7 +3,7 @@
 // it arrives. "Use this" only hands the suggestion to the page's own protect form: the trader still signs.
 import { useEffect, useRef, useState } from "react";
 import type { Facts } from "../../../sdk/src/advice.js";
-import { explain, sigmas } from "./api.js";
+import { ADVISE_URL, explain, sigmas } from "./api.js";
 import { evidence, rank, type Open, type Stress } from "./engine.js";
 import "./advisor.css";
 
@@ -18,11 +18,10 @@ type View =
 
 interface Props {
   positions: Open[];
-  keeperUrl: string;
   onUse: (f: Facts) => void;
 }
 
-export function Advisor({ positions, keeperUrl, onUse }: Props) {
+export function Advisor({ positions, onUse }: Props) {
   const [view, setView] = useState<View>({ kind: "idle" });
   const abort = useRef<AbortController | null>(null);
   // Another set of positions (a refresh, a trim, another account) makes the old answer stale: back to the button.
@@ -50,7 +49,7 @@ export function Advisor({ positions, keeperUrl, onUse }: Props) {
       const facts = rank(positions, sigma, stress as Stress);
       setView({ kind: "ready", facts, texts: null });
       if (!facts.length) return;
-      const texts = await explain(keeperUrl, facts, ac.signal);
+      const texts = await explain(ADVISE_URL, facts, ac.signal);
       if (!ac.signal.aborted) setView({ kind: "ready", facts, texts });
     } catch {
       // The replay data didn't load (a stale chunk after a deploy, the network): say so and offer the button again.
@@ -100,7 +99,7 @@ export function Advisor({ positions, keeperUrl, onUse }: Props) {
                   {f.rank}. {f.coin} {f.side}
                 </b>
                 <span className={f.risky ? "tm-chip adv-risky" : "tm-chip"}>
-                  {f.risky ? "protect this" : "looks safe"}
+                  {f.risky ? "protect this" : "no backup needed in the replay"}
                 </span>
                 <span className="ob-muted">{f.leverage}x</span>
               </div>

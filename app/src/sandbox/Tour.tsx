@@ -4,7 +4,6 @@
 import { useEffect, useState } from "react";
 import type { Facts } from "../../../sdk/src/advice.js";
 import { Advisor } from "../advisor/Advisor.js";
-import { KEEPER_URL } from "./keeper";
 import { end, links, REFUSED, type End, type Moment, type State } from "./state";
 import { CRASH_WAIT_MS, owns, progress, start, STEPS, type Step, type Tour as T } from "./walk";
 
@@ -172,7 +171,6 @@ export function Tour({ s, said, offline, busy, crash }: Props) {
               <Advisor
                 // The test position is 1 SOL long (keeper config); s.size is what is left of it after trims.
                 positions={[{ coin: s.coin ?? "SOL", side: "long", size: s.size, mark: s.price, liqPx: s.liqPx }]}
-                keeperUrl={KEEPER_URL}
                 onUse={(f) => {
                   setDraft(f);
                   setT((x) => ({ ...x, advised: true }));
