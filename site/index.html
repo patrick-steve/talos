@@ -732,7 +732,6 @@
   .advp__trail li::before { content: counter(st); position: absolute; left: 0; top: 2px; width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line); font-size: 10px; line-height: 14px; text-align: center; color: var(--muted); }
   .advp__trail li:last-child { color: var(--ink); }
   .advp__rec { display: grid; gap: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--line); }
-  .advp [data-ph] { color: var(--amber); border-bottom: 1px dashed currentColor; }
   .advp__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); font: 600 18px/28px var(--font-display); color: var(--ink); }
   .advp__row .chip--risk { color: var(--amber); background: rgb(255 176 86 / .12); }
   .advp__lev { font: 500 14px/20px var(--font-mono); color: var(--muted); }
@@ -747,7 +746,7 @@
   @media (min-width: 640px) and (max-width: 1023px) { #advisor { --h: 2; } }
   @media (max-width: 639px) { #hub .why > li:nth-child(3), #start .mo-pc__step:not(:nth-child(2)) > p { display: none; } }
   #home > .wrap { padding-bottom: var(--s-10); }
-  @media (max-width: 639px) { #hub, #advisor, #proof, #try, #next { --hm: 2; } .close-btns { align-self: stretch; } .close-btns .btn { white-space: normal; } .advp { padding: var(--s-5); } .advs__layers div { grid-template-columns: 1fr; gap: 0; } .advs__go .btn { width: 100%; justify-content: center; } }
+  @media (max-width: 639px) { #hub, #advisor, #proof, #try, #next { --hm: 2; } .close-btns { align-self: stretch; } .close-btns .btn { white-space: normal; } .advp { padding: var(--s-5); } .advp__trail { gap: var(--s-1); } .advp__rec { gap: var(--s-3); } .advs__layers div { grid-template-columns: 1fr; gap: 0; } .advs__go .btn { width: 100%; justify-content: center; } }
 </style>
 <style>
   /* ================================================================ section seams (F-35, the user's ask): one recurring hand-over.
@@ -1017,7 +1016,7 @@
     <div class="wrap grid advs">
       <div class="span-6 advs__text">
         <h2 id="advisor-h">Which trade needs a backup? Ask the advisor.</h2>
-        <p class="t-lead">The Talos Advisor is an agent with read-only tools. It reads your Hyperliquid SOL, BTC and ETH positions, replays the ones at risk through the worst hour of Oct 10, 2025 with different backups, and drafts the protection.</p>
+        <p class="t-lead">The Talos Advisor is an agent with read-only tools. It reads your Hyperliquid SOL, BTC and ETH positions, replays the ones at risk through the worst hour of Oct 10, 2025 with a backup to see if they survive, and drafts the protection.</p>
         <p class="advs__trust">It investigates and drafts. You sign. It never touches your money.</p>
         <dl class="advs__layers">
           <div><dt>Advisor</dt><dd>Investigates your positions with read-only tools and drafts the backup. It can't sign or move money.</dd></div>
@@ -1025,28 +1024,28 @@
         </dl>
         <div class="advs__go"><a class="btn btn--primary" href="/sandbox">Try it in the sandbox<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><span>No wallet needed</span></div>
       </div>
-      <!-- F-48's agent panel (app/src/advisor/Advisor.tsx + tools.ts), done state, on the sandbox's test position at its reset price
-           (1 SOL long, mark $192, liquidation $175, SOL's 1.4% alarm floor). Each trail line is tools.ts stepLine(), written by code
-           from the tool's own result, never by the model. F-49 PLACEHOLDERS: every [data-ph] is filled from one real production run
-           sent by the F-48 session; scripts/build-web.sh refuses to build while any data-ph is left. -->
-      <div class="span-6 start-7 lw-card advp ui" role="img" aria-label="[data-ph] The Talos Advisor investigating the sandbox's test position, SOL long at 9x, with read-only tools, then drafting the protection. Nothing is signed.">
-        <div class="advp__h" aria-hidden="true"><b>Talos Advisor</b><span class="chip">investigates and drafts, never signs</span></div>
-        <p class="advp__src" aria-hidden="true">/sandbox · test position at its reset price · alarm at SOL's 1.4% floor</p>
+      <!-- F-48's agent panel (app/src/advisor/Advisor.tsx + tools.ts), done state: one real production run, 2026-11-28T15:17:18Z,
+           on the sandbox's test position at its reset price (1 SOL long, mark $192, liquidation $175), sent by the F-48 session.
+           Each trail line is tools.ts stepLine(), written by code from the tool's own result, never by the model. Claude chose
+           the calls; the replay and the check were asked in one turn and the replay streamed first. The alarm follows live SOL
+           volatility at ask time. -->
+      <div class="span-6 start-7 lw-card advp ui" role="img" aria-label="The Talos Advisor agent on the sandbox's test position, one real run. Step 1: reading your open positions, 1 found, 1 at risk. Step 2: replaying SOL long 9x through Oct 10, 2025 with a 1x backup, a simulation on real prices: survived. Step 3: checking SOL can be protected: yes, it has a Pyth feed and an Oct 10 replay. Step 4: drafting the protection for SOL long, a 22 USDC backup; nothing is signed. The draft: SOL long at 9x, protect this, a 22 USDC backup, alarm at $177.48, at most 22 USDC per rescue and 22.5 USDC per hour.">
+        <div class="advp__h" aria-hidden="true"><b>Talos Advisor</b><span class="chip">an agent: reads and drafts, never signs</span></div>
+        <p class="advp__src" aria-hidden="true">/sandbox · test position at its reset price · one real run, Nov 28</p>
         <ol class="advp__trail" aria-hidden="true">
-          <li>Reading your open positions&hellip; <span data-ph>n found, n at risk</span>.</li>
-          <li>Replaying SOL long 9x through Oct 10, 2025 with <span data-ph>no backup</span>&hellip; <span data-ph>result</span>.</li>
-          <li>Replaying SOL long 9x through Oct 10, 2025 with <span data-ph>a 1x backup</span>&hellip; <span data-ph>result</span>.</li>
-          <li>Sizing a <span data-ph>1x</span> backup for SOL long&hellip; <span data-ph>USDC</span>, alarm at <span data-ph>$</span>.</li>
-          <li>Drafting the protection for SOL long: <span data-ph>USDC</span> backup. Nothing is signed.</li>
+          <li>Reading your open positions&hellip; 1 found, 1 at risk.</li>
+          <li>Replaying SOL long 9x through Oct 10, 2025 with a 1x backup&hellip; survived.</li>
+          <li>Checking SOL can be protected&hellip; yes, it has a Pyth feed and an Oct 10 replay.</li>
+          <li>Drafting the protection for SOL long: 22 USDC backup. Nothing is signed.</li>
         </ol>
-        <p class="advp__sim" aria-hidden="true">Oct 10 replays: simulations on real prices.</p>
+        <p class="advp__sim" aria-hidden="true">Oct 10 replay: a simulation on real prices.</p>
         <div class="advp__rec" aria-hidden="true">
-          <div class="advp__row">SOL long <span class="chip chip--risk">protect this</span><span class="advp__lev">9x</span></div>
+          <div class="advp__row">1. SOL long <span class="chip chip--risk">protect this</span><span class="advp__lev">9x</span></div>
           <dl>
-            <div><dt>Backup</dt><dd data-ph>USDC</dd></div>
-            <div><dt>Alarm</dt><dd data-ph>$</dd></div>
-            <div><dt>Most per rescue</dt><dd data-ph>USDC</dd></div>
-            <div><dt>Most per hour</dt><dd data-ph>USDC</dd></div>
+            <div><dt>Backup</dt><dd>22 USDC</dd></div>
+            <div><dt>Alarm</dt><dd>$177.48</dd></div>
+            <div><dt>Most per rescue</dt><dd>22 USDC</dd></div>
+            <div><dt>Most per hour</dt><dd>22.5 USDC</dd></div>
           </dl>
           <span class="advp__use">Use this <i>&middot; in the sandbox</i></span>
         </div>
