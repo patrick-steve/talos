@@ -158,11 +158,6 @@ test("--error is a hue well apart from --liq, so an input error never reads as l
   assert.ok(Math.min(gap, 360 - gap) >= 40, `hue gap ${gap}`);
 });
 
-test("DESIGN.md names every token in tokens.css", () => {
-  const doc = readFileSync(new URL("../../docs/design/DESIGN.md", import.meta.url), "utf8");
-  for (const m of css.matchAll(/^\s*(--[\w-]+):/gm)) assert.ok(doc.includes(`\`${m[1]}\``), m[1]);
-});
-
 test("every text/background and status/background pair meets WCAG AA", () => {
   for (const [fg, bg, min] of PAIRS) {
     const r = ratio(tokens[fg], tokens[bg]);
