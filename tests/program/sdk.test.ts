@@ -1,4 +1,4 @@
-// The README's "For wallets" snippet, run verbatim in LiteSVM against Circle's mainnet CCTP V2 programs:
+// The README's "SDK" snippet, run verbatim in LiteSVM against Circle's mainnet CCTP V2 programs:
 // protect() -> wallet signs -> getReserve() -> a rescue fires -> onRescue() hears it -> setPaused() / withdraw().
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -46,7 +46,7 @@ const keeper = keeperKey.publicKey;
 const notices: RescueNotice[] = [];
 const notify = (r: RescueNotice) => notices.push(r);
 
-// ---- README "For wallets", verbatim ----
+// ---- README "SDK", verbatim ----
 import { Transaction } from "@solana/web3.js";
 import { onRescue, protect } from "@talos/sdk";
 
