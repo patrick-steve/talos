@@ -17,7 +17,8 @@
 <meta name="page-type" content="software">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,400..700&family=Geist+Mono:wght@400..500&display=swap" rel="stylesheet">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,400..700&family=Geist+Mono:wght@400..500&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,400..700&family=Geist+Mono:wght@400..500&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="assets/system.css">
 <link rel="stylesheet" href="assets/ui/cards.css">
 <link rel="stylesheet" href="assets/motion/motion.css">
@@ -27,9 +28,9 @@
 <style>
 :root {
   --p-bg: #070b17; --p-surface: #0d1429; --p-ink: #eef2fa; --p-muted: #9aa6bd;
-  --p-accent: #2f6bff; --p-accent-ink: #ffffff; --p-action: #2f6bff; --p-action-ink: #ffffff;
+  --p-accent: #2d69fc; --p-accent-ink: #ffffff; --p-action: #2d69fc; --p-action-ink: #ffffff;
   --p-inv-bg: #eef2fa; --p-inv-surface: #dbdfe8; --p-inv-ink: #070b17; --p-inv-muted: #535864;
-  --p-inv-accent: #2f6bff; --p-inv-accent-ink: #ffffff; --p-inv-action: #2f6bff; --p-inv-action-ink: #ffffff;
+  --p-inv-accent: #2d69fc; --p-inv-accent-ink: #ffffff; --p-inv-action: #2d69fc; --p-inv-action-ink: #ffffff;
   --font-display: "Mona Sans", system-ui, sans-serif;
   --font-text: "Mona Sans", system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -378,7 +379,7 @@
   /* the page below the story: flat black */
   #solana, #moves, #try, #proof, #faq, footer.closing {
     --bg: #000; --surface: #181818; --ink: #eef2fa; --muted: #ababab; --line: #272727; --line-strong: #313131;
-    --blue: #4c7dff; --blue-2: #a9c1ff; --action: #2f6bff; --action-ink: #fff; --accent: #4c7dff;
+    --blue: #4c7dff; --blue-2: #a9c1ff; --action: #2d69fc; --action-ink: #fff; --accent: #4c7dff;
     background: #000; color: var(--ink); }
   #solana::before, #moves::before, #proof::before { display: none; }
   .lw-card { border-radius: 16px; background: #181818; border: 1px solid #272727; }
@@ -478,7 +479,7 @@
   footer.closing .closing__cta > .btn { flex: none; }
   footer.closing ul.close-risk { display: flex; flex-direction: row; }
   footer.closing.g2m { height: auto; min-height: 100vh; min-height: 100svh; }
-  footer.closing.g2m > .wrap { display: flex; flex-direction: column; gap: var(--s-9); height: auto; }
+  footer.closing.g2m > .wrap { display: flex; flex-direction: column; gap: var(--s-6); height: auto; }
   .close-risk { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-6); margin: var(--s-5) 0 0; padding: 0; list-style: none; font-size: 14px; line-height: 20px; color: var(--muted); }
   .close-risk li { display: inline-flex; align-items: center; gap: var(--s-2); }
   .close-risk .ph { color: var(--green); width: 16px; height: 16px; }
@@ -490,7 +491,7 @@
      route or a check, grey dashed is roadmap. Sizes on the 12/14/16/18/20/24/30/36/48/60 steps, spacing on the scale. */
   #home, #hub, #start, #rescue, #build, #next {
     --bg: #000; --surface: #181818; --ink: #eef2fa; --muted: #ababab; --line: #272727; --line-strong: #313131;
-    --blue: #4c7dff; --blue-2: #a9c1ff; --action: #2f6bff; --action-ink: #fff; --accent: #4c7dff;
+    --blue: #4c7dff; --blue-2: #a9c1ff; --action: #2d69fc; --action-ink: #fff; --accent: #4c7dff;
     background: #000; color: var(--ink); }
   .chip--road { background: transparent; border: 1px dashed #3a3a3a; color: var(--muted); }
 
@@ -586,7 +587,7 @@
   .tg { display: inline-block; width: 32px; height: 18px; border-radius: 999px; background: #3a3a3a; position: relative; vertical-align: middle; }
   .tg::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: #d0d0d0; }
   .tg.on { background: var(--green); } .tg.on::after { left: 17px; background: #fff; }
-  .win__b { display: block; margin-top: var(--s-4); padding: var(--s-3); border-radius: 8px; background: var(--blue); color: #fff; text-align: center; font: 600 16px/24px var(--font-text); }
+  .win__b { display: block; margin-top: var(--s-4); padding: var(--s-3); border-radius: 8px; background: var(--action); color: #fff; text-align: center; font: 600 16px/24px var(--font-text); }
   .amt { display: flex; align-items: baseline; gap: var(--s-2); margin-bottom: var(--s-3); padding-bottom: var(--s-2); border-bottom: 2px solid var(--blue); }
   .amt .mono { font-size: 36px; line-height: 40px; color: var(--ink); } .amt span:last-child { color: var(--muted); }
   /* at rest (static rows, phones, reduced motion) each drawn screen keeps its key rows, so it fits its row */
@@ -705,10 +706,45 @@
   @media (max-width: 639px) { #faq .section-head .t-lead { display: none; } .rmc__viz { height: 112px; margin-bottom: 0; } .rmc { padding: var(--s-5); gap: var(--s-2); } .rm { margin-top: var(--s-5); } }
 
   /* the close: two actions */
-  .close-btns { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; align-self: end; }
+  .close-btns { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; align-self: start; }
   footer.closing .close-btns .btn { width: auto; flex: none; }
   footer.closing .closing__cta h2 { font-size: clamp(36px, 4vw + 12px, 72px); }
   @media (max-width: 639px) { .close-btns { flex-direction: column; align-items: stretch; } .close-btns .btn { justify-content: center; } footer.closing ul.close-risk { flex-direction: column; } }
+
+  /* F-47, the advisor: F-46's own panel (app/src/advisor/Advisor.tsx) as live HTML, its real output for the sandbox position */
+  .advs { align-items: start; row-gap: var(--s-6); }
+  .advs__text { display: grid; gap: var(--s-5); align-content: start; }
+  .advs__text h2 { margin: 0; }
+  .advs__text .t-lead { margin: 0; }
+  .advs__trust { margin: 0; font: 600 20px/28px var(--font-display); color: var(--ink); }
+  .advs__layers { margin: 0; display: grid; gap: 0; border-top: 1px solid var(--line); }
+  .advs__layers div { display: grid; grid-template-columns: 7rem 1fr; gap: var(--s-4); padding: var(--s-3) 0; border-bottom: 1px solid var(--line); }
+  .advs__layers dt { font: 500 12px/24px var(--font-mono); color: var(--ink); text-transform: uppercase; letter-spacing: .06em; }
+  .advs__layers dd { margin: 0; font-size: 16px; line-height: 24px; color: var(--muted); }
+  .advs__go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-5); }
+  .advs__go span { font-size: 14px; line-height: 20px; color: var(--muted); }
+  .advp { padding: var(--s-6); display: grid; gap: var(--s-4); }
+  .advp__h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s-3); }
+  .advp__h b { font: 600 20px/28px var(--font-display); color: var(--ink); }
+  .advp__src { margin: 0; font: 500 12px/16px var(--font-mono); color: var(--muted); }
+  .advp ol { list-style: none; margin: 0; padding: 0; }
+  .advp li { display: grid; gap: var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--line); }
+  .advp__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); font: 600 18px/28px var(--font-display); color: var(--ink); }
+  .advp__row .chip--risk { color: var(--amber); background: rgb(255 176 86 / .12); }
+  .advp__lev { font: 500 14px/20px var(--font-mono); color: var(--muted); }
+  .advp__ev { margin: 0; font: 400 14px/22px var(--font-mono); color: var(--muted); max-width: 62ch; }
+  .advp dl { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+  .advp dl div { padding: var(--s-3); border-radius: 10px; background: #111; border: 1px solid var(--line); }
+  .advp dt { font-size: 12px; line-height: 16px; color: var(--muted); }
+  .advp dd { margin: var(--s-1) 0 0; font: 500 16px/24px var(--font-mono); color: var(--ink); white-space: nowrap; }
+  .advp__sim { margin: calc(var(--s-2) * -1) 0 0; font: 500 12px/16px var(--font-mono); color: var(--muted); }
+  .advp__use { justify-self: start; display: inline-flex; align-items: center; gap: var(--s-1); min-height: 40px; padding: 0 var(--s-4); border-radius: 8px; border: 1px dashed #3a3a3a; color: var(--muted); font-weight: 600; font-size: 14px; }
+  .advp__use i { font-style: normal; font-weight: 400; }
+  @media (max-width: 1023px) { .advs > * { grid-column: 1 / -1; } }
+  @media (min-width: 640px) and (max-width: 1023px) { #advisor { --h: 2; } }
+  @media (max-width: 639px) { #hub .why > li:nth-child(3), #start .mo-pc__step:not(:nth-child(2)) > p { display: none; } }
+  #home > .wrap { padding-bottom: var(--s-10); }
+  @media (max-width: 639px) { #hub, #advisor, #proof, #try, #next { --hm: 2; } .close-btns { align-self: stretch; } .close-btns .btn { white-space: normal; } .advp { padding: var(--s-5); } .advs__layers div { grid-template-columns: 1fr; gap: 0; } .advs__go .btn { width: 100%; justify-content: center; } }
 </style>
 <style>
   /* ================================================================ section seams (F-35, the user's ask): one recurring hand-over.
@@ -760,6 +796,7 @@
       <div class="nav__item"><a class="nav__link" href="#hub">Why Solana</a></div>
       <div class="nav__item"><a class="nav__link" href="#start">Start</a></div>
       <div class="nav__item"><a class="nav__link" href="#rescue">Rescue</a></div>
+      <div class="nav__item"><a class="nav__link" href="#advisor">Advisor</a></div>
       <div class="nav__item"><a class="nav__link" href="#proof">Proof</a></div>
       <div class="nav__item"><a class="nav__link" href="#build">Builders</a></div>
     </nav>
@@ -822,7 +859,7 @@
           <div><h2 id="story-h" class="sr-only">The story of one night</h2><span class="st-act"><i></i><span id="stAct">Without Talos</span></span></div>
           <div class="st-in"><p class="st-when">Friday night</p><p class="st-say"><b>Imagine you were right about a trade.</b> You go long 10x on SOL, then you turn in for bed.</p></div></div>
         <div class="st-beat" data-b="1"><div class="st-in"><p class="st-when">05:12, Saturday</p><p class="st-say"><b>While you slept, the market broke.</b> SOL falls 10% in minutes, but you're still asleep.</p></div></div>
-        <div class="st-beat" data-b="2"><div class="st-in"><p class="st-when">05:14, Saturday</p><p class="st-say"><b>The perp venue sees it and boom, you're <span class="red">liquidated.</span></b> Your $1,000 is gone, and so is the trade.</p></div></div>
+        <div class="st-beat" data-b="2"><div class="st-in"><p class="st-when">05:14, Saturday</p><p class="st-say"><b>The venue closes your position: you're <span class="red">liquidated.</span></b> Your $1,000 is gone, and so is the trade.</p></div></div>
         <div class="st-beat" data-b="3"><div class="st-in"><p class="st-when">Monday</p><p class="st-say"><b>But SOL is back, above where you bought it.</b> You were right, but it <span class="red">didn't matter.</span></p></div></div>
         <div class="st-beat st-beat--rewind" data-b="r"><div class="st-in"><p class="st-when">Run it back</p><p class="st-say"><b>Same night, same prices.</b> <span class="blue">This time with Talos.</span></p></div></div>
         <div class="st-beat" data-b="4"><div class="st-in"><p class="st-when">05:12:29, same night</p><p class="st-say"><b>Talos sees it <span class="blue">coming.</span></b> The price races toward your liquidation line, and Talos fires the alarm before it gets there.</p></div></div>
@@ -837,7 +874,7 @@
     <div class="seam" aria-hidden="true"><span class="seam__k"><b>01</b>Why Solana</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
     <div class="wrap">
       <p class="t-label home__k"><img src="assets/icons/solana.svg" alt="" width="16" height="16">Why Solana</p>
-      <p class="mo-wh__text">Trade anywhere. <strong>Keep your money on Solana.</strong> Your backup waits in a Solana vault, off every exchange. It goes to the venue that needs it in the seconds it's needed, then it comes home.</p>
+      <p class="mo-wh__text" role="group">Trade anywhere. <strong>Keep your money on Solana.</strong> Your backup waits in a Solana vault, off every exchange. It goes to the venue that needs it in the seconds it's needed, then it comes home.</p>
     </div>
   </section>
 
@@ -972,11 +1009,47 @@
     </div>
   </section>
 
+  <section class="section" id="advisor" aria-labelledby="advisor-h">
+    <div class="seam" aria-hidden="true"><span class="seam__k"><b>05</b>The advisor</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
+    <div class="wrap grid advs">
+      <div class="span-6 advs__text">
+        <h2 id="advisor-h">Which trade needs a backup? Ask the advisor.</h2>
+        <p class="t-lead">The Talos Advisor reads your Hyperliquid SOL, BTC and ETH positions, ranks them by how close they sit to liquidation, replays each through the worst hour of Oct 10, 2025, and drafts a backup for the ones at risk.</p>
+        <p class="advs__trust">It reads and suggests. You sign. It never touches your money.</p>
+        <dl class="advs__layers">
+          <div><dt>Advisor</dt><dd>Ranks your positions and drafts the backup. It can't sign or move money.</dd></div>
+          <div><dt>Keeper</dt><dd>Sends the backup when a fresh Pyth price crosses your alarm, inside the program's caps.</dd></div>
+        </dl>
+        <div class="advs__go"><a class="btn btn--primary" href="/sandbox">Try it in the sandbox<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a><span>No wallet needed</span></div>
+      </div>
+      <!-- F-46's panel (app/src/advisor/Advisor.tsx), ready state, numbers only (no Claude sentence is quoted: none is live yet). Numbers: engine.ts rank() + evidence() on the sandbox's
+           test position at its reset price (1 SOL long, mark $192, liquidation $175, SOL's 1.4% alarm floor), Nov 28 2026. -->
+      <div class="span-6 start-7 lw-card advp ui" role="img" aria-label="The Talos Advisor on the sandbox's test position: rank 1, SOL long at 9x, protect this. 8.9% from liquidation against a 1.4% alarm distance. In a simulated replay of the worst hour of Oct 10, 2025, an 18.8% move, it would have been liquidated; with a 1x backup it survives. Suggested: a 22 USDC backup, alarm at $177.485, at most 22 USDC per rescue and 22.5 USDC per hour.">
+        <div class="advp__h" aria-hidden="true"><b>Talos Advisor</b><span class="chip">reads and suggests, never signs</span></div>
+        <p class="advp__src" aria-hidden="true">/sandbox · test position at its reset price · alarm at SOL's 1.4% floor</p>
+        <ol aria-hidden="true">
+          <li>
+            <div class="advp__row">1. SOL long <span class="chip chip--risk">protect this</span><span class="advp__lev">9x</span></div>
+            <p class="advp__ev">8.9% from liquidation, 1.4% is the alarm distance today. Through the worst hour of Oct 10, 2025 (a move of 18.8%) it would have been liquidated; with a 1x backup it survives.</p>
+            <p class="advp__sim">Oct 10 replay: a simulation on real prices.</p>
+            <dl>
+              <div><dt>Backup</dt><dd>22 USDC</dd></div>
+              <div><dt>Alarm</dt><dd>$177.485</dd></div>
+              <div><dt>Most per rescue</dt><dd>22 USDC</dd></div>
+              <div><dt>Most per hour</dt><dd>22.5 USDC</dd></div>
+            </dl>
+            <span class="advp__use">Use this <i>· in the sandbox</i></span>
+          </li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
   <section class="section" id="proof" aria-labelledby="proof-h">
-    <div class="seam" aria-hidden="true"><span class="seam__k"><b>05</b>Proof</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
+    <div class="seam" aria-hidden="true"><span class="seam__k"><b>06</b>Proof</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
     <div class="wrap">
       <div class="section-head">
-        <h2 id="proof-h">Talos, measured on the running system</h2>
+        <h2 id="proof-h">What Talos has measured so far</h2>
         <p class="t-lead">The program runs on Solana devnet. One manual mainnet transfer proved the Solana to Hyperliquid leg; no mainnet rescue has run.</p>
       </div>
       <div class="grid pcs">
@@ -1001,7 +1074,7 @@
   </section>
 
   <section class="section" id="try" aria-labelledby="try-h">
-    <div class="seam" aria-hidden="true"><span class="seam__k"><b>06</b>Try it</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
+    <div class="seam" aria-hidden="true"><span class="seam__k"><b>07</b>Try it</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
     <div class="wrap">
       <div class="section-head">
         <h2 id="try-h">Watch Talos protect you</h2>
@@ -1034,11 +1107,10 @@
   </section>
 
   <section class="section" id="faq" aria-labelledby="faq-h">
-    <div class="seam" aria-hidden="true"><span class="seam__k"><b>07</b>Questions</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
+    <div class="seam" aria-hidden="true"><span class="seam__k"><b>08</b>Questions</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
     <div class="wrap">
       <div class="section-head">
         <h2 id="faq-h">Questions traders ask</h2>
-        <p class="t-lead">Before they put a backup in place.</p>
       </div>
       <div class="qa">
         <details><summary>Who holds my backup USDC?</summary><p>A Talos vault on Solana that only the program controls. Only you can withdraw from it, any time, even while it is paused.</p></details>
@@ -1054,7 +1126,7 @@
   </section>
 
   <section class="section" id="build" aria-labelledby="build-h">
-    <div class="seam" aria-hidden="true"><span class="seam__k"><b>08</b>Builders</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
+    <div class="seam" aria-hidden="true"><span class="seam__k"><b>09</b>Builders</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
     <div class="wrap grid bld">
       <div class="span-6 bld__text">
         <h2 id="build-h">Build Talos protection into your app</h2>
@@ -1086,7 +1158,7 @@
   </section>
 
   <section class="section" id="next" aria-labelledby="next-h">
-    <div class="seam" aria-hidden="true"><span class="seam__k"><b>09</b>Roadmap</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
+    <div class="seam" aria-hidden="true"><span class="seam__k"><b>10</b>Roadmap</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
     <div class="wrap">
       <div class="section-head">
         <p class="t-label"><span class="chip chip--road">Roadmap</span></p>
@@ -1102,19 +1174,19 @@
           <h3>The reserve works between rescues</h3><p>An instant slice stays in plain USDC. The rest can be lent on Solana and pulled back well before your alarm.</p></article>
         <article class="span-4 lw-card rmc">
           <svg class="rmc__viz" viewBox="0 0 240 120" aria-hidden="true"><rect x="24" y="30" width="112" height="60" rx="10" class="rv-box"/><path d="M40 50 H112 M40 64 H96 M40 78 H104" class="rv-w"/><path d="M144 60 H176" class="rv-w"/><circle cx="198" cy="60" r="20" class="rv-hub"/><path d="M189 60 l6 6 12 -12" class="rv-ok"/></svg>
-          <h3>An advisor that suggests what to protect</h3><p>It reads your positions and drafts a backup for each one at risk. You sign every one; the rescue stays a fixed rule.</p></article>
+          <h3>Protection other agents can call</h3><p>The advisor's tools as an MCP server, so a trading agent can protect the positions it opens. You still sign.</p></article>
       </div>
     </div>
   </section>
 </main>
 
 <footer class="footer closing footer--statement g2m" id="contact" aria-labelledby="close-h">
-    <div class="seam" aria-hidden="true"><span class="seam__k"><b>10</b>Stay in</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
+    <div class="seam" aria-hidden="true"><span class="seam__k"><b>11</b>Stay in</span><span class="seam__track"><i class="seam__line"></i><i class="seam__dot"></i></span></div>
   <div class="wrap">
     <div class="closing__cta close--type">
       <div class="section-head">
         <h2 id="close-h">Next time you're right, stay in.</h2>
-        <p>Ready to use Talos? Go straight to the dashboard: connect, add your backup and watch it live. Want a demo first? The terminal crashes the price on devnet, no wallet needed.</p>
+        <p>Connect and add your backup on the dashboard, or crash the price on devnet first. The demo needs no wallet.</p>
         <ul class="close-risk"><li><svg class="ph" aria-hidden="true"><use href="#i-check"/></svg>Your backup stays in your vault</li><li><svg class="ph" aria-hidden="true"><use href="#i-check"/></svg>Withdraw any time</li><li><svg class="ph" aria-hidden="true"><use href="#i-check"/></svg>Talos can't withdraw</li></ul>
       </div>
       <div class="close-btns">
@@ -1129,11 +1201,11 @@
           <p class="footer__lede">Trade anywhere. Keep your backup on Solana.</p>
         </div>
         <div class="span-2 footer__col"><h3>Story</h3><ul><li><a href="#story">The crash</a></li><li><a href="#hub">Why Solana</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>Product</h3><ul><li><a href="#start">Start</a></li><li><a href="#rescue">Rescue</a></li><li><a href="#proof">Proof</a></li><li><a href="#faq">Questions</a></li><li><a href="/dashboard">Your dashboard</a></li></ul></div>
-        <div class="span-4 footer__col"><h3>Try</h3><ul><li><a href="/sandbox">Crash terminal (devnet)</a></li><li><a href="/check.html">Check your address</a></li><li><a href="#build">For builders</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Product</h3><ul><li><a href="#start">Start</a></li><li><a href="#rescue">Rescue</a></li><li><a href="#advisor">Advisor</a></li><li><a href="#proof">Proof</a></li><li><a href="#faq">Questions</a></li></ul></div>
+        <div class="span-4 footer__col"><h3>Try</h3><ul><li><a href="/dashboard">Your dashboard</a></li><li><a href="/sandbox">Crash terminal (devnet)</a></li><li><a href="/check.html">Check your address</a></li><li><a href="#build">For builders</a></li></ul></div>
       </div>
       <div class="footer__legal">
-        <span>&copy; 2026 Talos · Hackathon project, unaudited, program on Solana devnet · Replays are simulations of past prices, not a promise about your next trade · Product names are trademarks of their owners</span>
+        <span>&copy; 2026 Talos · Hackathon tracks: Best App · DeFi · Agentic · Hackathon project, unaudited, program on Solana devnet · Replays are simulations of past prices, not a promise about your next trade · Product names are trademarks of their owners</span>
         <div class="socials"></div>
       </div>
     </div>
@@ -1399,27 +1471,17 @@ else {
   viz.addEventListener('pointerenter', () => { if (st.isActive && performance.now() - t0 > 800) { t0 = performance.now(); tl.restart(); } });
 })();
 
-// ---------- section seams: the wire draws in with the backup's pulse, the heading rises as it arrives, the section
-// left behind settles back; each section's own visual assembles as it enters. Scrubbed, so scrolling up runs it back.
+// ---------- section seams: the wire draws in with the backup's pulse; each section's own visual assembles as it
+// enters. Headings and copy stay put: nothing on the page fades in because it scrolled (F-47).
 (() => {
   if (reduce || !hasGsap) return;
   gsap.registerPlugin(ScrollTrigger);
-  const phone = innerWidth < 640;
   document.querySelectorAll('.seam').forEach(seam => {
     const sec = seam.parentElement, line = seam.querySelector('.seam__line'), dot = seam.querySelector('.seam__dot'), track = seam.querySelector('.seam__track');
-    const h = (sec.id === 'home' || sec.id === 'contact') ? null : sec.querySelector('h2');
     const tl = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: sec, start: 'top 92%', end: 'top 30%', scrub: .6, invalidateOnRefresh: true } });
     tl.fromTo(line, { scaleX: 0 }, { scaleX: 1, duration: 1 }, 0)
       .fromTo(dot, { x: 0, opacity: 0 }, { x: () => track.offsetWidth, opacity: 1, duration: 1 }, 0)
-      .to(dot, { opacity: 0, duration: .12 }, .9)
-      .fromTo(seam.querySelector('.seam__k'), { opacity: 0, x: -12 }, { opacity: 1, x: 0, duration: .3, ease: 'power2.out' }, 0);
-    if (h) tl.fromTo(h, { y: 48, opacity: 0, filter: 'blur(6px)' }, { y: 0, opacity: 1, filter: 'blur(0px)', duration: .55, ease: 'power3.out' }, .3);
-  });
-  // the section you leave settles back into the dark (not the pinned film or the pinned steps)
-  if (!phone) ['home', 'hub', 'rescue', 'proof', 'try', 'faq', 'build', 'next'].forEach(id => {
-    const w = document.querySelector('#' + id + ' > .wrap'); if (!w) return;
-    gsap.fromTo(w, { scale: 1, opacity: 1 }, { scale: .95, opacity: .25, ease: 'none', transformOrigin: '50% 100%',
-      scrollTrigger: { trigger: '#' + id, start: 'bottom 50%', end: 'bottom 0%', scrub: true } });
+      .to(dot, { opacity: 0, duration: .12 }, .9);
   });
   // the reserve assembles: the vault first, the wires draw out of it, then the venues in order (live first)
   const hub = document.getElementById('hub');
@@ -1433,10 +1495,6 @@ else {
   // the proof's timing bars run their distance as the proof arrives
   gsap.utils.toArray('#proof .lat__bar').forEach((b, i) => gsap.fromTo(b, { scaleX: 0 }, { scaleX: 1, ease: 'none',
     scrollTrigger: { trigger: '#proof', start: 'top ' + (70 - i * 10) + '%', end: 'top ' + (25 - i * 10) + '%', scrub: .6 } }));
-  // the close: the last line comes forward
-  const close = document.getElementById('close-h');
-  if (close) gsap.fromTo(close, { scale: .9, opacity: .2, transformOrigin: '0% 100%' }, { scale: 1, opacity: 1, ease: 'none',
-    scrollTrigger: { trigger: '#contact', start: 'top 85%', end: 'top 25%', scrub: .6 } });
   addEventListener('load', () => ScrollTrigger.refresh());
 })();
 })();
