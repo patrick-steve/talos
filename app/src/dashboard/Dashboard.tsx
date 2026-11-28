@@ -40,11 +40,12 @@ const pct = (x?: number) => (x === undefined ? "–" : `${(x * 100).toFixed(2)}%
 const units = (x: bigint) => Number(x) / 1e6;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 // The nav pill's dot colours: green live, red offline, grey otherwise (dry run included: it will not act).
+const CUSHION_FULL = 0.1; // the meter's full scale: 10% from liquidation, as on /sandbox
 const DOT: Record<Badge, string> = { online: "live", offline: "offline", dry: "connecting", waiting: "connecting" };
 
-function Alert({ text }: { text: string | null }) {
+function Alert({ text, className = "" }: { text: string | null; className?: string }) {
   return text ? (
-    <p className="ob-error" role="alert">
+    <p className={`ob-error ${className}`.trim()} role="alert">
       {text}
     </p>
   ) : null;
@@ -154,9 +155,27 @@ function ReserveCard(p: {
     }
   }
 
+  // The meter: the distance to liquidation, with the alarm's distance marked on the same scale (alarmCrossed in
+  // solana/params.ts, measured at the current mark). Full scale is 10%, or more when the alarm sits further out.
+  const alarmGap =
+    t?.alarmPrice !== undefined && t.liqPx !== undefined && t.mark
+      ? Math.abs(t.alarmPrice - t.liqPx) / t.mark
+      : undefined;
+  const crossed = t?.distance !== undefined && alarmGap !== undefined && t.distance <= alarmGap;
+  const scale = Math.max(CUSHION_FULL, (alarmGap ?? 0) * 1.5);
+  const at = (x: number) => `${Math.max(0, Math.min(100, (x / scale) * 100))}%`;
+  // Only what the reading shows; whether the keeper sends is the badge's and the log's to say.
+  const state = !t
+    ? null
+    : crossed
+      ? r.account.paused
+        ? "Past the alarm, and rescues are paused."
+        : "Past the alarm."
+      : "Clear of the alarm.";
+
   return (
     <section className="tm-card db-card" aria-labelledby={h}>
-      <div className="db-head">
+      <header className="db-head">
         <h2 id={h}>
           {coin} <span data-side={side}>{side}</span>
         </h2>
@@ -165,85 +184,119 @@ function ReserveCard(p: {
           <i aria-hidden="true" />
           {on.text}
         </span>
-      </div>
+        <p className="db-ids">
+          Hyperliquid{" "}
+          <a href={hlExplorer(r.account.hlRecipient, config.testnetHl)} target="_blank" rel="noreferrer">
+            {short(r.account.hlRecipient)} ↗
+          </a>
+          <span aria-hidden="true"> · </span>
+          Reserve{" "}
+          <a href={solscan("account", a, config.cluster)} target="_blank" rel="noreferrer">
+            {short(a)} ↗
+          </a>
+        </p>
+      </header>
       {on.note && <p className="ob-muted db-note">{on.note}</p>}
 
-      <div className="tm-stats">
-        <div>
-          Mark<b>{px(t?.mark)}</b>
-        </div>
-        <div>
-          Liquidation<b className="tm-red">{px(t?.liqPx)}</b>
-        </div>
-        <div>
-          To liquidation<b>{pct(t?.distance)}</b>
-        </div>
-        <div>
-          Keeper's alarm<b>{px(t?.alarmPrice)}</b>
-        </div>
+      <div className="db-panels">
+        <section className="db-panel" aria-labelledby={`${h}-pos`}>
+          <h3 id={`${h}-pos`}>Position</h3>
+          <p className="db-big">
+            <b>{pct(t?.distance)}</b>
+            <span>to liquidation</span>
+          </p>
+          <div className="db-meter" data-low={crossed || undefined} aria-hidden="true">
+            <i style={{ width: at(t?.distance ?? 0) }} />
+            {alarmGap !== undefined && (
+              <s style={{ left: at(alarmGap) }}>
+                <small>alarm</small>
+              </s>
+            )}
+          </div>
+          {state && <p className={crossed ? "db-state ob-warn" : "db-state"}>{state}</p>}
+          <dl className="db-stats">
+            <div>
+              <dt>Mark</dt>
+              <dd>{px(t?.mark)}</dd>
+            </div>
+            <div>
+              <dt>Keeper's alarm</dt>
+              <dd>{px(t?.alarmPrice)}</dd>
+            </div>
+            <div>
+              <dt>Liquidation</dt>
+              <dd className="tm-red">{px(t?.liqPx)}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section className="db-panel" aria-labelledby={`${h}-bk`}>
+          <h3 id={`${h}-bk`}>Backup on Solana</h3>
+          <p className="db-big">
+            <b>
+              {r.vaultUsdc.toLocaleString("en-US", { maximumFractionDigits: 2 })}
+              <small> USDC</small>
+            </b>
+            <span>in your reserve</span>
+          </p>
+          <dl className="db-rows">
+            <div>
+              <dt>Per rescue</dt>
+              <dd>at most {usdc(units(prm.maxPerRescue))}</dd>
+            </div>
+            <div>
+              <dt>Per hour</dt>
+              <dd>
+                at most {usdc(units(prm.maxPerHour))}
+                {live?.backup && <span className="ob-muted"> · {usdc(live.backup.hourlyLeft)} left</span>}
+              </dd>
+            </div>
+            <div>
+              <dt>Trims</dt>
+              <dd>{prm.shrinkOptIn ? "on: 25% reduce-only when the backup can't cover it" : "off"}</dd>
+            </div>
+            <div>
+              <dt>Alarm on Solana</dt>
+              <dd>{px(Number(prm.alarmPriceE8) / 1e8)}</dd>
+            </div>
+          </dl>
+          {caps && (
+            <div className="db-callout">
+              <p>
+                {prm.maxPerRescue < r.vaultUnits
+                  ? `Caps: ${usdc(units(prm.maxPerRescue))} per rescue (backup ${usdc(r.vaultUsdc)}). One rescue sends at most the cap.`
+                  : `The hourly cap (${usdc(units(prm.maxPerHour))}) leaves no room for the rescue fee, so one rescue sends less than the whole backup.`}
+                {!ourKeeper &&
+                  ` This reserve names another keeper (${short(prm.keeper.toBase58())}); change it with npm run reserve first.`}
+              </p>
+              {ourKeeper && (
+                <button
+                  type="button"
+                  className="tm-btn tm-btn--ghost ob-small"
+                  disabled={busy !== null}
+                  onClick={() =>
+                    void act(
+                      "Approve the new caps in your Solana wallet…",
+                      () => raiseCaps(r.address),
+                      `Caps raised to ${usdc(units(caps.maxPerRescue))} per rescue.`,
+                    )
+                  }
+                >
+                  Raise caps to backup
+                </button>
+              )}
+            </div>
+          )}
+        </section>
       </div>
 
-      <dl className="ob-facts db-facts">
-        <dt>Backup</dt>
-        <dd>{usdc(r.vaultUsdc)}</dd>
-        <dt>Alarm on Solana</dt>
-        <dd>{px(Number(prm.alarmPriceE8) / 1e8)}</dd>
-        <dt>Per rescue</dt>
-        <dd>at most {usdc(units(prm.maxPerRescue))}</dd>
-        <dt>Per hour</dt>
-        <dd>
-          at most {usdc(units(prm.maxPerHour))}
-          {live?.backup && <span className="ob-muted"> · {usdc(live.backup.hourlyLeft)} left</span>}
-        </dd>
-        <dt>Trims</dt>
-        <dd>{prm.shrinkOptIn ? "on: 25% reduce-only when the backup can't cover it" : "off"}</dd>
-        <dt>Hyperliquid</dt>
-        <dd>
-          <a href={hlExplorer(r.account.hlRecipient, config.testnetHl)} target="_blank" rel="noreferrer">
-            {short(r.account.hlRecipient)}
-          </a>
-        </dd>
-        <dt>Reserve</dt>
-        <dd>
-          <a href={solscan("account", a, config.cluster)} target="_blank" rel="noreferrer">
-            {short(a)}
-          </a>
-        </dd>
-      </dl>
-
-      {caps && (
-        <div className="db-row">
-          <p className="ob-warn">
-            {prm.maxPerRescue < r.vaultUnits
-              ? `Caps: ${usdc(units(prm.maxPerRescue))} per rescue (backup ${usdc(r.vaultUsdc)}). One rescue sends at most the cap.`
-              : `The hourly cap (${usdc(units(prm.maxPerHour))}) leaves no room for the rescue fee, so one rescue sends less than the whole backup.`}
-            {!ourKeeper &&
-              ` This reserve names another keeper (${short(prm.keeper.toBase58())}); change it with npm run reserve first.`}
-          </p>
-          {ourKeeper && (
-            <button
-              type="button"
-              className="tm-btn tm-btn--ghost ob-small"
-              disabled={busy !== null}
-              onClick={() =>
-                void act(
-                  "Approve the new caps in your Solana wallet…",
-                  () => raiseCaps(r.address),
-                  `Caps raised to ${usdc(units(caps.maxPerRescue))} per rescue.`,
-                )
-              }
-            >
-              Raise caps to backup
-            </button>
-          )}
-        </div>
-      )}
-
-      <h3 className="db-sub">Rescue log</h3>
-      <Log log={live?.log ?? []} empty="No rescue yet. Each step the keeper takes appears here as it happens." />
+      <section className="db-log" aria-labelledby={`${h}-log`}>
+        <h3 id={`${h}-log`}>Rescue log</h3>
+        <Log log={live?.log ?? []} empty="No rescue yet. Each step the keeper takes appears here as it happens." />
+      </section>
 
       <form
-        className="ob-form"
+        className="db-actions"
         onSubmit={(e) => {
           e.preventDefault();
           if (parsed.ok)
@@ -255,65 +308,62 @@ function ReserveCard(p: {
             );
         }}
       >
-        <h3>Your backup</h3>
-        <div className="db-row">
-          <label className="ob-field">
-            <span>Withdraw (USDC)</span>
+        <div className="db-field">
+          <label htmlFor={`${h}-amt`}>Withdraw (USDC)</label>
+          <span className="db-input">
             <input
+              id={`${h}-amt`}
               inputMode="decimal"
               placeholder={allOf(r.vaultUsdc)}
               value={amount}
               onChange={(e) => setAmount(e.target.value.trim())}
               aria-describedby={`${h}-hint`}
             />
-          </label>
-          <button
-            type="button"
-            className="tm-btn tm-btn--ghost ob-small"
-            disabled={busy !== null || r.vaultUsdc <= 0}
-            onClick={() => setAmount(allOf(r.vaultUsdc))}
-          >
-            Withdraw all
-          </button>
+            <button
+              type="button"
+              className="db-max"
+              disabled={busy !== null || r.vaultUsdc <= 0}
+              onClick={() => setAmount(allOf(r.vaultUsdc))}
+            >
+              Max
+            </button>
+          </span>
         </div>
-        <p id={`${h}-hint`} className="ob-muted">
+        <button type="submit" className="tm-btn ob-primary" disabled={busy !== null || !parsed.ok}>
+          Withdraw
+        </button>
+        <span className="db-gap" />
+        <button
+          type="button"
+          className="tm-btn tm-btn--ghost"
+          disabled={busy !== null}
+          onClick={() =>
+            void act(
+              r.account.paused ? "Approve resuming in your Solana wallet…" : "Approve pausing in your Solana wallet…",
+              () => setPaused(r.address, !r.account.paused),
+              r.account.paused ? "Resumed: the keeper may rescue again." : "Paused: the keeper won't send this backup.",
+            )
+          }
+        >
+          {r.account.paused ? "Resume rescues" : "Pause rescues"}
+        </button>
+        <a className="tm-btn tm-btn--ghost" href="/app">
+          Add backup
+        </a>
+        <p id={`${h}-hint`} className="db-hint ob-muted">
           Back to this wallet. Withdrawals work while the reserve is paused.
           {amount && !parsed.ok && ` ${parsed.why}`}
         </p>
-        <div className="db-row">
-          <button type="submit" className="tm-btn ob-primary" disabled={busy !== null || !parsed.ok}>
-            Withdraw
-          </button>
-          <button
-            type="button"
-            className="tm-btn tm-btn--ghost"
-            disabled={busy !== null}
-            onClick={() =>
-              void act(
-                r.account.paused ? "Approve resuming in your Solana wallet…" : "Approve pausing in your Solana wallet…",
-                () => setPaused(r.address, !r.account.paused),
-                r.account.paused
-                  ? "Resumed: the keeper may rescue again."
-                  : "Paused: the keeper won't send this backup.",
-              )
-            }
-          >
-            {r.account.paused ? "Resume rescues" : "Pause rescues"}
-          </button>
-          <a className="tm-btn tm-btn--ghost" href="/app">
-            Add backup
-          </a>
-        </div>
-        {busy && <p className="ob-busy">{busy}</p>}
+        {busy && <p className="ob-busy db-hint">{busy}</p>}
         {done && (
-          <p className="db-ok" role="status">
+          <p className="db-ok db-hint" role="status">
             {done.text}{" "}
             <a href={solscan("tx", done.sig, config.cluster)} target="_blank" rel="noreferrer">
               Transaction ↗
             </a>
           </p>
         )}
-        <Alert text={error} />
+        <Alert text={error} className="db-hint" />
       </form>
     </section>
   );
@@ -378,108 +428,112 @@ function SweepCard({ owner, config }: { owner: string; config: TalosConfig }) {
   };
 
   return (
-    <section className="tm-card ob-card" aria-labelledby="db-sweep">
-      <h2 id="db-sweep">Bring USDC back to Solana</h2>
-      <p>
-        After you close a position, move what is left on Hyperliquid {venue} to this Solana wallet. You sign it on
-        Hyperliquid yourself: Talos's key can add margin, but it can't withdraw. Circle's relayer usually completes it
-        on Solana in about a minute.
-      </p>
-      {blocked ? (
-        <p className="ob-warn">{blocked}</p>
-      ) : !evm ? (
-        wallets === null ? (
-          <p className="ob-muted">Looking for wallets…</p>
-        ) : wallets.length === 0 ? (
-          <p className="ob-muted">
-            No EVM wallet found in this browser. Install MetaMask, Rabby or Phantom, then reload.
-          </p>
-        ) : (
-          <div className="ob-wallets">
-            {wallets.map((w) => (
-              <button
-                key={w.info.uuid}
-                type="button"
-                className={`tm-btn ${wallets.length === 1 ? "ob-primary" : "tm-btn--ghost"}`}
-                disabled={busy !== null}
-                onClick={() => connect(w)}
-              >
-                {safeIcon(w.info.icon) && (
-                  <img src={safeIcon(w.info.icon) ?? undefined} alt="" width={20} height={20} />
-                )}
-                Connect {w.info.name}
-              </button>
-            ))}
-          </div>
-        )
-      ) : (
-        <form
-          className="ob-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void sweep();
-          }}
-        >
-          <dl className="ob-facts">
-            <dt>From</dt>
-            <dd>
-              {evm.name} <code>{short(evm.address)}</code>
-            </dd>
-            <dt>Withdrawable</dt>
-            <dd>{free === null ? "–" : usdc(free)}</dd>
-            <dt>To</dt>
-            <dd>
-              your Solana wallet <code>{short(owner)}</code>
-            </dd>
-          </dl>
-          <div className="db-row">
-            <label className="ob-field">
-              <span>Amount (USDC)</span>
-              <input
-                inputMode="decimal"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value.trim())}
-                aria-describedby="db-sweep-hint"
-              />
-            </label>
-            <button
-              type="button"
-              className="tm-btn tm-btn--ghost ob-small"
-              disabled={busy !== null || !free}
-              onClick={() => free && setAmount(allOf(free))}
-            >
-              All
-            </button>
-            <button
-              type="button"
-              className="tm-btn tm-btn--ghost ob-small"
-              disabled={busy !== null}
-              onClick={() => read(evm.address)}
-            >
-              Refresh
-            </button>
-          </div>
-          <p id="db-sweep-hint" className="ob-muted">
-            Circle keeps a small fee (0.5 USDC on the withdrawals we checked) and Hyperliquid its own.
-            {config.testnetHl && " On testnet Talos has not run this path end to end."}
-            {amount && !parsed.ok && ` ${parsed.why}`}
-          </p>
-          <button type="submit" className="tm-btn ob-primary" disabled={busy !== null || !parsed.ok}>
-            Sign in {evm.name}
-          </button>
-        </form>
-      )}
-      {busy && <p className="ob-busy">{busy}</p>}
-      {sent && (
-        <p className="db-ok" role="status">
-          Hyperliquid accepted {sent.amount} USDC. It lands in{" "}
-          <a href={solscan("account", sent.account, config.cluster)} target="_blank" rel="noreferrer">
-            your USDC account ↗
-          </a>{" "}
-          once Circle's relayer completes it, usually in about a minute.
+    <section className="tm-card db-sweep" aria-labelledby="db-sweep">
+      <div className="db-sweep__text">
+        <h2 id="db-sweep">Bring USDC back to Solana</h2>
+        <p>
+          After you close a position, move what is left on Hyperliquid {venue} to this Solana wallet. You sign it on
+          Hyperliquid yourself: Talos's key can add margin, but it can't withdraw. Circle's relayer usually completes it
+          on Solana in about a minute.
         </p>
-      )}
-      <Alert text={error} />
+      </div>
+      <div className="db-sweep__act">
+        {blocked ? (
+          <p className="ob-warn">{blocked}</p>
+        ) : !evm ? (
+          wallets === null ? (
+            <p className="ob-muted">Looking for wallets…</p>
+          ) : wallets.length === 0 ? (
+            <p className="ob-muted">
+              No EVM wallet found in this browser. Install MetaMask, Rabby or Phantom, then reload.
+            </p>
+          ) : (
+            <div className="ob-wallets">
+              {wallets.map((w) => (
+                <button
+                  key={w.info.uuid}
+                  type="button"
+                  className={`tm-btn ${wallets.length === 1 ? "ob-primary" : "tm-btn--ghost"}`}
+                  disabled={busy !== null}
+                  onClick={() => connect(w)}
+                >
+                  {safeIcon(w.info.icon) && (
+                    <img src={safeIcon(w.info.icon) ?? undefined} alt="" width={20} height={20} />
+                  )}
+                  Connect {w.info.name}
+                </button>
+              ))}
+            </div>
+          )
+        ) : (
+          <form
+            className="ob-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sweep();
+            }}
+          >
+            <dl className="ob-facts">
+              <dt>From</dt>
+              <dd>
+                {evm.name} <code>{short(evm.address)}</code>
+              </dd>
+              <dt>Withdrawable</dt>
+              <dd>{free === null ? "–" : usdc(free)}</dd>
+              <dt>To</dt>
+              <dd>
+                your Solana wallet <code>{short(owner)}</code>
+              </dd>
+            </dl>
+            <div className="db-row">
+              <label className="ob-field">
+                <span>Amount (USDC)</span>
+                <input
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value.trim())}
+                  aria-describedby="db-sweep-hint"
+                />
+              </label>
+              <button
+                type="button"
+                className="tm-btn tm-btn--ghost ob-small"
+                disabled={busy !== null || !free}
+                onClick={() => free && setAmount(allOf(free))}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                className="tm-btn tm-btn--ghost ob-small"
+                disabled={busy !== null}
+                onClick={() => read(evm.address)}
+              >
+                Refresh
+              </button>
+            </div>
+            <p id="db-sweep-hint" className="ob-muted">
+              Circle keeps a small fee (0.5 USDC on the withdrawals we checked) and Hyperliquid its own.
+              {config.testnetHl && " On testnet Talos has not run this path end to end."}
+              {amount && !parsed.ok && ` ${parsed.why}`}
+            </p>
+            <button type="submit" className="tm-btn ob-primary" disabled={busy !== null || !parsed.ok}>
+              Sign in {evm.name}
+            </button>
+          </form>
+        )}
+        {busy && <p className="ob-busy">{busy}</p>}
+        {sent && (
+          <p className="db-ok" role="status">
+            Hyperliquid accepted {sent.amount} USDC. It lands in{" "}
+            <a href={solscan("account", sent.account, config.cluster)} target="_blank" rel="noreferrer">
+              your USDC account ↗
+            </a>{" "}
+            once Circle's relayer completes it, usually in about a minute.
+          </p>
+        )}
+        <Alert text={error} />
+      </div>
     </section>
   );
 }

@@ -250,3 +250,15 @@
 .wallet-adapter-modal * {
   font-family: var(--tm-font);
 }
+
+/* The nav's network pill: "testnet · devnet" on a phone, so the pill fits at 320. */
+@media (max-width: 479px) {
+  .ob-net-long {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  .ob-net-mid {
+    display: none;
+  }
+}
