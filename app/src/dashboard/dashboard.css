@@ -6,7 +6,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 24px;
-  max-width: 1120px;
 }
 
 /* Links keep an underline at rest (WCAG 1.4.1: they sit in text of a similar lightness). */
